@@ -13,8 +13,9 @@ import { workspaceMemberCanEdit } from '../../../common/authz/workspace-permissi
 import { appError } from '../../../common/errors/app-error';
 import type { CaptureLocation } from '../../../common/utils/capture-location.util';
 import { calculateFileHash } from '../../../common/utils/file-hash.util';
-import { getFileTypeFromMime } from '../../../common/utils/file-validator.util';
+import { getFileTypeFromMime, unlinkAll } from '../../../common/utils/file-validator.util';
 import { normalizeFilename } from '../../../common/utils/filename.util';
+import { withHeicOriginals } from '../../../common/utils/heic-to-jpeg.util';
 import { todayInZone } from '../../../common/utils/workspace-time-zone.util';
 import { Category, WorkspaceMember } from '../../../entities';
 import { ActorType, AuditAction, EntityType, Severity } from '../../../entities/audit-event.entity';
@@ -27,11 +28,12 @@ import { AuditService } from '../../audit/audit.service';
 import { bookedAmountOf, type EInvoiceSummary } from '../../e-invoices/einvoice-summary';
 import { toDateOnly } from '../../exchange-rates/exchange-rate-day';
 import { transactionCreatedEvent } from '../../notifications/events/notification-events';
+import { isReadingNote } from '../../parsing/helpers/scan-reading-notes.helper';
 import { ReceiptsService } from '../../receipts/receipts.service';
 import { partyOf } from '../../tax/assignment-party';
 import { assignmentAmount, TaxAssignmentService } from '../../tax/tax-assignment.service';
 import { WorkspaceCurrencyService } from '../../workspaces/workspace-currency.service';
-import { normalizePositiveAmount } from './receipt-amount.util';
+import { normalizePositiveAmount, receiptIssuesOf } from './receipt-amount.util';
 import { receiptScanFailure } from './receipt-scan-failure';
 
 @Injectable()
@@ -203,12 +205,10 @@ export class ReceiptStatementService {
     ) as FileType;
     const fileHash = await calculateFileHash(file.path);
     // The same file again is the same document: hand back the one already
-    // filed instead of booking its expense a second time.
+    // filed instead of booking its expense a second time. The copy sent goes,
+    // and with a JPEG made from a HEIC photo, the photo as sent too.
     const filed = await this.findFiledStatement(this.statementRepository, workspaceId, fileHash);
-    if (filed) {
-      await fs.promises.unlink(file.path).catch(() => undefined);
-      return filed;
-    }
+    if (filed) return unlinkAll(withHeicOriginals([file])).then(() => filed);
     const fileData = await fs.promises.readFile(file.path);
     const receipt = await this.receiptsService.createFromScan({
       userId: user.id,
@@ -258,10 +258,7 @@ export class ReceiptStatementService {
     });
 
     const hasAmount = amountValue !== null;
-    const validationWarnings = [...(parsed.validationIssues ?? [])];
-    if (!hasAmount) {
-      validationWarnings.push('missing_amount');
-    }
+    const validationWarnings = receiptIssuesOf(parsed.validationIssues, amountValue);
 
     const statement = this.statementRepository.create({
       userId: user.id,
@@ -296,6 +293,8 @@ export class ReceiptStatementService {
           passed: validationWarnings.length === 0,
           warnings: validationWarnings,
         },
+        // Shown on the statement's page, and kept when its rows are checked again.
+        warnings: validationWarnings.filter(isReadingNote),
         importPreview: {
           source: 'receipt-scan',
           merchant,

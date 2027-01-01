@@ -15,6 +15,10 @@ export type NotificationMessageKey =
   | 'parsing.error.named'
   | 'parsing.locked'
   | 'parsing.locked.named'
+  | 'parsing.damaged'
+  | 'parsing.damaged.named'
+  | 'parsing.unreadable'
+  | 'parsing.unreadable.named'
   | 'import.failed'
   | 'import.failed.named'
   | 'backup.failed'
@@ -27,6 +31,11 @@ export type NotificationMessageKey =
   | 'budget.exceeded'
   | 'budget.exceeded.past'
   | 'budget.warning'
+  | 'budget.exceeded.carried_in'
+  | 'budget.exceeded.overspent_in'
+  | 'budget.exceeded.nothing_left'
+  | 'budget.warning.carried_in'
+  | 'budget.warning.overspent_in'
   | 'goal.behind'
   | 'goal.stalled'
   | 'goal.not_feasible'
@@ -127,6 +136,25 @@ const ru: TranslationMap = {
     title: 'Выписка защищена паролем',
     message: 'Файл "{{statementName}}" защищён паролем. Загрузите копию без пароля',
   },
+  'parsing.damaged': {
+    title: 'Файл выписки повреждён',
+    message: 'Файл выписки повреждён, его нельзя прочитать. Скачайте его заново в банке',
+  },
+  'parsing.damaged.named': {
+    title: 'Файл выписки повреждён',
+    message:
+      'Файл "{{statementName}}" повреждён, его нельзя прочитать. Скачайте его заново в банке',
+  },
+  'parsing.unreadable': {
+    title: 'Файл выписки не читается здесь',
+    message:
+      'Файл выписки не удаётся прочитать здесь. Откройте его в другой программе для PDF, например в Firefox, распечатайте в новый PDF и загрузите его',
+  },
+  'parsing.unreadable.named': {
+    title: 'Файл выписки не читается здесь',
+    message:
+      'Файл "{{statementName}}" не удаётся прочитать здесь. Откройте его в другой программе для PDF, например в Firefox, распечатайте в новый PDF и загрузите его',
+  },
   'import.failed': { title: 'Ошибка импорта', message: 'Импорт завершился с ошибкой' },
   'backup.failed': {
     title: 'Резервная копия не создана',
@@ -157,7 +185,8 @@ const ru: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Бюджет превышен',
-    message: 'Бюджет "{{budgetName}}" превышен ({{percentUsed}}%)',
+    message:
+      'Бюджет "{{budgetName}}" превышен за {{period}}: потрачено {{spent}} из {{limit}} ({{percentUsed}}%)',
   },
   'budget.exceeded.past': {
     title: 'Бюджет был превышен',
@@ -165,7 +194,33 @@ const ru: TranslationMap = {
   },
   'budget.warning': {
     title: 'Предупреждение о бюджете',
-    message: 'Бюджет "{{budgetName}}" достиг {{percentUsed}}% лимита',
+    message:
+      'Бюджет "{{budgetName}}" достиг {{percentUsed}}% лимита за {{period}}: потрачено {{spent}} из {{limit}}',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Бюджет превышен',
+    message:
+      'Бюджет "{{budgetName}}" превышен за {{period}}: потрачено {{spent}} из доступных {{available}}, {{percentUsed}}% (лимит {{limit}} + {{carried}} перенесено из прошлых периодов)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Бюджет превышен',
+    message:
+      'Бюджет "{{budgetName}}" превышен за {{period}}: потрачено {{spent}} из доступных {{available}}, {{percentUsed}}% (лимит {{limit}} − {{carried}} перерасхода прошлых периодов)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Бюджет превышен',
+    message:
+      'В бюджете "{{budgetName}}" на {{period}} ничего не осталось: перерасход прошлых периодов {{carried}} перенесён и съел весь лимит {{limit}}. Потрачено: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Предупреждение о бюджете',
+    message:
+      'Бюджет "{{budgetName}}" достиг {{percentUsed}}% доступного за {{period}}: потрачено {{spent}} из доступных {{available}} (лимит {{limit}} + {{carried}} перенесено из прошлых периодов)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Предупреждение о бюджете',
+    message:
+      'Бюджет "{{budgetName}}" достиг {{percentUsed}}% доступного за {{period}}: потрачено {{spent}} из доступных {{available}} (лимит {{limit}} − {{carried}} перерасхода прошлых периодов)',
   },
   'goal.behind': {
     title: '«{{goal}}»: в таком темпе к сроку не успеть',
@@ -304,6 +359,24 @@ const en: TranslationMap = {
     title: 'Statement locked with a password',
     message: '"{{statementName}}" is locked with a password. Upload a copy without the password',
   },
+  'parsing.damaged': {
+    title: 'Statement file is damaged',
+    message: "The statement file is damaged and can't be read. Download it again from your bank",
+  },
+  'parsing.damaged.named': {
+    title: 'Statement file is damaged',
+    message: '"{{statementName}}" is damaged and can\'t be read. Download it again from your bank',
+  },
+  'parsing.unreadable': {
+    title: "Statement file can't be read here",
+    message:
+      "The statement file can't be read here. Open it in another PDF viewer, such as Firefox, print it to a new PDF and upload that",
+  },
+  'parsing.unreadable.named': {
+    title: "Statement file can't be read here",
+    message:
+      '"{{statementName}}" can\'t be read here. Open it in another PDF viewer, such as Firefox, print it to a new PDF and upload that',
+  },
   'import.failed': { title: 'Import failed', message: 'Import failed with an error' },
   'backup.failed': {
     title: 'Backup failed',
@@ -339,7 +412,8 @@ const en: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Budget exceeded',
-    message: 'Budget "{{budgetName}}" has exceeded its limit ({{percentUsed}}%)',
+    message:
+      'Budget "{{budgetName}}" is over its limit for {{period}}: {{spent}} spent of its {{limit}} limit ({{percentUsed}}%)',
   },
   'budget.exceeded.past': {
     title: 'Budget was exceeded',
@@ -347,7 +421,33 @@ const en: TranslationMap = {
   },
   'budget.warning': {
     title: 'Budget warning',
-    message: 'Budget "{{budgetName}}" has reached {{percentUsed}}% of its limit',
+    message:
+      'Budget "{{budgetName}}" has reached {{percentUsed}}% of its limit for {{period}}: {{spent}} spent of its {{limit}} limit',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Budget exceeded',
+    message:
+      'Budget "{{budgetName}}" is over for {{period}}: {{spent}} spent of {{available}} available, {{percentUsed}}% ({{limit}} limit + {{carried}} carried over from earlier periods)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Budget exceeded',
+    message:
+      'Budget "{{budgetName}}" is over for {{period}}: {{spent}} spent of {{available}} available, {{percentUsed}}% ({{limit}} limit − {{carried}} overspent in earlier periods)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Budget exceeded',
+    message:
+      'Budget "{{budgetName}}" had nothing left to spend for {{period}}: {{carried}} overspent in earlier periods was carried in and used up its {{limit}} limit. Spent: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Budget warning',
+    message:
+      'Budget "{{budgetName}}" has reached {{percentUsed}}% of what it has for {{period}}: {{spent}} spent of {{available}} available ({{limit}} limit + {{carried}} carried over from earlier periods)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Budget warning',
+    message:
+      'Budget "{{budgetName}}" has reached {{percentUsed}}% of what it has for {{period}}: {{spent}} spent of {{available}} available ({{limit}} limit − {{carried}} overspent in earlier periods)',
   },
   'goal.behind': {
     title: '“{{goal}}” will miss its date at this pace',
@@ -449,7 +549,7 @@ const kk: TranslationMap = {
   },
   'import.committed': {
     title: 'Импорт аяқталды',
-    message: '{{actorName}} {{transactionCount}} транзакция импорттады',
+    message: '{{actorName}} импортты аяқтады. Қосылған транзакциялар: {{transactionCount}}',
   },
   'category.created': {
     title: 'Санат жасалды',
@@ -486,6 +586,25 @@ const kk: TranslationMap = {
     title: 'Үзінді құпиясөзбен қорғалған',
     message: '"{{statementName}}" файлы құпиясөзбен қорғалған. Құпиясөзсіз көшірмесін жүктеңіз',
   },
+  'parsing.damaged': {
+    title: 'Үзінді файлы бүлінген',
+    message: 'Үзінді файлы бүлінген, оны оқу мүмкін емес. Оны банктен қайта жүктеп алыңыз',
+  },
+  'parsing.damaged.named': {
+    title: 'Үзінді файлы бүлінген',
+    message:
+      '"{{statementName}}" файлы бүлінген, оны оқу мүмкін емес. Оны банктен қайта жүктеп алыңыз',
+  },
+  'parsing.unreadable': {
+    title: 'Үзінді файлы мұнда оқылмайды',
+    message:
+      'Үзінді файлын мұнда оқу мүмкін емес. Оны басқа PDF бағдарламасында (мысалы, Firefox) ашып, жаңа PDF ретінде басып шығарыңыз да, соны жүктеңіз',
+  },
+  'parsing.unreadable.named': {
+    title: 'Үзінді файлы мұнда оқылмайды',
+    message:
+      '"{{statementName}}" файлын мұнда оқу мүмкін емес. Оны басқа PDF бағдарламасында (мысалы, Firefox) ашып, жаңа PDF ретінде басып шығарыңыз да, соны жүктеңіз',
+  },
   'import.failed': { title: 'Импорт қатесі', message: 'Импорт қатемен аяқталды' },
   'backup.failed': {
     title: 'Сақтық көшірме жасалмады',
@@ -516,7 +635,8 @@ const kk: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Бюджет асып кетті',
-    message: '"{{budgetName}}" бюджеті лимиттен асты ({{percentUsed}}%)',
+    message:
+      '"{{budgetName}}" бюджеті {{period}} үшін лимиттен асты: {{limit}} ішінен {{spent}} жұмсалды ({{percentUsed}}%)',
   },
   'budget.exceeded.past': {
     title: 'Бюджет асып кетті',
@@ -524,7 +644,33 @@ const kk: TranslationMap = {
   },
   'budget.warning': {
     title: 'Бюджет ескертуі',
-    message: '"{{budgetName}}" бюджеті лимиттің {{percentUsed}}%-ына жетті',
+    message:
+      '"{{budgetName}}" бюджеті {{period}} үшін лимиттің {{percentUsed}}%-ына жетті: {{limit}} ішінен {{spent}} жұмсалды',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Бюджет асып кетті',
+    message:
+      '"{{budgetName}}" бюджеті {{period}} үшін асып кетті: қолжетімді {{available}} ішінен {{spent}} жұмсалды, {{percentUsed}}% ({{limit}} лимит + алдыңғы кезеңдерден көшірілген {{carried}})',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Бюджет асып кетті',
+    message:
+      '"{{budgetName}}" бюджеті {{period}} үшін асып кетті: қолжетімді {{available}} ішінен {{spent}} жұмсалды, {{percentUsed}}% ({{limit}} лимит − алдыңғы кезеңдердегі {{carried}} артық жұмсалым)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Бюджет асып кетті',
+    message:
+      '"{{budgetName}}" бюджетінде {{period}} үшін ештеңе қалмады: алдыңғы кезеңдердегі {{carried}} артық жұмсалым көшіріліп, {{limit}} лимитті толық жапты. Жұмсалды: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Бюджет ескертуі',
+    message:
+      '"{{budgetName}}" бюджеті {{period}} үшін қолжетімді соманың {{percentUsed}}%-ына жетті: қолжетімді {{available}} ішінен {{spent}} жұмсалды ({{limit}} лимит + алдыңғы кезеңдерден көшірілген {{carried}})',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Бюджет ескертуі',
+    message:
+      '"{{budgetName}}" бюджеті {{period}} үшін қолжетімді соманың {{percentUsed}}%-ына жетті: қолжетімді {{available}} ішінен {{spent}} жұмсалды ({{limit}} лимит − алдыңғы кезеңдердегі {{carried}} артық жұмсалым)',
   },
   'goal.behind': {
     title: '«{{goal}}»: бұл қарқынмен мерзімге үлгермейді',
@@ -674,6 +820,26 @@ const de: TranslationMap = {
     message:
       'Die Datei "{{statementName}}" ist mit einem Passwort geschützt. Laden Sie eine Kopie ohne Passwort hoch',
   },
+  'parsing.damaged': {
+    title: 'Kontoauszugsdatei beschädigt',
+    message:
+      'Die Datei des Kontoauszugs ist beschädigt und kann nicht gelesen werden. Laden Sie sie erneut bei Ihrer Bank herunter',
+  },
+  'parsing.damaged.named': {
+    title: 'Kontoauszugsdatei beschädigt',
+    message:
+      'Die Datei "{{statementName}}" ist beschädigt und kann nicht gelesen werden. Laden Sie sie erneut bei Ihrer Bank herunter',
+  },
+  'parsing.unreadable': {
+    title: 'Kontoauszugsdatei hier nicht lesbar',
+    message:
+      'Die Kontoauszugsdatei kann hier nicht gelesen werden. Öffnen Sie sie in einem anderen PDF-Programm, etwa Firefox, drucken Sie sie als neue PDF und laden Sie diese hoch',
+  },
+  'parsing.unreadable.named': {
+    title: 'Kontoauszugsdatei hier nicht lesbar',
+    message:
+      'Die Datei "{{statementName}}" kann hier nicht gelesen werden. Öffnen Sie sie in einem anderen PDF-Programm, etwa Firefox, drucken Sie sie als neue PDF und laden Sie diese hoch',
+  },
   'import.failed': { title: 'Import fehlgeschlagen', message: 'Der Import ist fehlgeschlagen' },
   'backup.failed': {
     title: 'Sicherung fehlgeschlagen',
@@ -710,16 +876,42 @@ const de: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Budget überschritten',
-    message: 'Budget "{{budgetName}}" hat sein Limit überschritten ({{percentUsed}}%)',
+    message:
+      'Budget "{{budgetName}}" hat sein Limit für {{period}} überschritten: {{spent}} von {{limit}} ausgegeben ({{percentUsed}}%)',
   },
   'budget.exceeded.past': {
     title: 'Budget wurde überschritten',
-    message:
-      'Budget "{{budgetName}}" hat sein Limit für {{period}} überschritten ({{percentUsed}}%)',
+    message: 'Budget "{{budgetName}}" hat sein Limit für {{period}} überschritten',
   },
   'budget.warning': {
     title: 'Budget-Warnung',
-    message: 'Budget "{{budgetName}}" hat {{percentUsed}}% seines Limits erreicht',
+    message:
+      'Budget "{{budgetName}}" hat {{percentUsed}}% seines Limits für {{period}} erreicht: {{spent}} von {{limit}} ausgegeben',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Budget überschritten',
+    message:
+      'Budget "{{budgetName}}" ist für {{period}} überschritten: {{spent}} von {{available}} verfügbar ausgegeben, {{percentUsed}}% (Limit {{limit}} + {{carried}} aus früheren Zeiträumen übertragen)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Budget überschritten',
+    message:
+      'Budget "{{budgetName}}" ist für {{period}} überschritten: {{spent}} von {{available}} verfügbar ausgegeben, {{percentUsed}}% (Limit {{limit}} − {{carried}} Mehrausgaben früherer Zeiträume)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Budget überschritten',
+    message:
+      'Budget "{{budgetName}}" hatte für {{period}} nichts mehr übrig: {{carried}} Mehrausgaben früherer Zeiträume wurden übertragen und haben das Limit von {{limit}} aufgebraucht. Ausgegeben: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Budget-Warnung',
+    message:
+      'Budget "{{budgetName}}" hat {{percentUsed}}% des Verfügbaren für {{period}} erreicht: {{spent}} von {{available}} verfügbar ausgegeben (Limit {{limit}} + {{carried}} aus früheren Zeiträumen übertragen)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Budget-Warnung',
+    message:
+      'Budget "{{budgetName}}" hat {{percentUsed}}% des Verfügbaren für {{period}} erreicht: {{spent}} von {{available}} verfügbar ausgegeben (Limit {{limit}} − {{carried}} Mehrausgaben früherer Zeiträume)',
   },
   'goal.behind': {
     title: '„{{goal}}“ verfehlt in diesem Tempo den Termin',
@@ -867,6 +1059,26 @@ const fr: TranslationMap = {
     message:
       'Le fichier "{{statementName}}" est protégé par un mot de passe. Importez une copie sans mot de passe',
   },
+  'parsing.damaged': {
+    title: 'Fichier du relevé endommagé',
+    message:
+      'Le fichier du relevé est endommagé et illisible. Téléchargez-le à nouveau depuis votre banque',
+  },
+  'parsing.damaged.named': {
+    title: 'Fichier du relevé endommagé',
+    message:
+      'Le fichier "{{statementName}}" est endommagé et illisible. Téléchargez-le à nouveau depuis votre banque',
+  },
+  'parsing.unreadable': {
+    title: 'Fichier du relevé illisible ici',
+    message:
+      'Le fichier du relevé ne peut pas être lu ici. Ouvrez-le dans un autre lecteur PDF, comme Firefox, imprimez-le dans un nouveau PDF et importez celui-ci',
+  },
+  'parsing.unreadable.named': {
+    title: 'Fichier du relevé illisible ici',
+    message:
+      'Le fichier "{{statementName}}" ne peut pas être lu ici. Ouvrez-le dans un autre lecteur PDF, comme Firefox, imprimez-le dans un nouveau PDF et importez celui-ci',
+  },
   'import.failed': { title: "Échec de l'import", message: "L'import a échoué" },
   'backup.failed': {
     title: 'Échec de la sauvegarde',
@@ -903,7 +1115,8 @@ const fr: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Budget dépassé',
-    message: 'Le budget "{{budgetName}}" a dépassé sa limite ({{percentUsed}}%)',
+    message:
+      'Le budget "{{budgetName}}" a dépassé sa limite pour {{period}} : {{spent}} dépensés sur {{limit}} ({{percentUsed}}%)',
   },
   'budget.exceeded.past': {
     title: 'Budget dépassé',
@@ -911,7 +1124,33 @@ const fr: TranslationMap = {
   },
   'budget.warning': {
     title: 'Alerte budget',
-    message: 'Le budget "{{budgetName}}" a atteint {{percentUsed}}% de sa limite',
+    message:
+      'Le budget "{{budgetName}}" a atteint {{percentUsed}}% de sa limite pour {{period}} : {{spent}} dépensés sur {{limit}}',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Budget dépassé',
+    message:
+      'Le budget "{{budgetName}}" est dépassé pour {{period}} : {{spent}} dépensés sur {{available}} disponibles, {{percentUsed}}% (limite de {{limit}} + {{carried}} reportés des périodes précédentes)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Budget dépassé',
+    message:
+      'Le budget "{{budgetName}}" est dépassé pour {{period}} : {{spent}} dépensés sur {{available}} disponibles, {{percentUsed}}% (limite de {{limit}} − {{carried}} de dépassement des périodes précédentes)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Budget dépassé',
+    message:
+      'Le budget "{{budgetName}}" n\'avait plus rien à dépenser pour {{period}} : {{carried}} de dépassement des périodes précédentes ont été reportés et ont absorbé sa limite de {{limit}}. Dépensé : {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Alerte budget',
+    message:
+      'Le budget "{{budgetName}}" a atteint {{percentUsed}}% de son disponible pour {{period}} : {{spent}} dépensés sur {{available}} disponibles (limite de {{limit}} + {{carried}} reportés des périodes précédentes)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Alerte budget',
+    message:
+      'Le budget "{{budgetName}}" a atteint {{percentUsed}}% de son disponible pour {{period}} : {{spent}} dépensés sur {{available}} disponibles (limite de {{limit}} − {{carried}} de dépassement des périodes précédentes)',
   },
   'goal.behind': {
     title: '« {{goal}} » manquera sa date à ce rythme',
@@ -1058,6 +1297,26 @@ const es: TranslationMap = {
     message:
       'El archivo "{{statementName}}" está protegido con contraseña. Sube una copia sin contraseña',
   },
+  'parsing.damaged': {
+    title: 'Archivo del extracto dañado',
+    message:
+      'El archivo del extracto está dañado y no se puede leer. Descárgalo de nuevo desde tu banco',
+  },
+  'parsing.damaged.named': {
+    title: 'Archivo del extracto dañado',
+    message:
+      'El archivo "{{statementName}}" está dañado y no se puede leer. Descárgalo de nuevo desde tu banco',
+  },
+  'parsing.unreadable': {
+    title: 'El archivo del extracto no se puede leer aquí',
+    message:
+      'El archivo del extracto no se puede leer aquí. Ábrelo en otro visor de PDF, como Firefox, imprímelo como un PDF nuevo y sube ese',
+  },
+  'parsing.unreadable.named': {
+    title: 'El archivo del extracto no se puede leer aquí',
+    message:
+      'El archivo "{{statementName}}" no se puede leer aquí. Ábrelo en otro visor de PDF, como Firefox, imprímelo como un PDF nuevo y sube ese',
+  },
   'import.failed': { title: 'Importación fallida', message: 'La importación falló' },
   'backup.failed': {
     title: 'Copia de seguridad fallida',
@@ -1094,7 +1353,8 @@ const es: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Presupuesto excedido',
-    message: 'El presupuesto "{{budgetName}}" ha excedido su límite ({{percentUsed}}%)',
+    message:
+      'El presupuesto "{{budgetName}}" ha excedido su límite de {{period}}: {{spent}} gastados de {{limit}} ({{percentUsed}}%)',
   },
   'budget.exceeded.past': {
     title: 'Presupuesto excedido',
@@ -1102,7 +1362,33 @@ const es: TranslationMap = {
   },
   'budget.warning': {
     title: 'Alerta de presupuesto',
-    message: 'El presupuesto "{{budgetName}}" ha alcanzado el {{percentUsed}}% de su límite',
+    message:
+      'El presupuesto "{{budgetName}}" ha alcanzado el {{percentUsed}}% de su límite de {{period}}: {{spent}} gastados de {{limit}}',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Presupuesto excedido',
+    message:
+      'El presupuesto "{{budgetName}}" se ha excedido en {{period}}: {{spent}} gastados de {{available}} disponibles, {{percentUsed}}% (límite de {{limit}} + {{carried}} arrastrados de periodos anteriores)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Presupuesto excedido',
+    message:
+      'El presupuesto "{{budgetName}}" se ha excedido en {{period}}: {{spent}} gastados de {{available}} disponibles, {{percentUsed}}% (límite de {{limit}} − {{carried}} de exceso de periodos anteriores)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Presupuesto excedido',
+    message:
+      'Al presupuesto "{{budgetName}}" no le quedaba nada para {{period}}: {{carried}} de exceso de periodos anteriores se arrastraron y agotaron su límite de {{limit}}. Gastado: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Alerta de presupuesto',
+    message:
+      'El presupuesto "{{budgetName}}" ha alcanzado el {{percentUsed}}% de lo disponible en {{period}}: {{spent}} gastados de {{available}} disponibles (límite de {{limit}} + {{carried}} arrastrados de periodos anteriores)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Alerta de presupuesto',
+    message:
+      'El presupuesto "{{budgetName}}" ha alcanzado el {{percentUsed}}% de lo disponible en {{period}}: {{spent}} gastados de {{available}} disponibles (límite de {{limit}} − {{carried}} de exceso de periodos anteriores)',
   },
   'goal.behind': {
     title: '«{{goal}}» no llegará a su fecha a este ritmo',
@@ -1248,6 +1534,26 @@ const pt: TranslationMap = {
     title: 'Extrato protegido por senha',
     message: 'O arquivo "{{statementName}}" está protegido por senha. Envie uma cópia sem senha',
   },
+  'parsing.damaged': {
+    title: 'Arquivo do extrato danificado',
+    message:
+      'O arquivo do extrato está danificado e não pode ser lido. Baixe-o novamente no seu banco',
+  },
+  'parsing.damaged.named': {
+    title: 'Arquivo do extrato danificado',
+    message:
+      'O arquivo "{{statementName}}" está danificado e não pode ser lido. Baixe-o novamente no seu banco',
+  },
+  'parsing.unreadable': {
+    title: 'O arquivo do extrato não pode ser lido aqui',
+    message:
+      'O arquivo do extrato não pode ser lido aqui. Abra-o em outro leitor de PDF, como o Firefox, imprima-o como um novo PDF e envie esse',
+  },
+  'parsing.unreadable.named': {
+    title: 'O arquivo do extrato não pode ser lido aqui',
+    message:
+      'O arquivo "{{statementName}}" não pode ser lido aqui. Abra-o em outro leitor de PDF, como o Firefox, imprima-o como um novo PDF e envie esse',
+  },
   'import.failed': { title: 'Importação falhou', message: 'A importação falhou' },
   'backup.failed': {
     title: 'Cópia de segurança falhou',
@@ -1284,7 +1590,8 @@ const pt: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Orçamento excedido',
-    message: 'O orçamento "{{budgetName}}" excedeu seu limite ({{percentUsed}}%)',
+    message:
+      'O orçamento "{{budgetName}}" excedeu o limite de {{period}}: {{spent}} gastos de {{limit}} ({{percentUsed}}%)',
   },
   'budget.exceeded.past': {
     title: 'Orçamento excedido',
@@ -1292,7 +1599,33 @@ const pt: TranslationMap = {
   },
   'budget.warning': {
     title: 'Alerta de orçamento',
-    message: 'O orçamento "{{budgetName}}" atingiu {{percentUsed}}% do limite',
+    message:
+      'O orçamento "{{budgetName}}" atingiu {{percentUsed}}% do limite de {{period}}: {{spent}} gastos de {{limit}}',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Orçamento excedido',
+    message:
+      'O orçamento "{{budgetName}}" foi excedido em {{period}}: {{spent}} gastos de {{available}} disponíveis, {{percentUsed}}% (limite de {{limit}} + {{carried}} transportados de períodos anteriores)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Orçamento excedido',
+    message:
+      'O orçamento "{{budgetName}}" foi excedido em {{period}}: {{spent}} gastos de {{available}} disponíveis, {{percentUsed}}% (limite de {{limit}} − {{carried}} de excesso de períodos anteriores)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Orçamento excedido',
+    message:
+      'O orçamento "{{budgetName}}" não tinha mais nada para gastar em {{period}}: {{carried}} de excesso de períodos anteriores foram transportados e consumiram o limite de {{limit}}. Gasto: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Alerta de orçamento',
+    message:
+      'O orçamento "{{budgetName}}" atingiu {{percentUsed}}% do disponível em {{period}}: {{spent}} gastos de {{available}} disponíveis (limite de {{limit}} + {{carried}} transportados de períodos anteriores)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Alerta de orçamento',
+    message:
+      'O orçamento "{{budgetName}}" atingiu {{percentUsed}}% do disponível em {{period}}: {{spent}} gastos de {{available}} disponíveis (limite de {{limit}} − {{carried}} de excesso de períodos anteriores)',
   },
   'goal.behind': {
     title: '«{{goal}}» não chegará à data neste ritmo',
@@ -1395,7 +1728,7 @@ const tr: TranslationMap = {
   },
   'import.committed': {
     title: 'İçe aktarma tamamlandı',
-    message: '{{actorName}} {{transactionCount}} işlem içe aktardı',
+    message: '{{actorName}} bir içe aktarmayı tamamladı. Eklenen işlemler: {{transactionCount}}',
   },
   'category.created': {
     title: 'Kategori oluşturuldu',
@@ -1431,6 +1764,24 @@ const tr: TranslationMap = {
   'parsing.locked.named': {
     title: 'Hesap özeti parola korumalı',
     message: '"{{statementName}}" dosyası parola korumalı. Parolasız bir kopya yükleyin',
+  },
+  'parsing.damaged': {
+    title: 'Hesap özeti dosyası bozuk',
+    message: 'Hesap özeti dosyası bozuk ve okunamıyor. Bankanızdan yeniden indirin',
+  },
+  'parsing.damaged.named': {
+    title: 'Hesap özeti dosyası bozuk',
+    message: '"{{statementName}}" dosyası bozuk ve okunamıyor. Bankanızdan yeniden indirin',
+  },
+  'parsing.unreadable': {
+    title: 'Hesap özeti dosyası burada okunamıyor',
+    message:
+      'Hesap özeti dosyası burada okunamıyor. Firefox gibi başka bir PDF görüntüleyicide açın, yeni bir PDF olarak yazdırın ve onu yükleyin',
+  },
+  'parsing.unreadable.named': {
+    title: 'Hesap özeti dosyası burada okunamıyor',
+    message:
+      '"{{statementName}}" dosyası burada okunamıyor. Firefox gibi başka bir PDF görüntüleyicide açın, yeni bir PDF olarak yazdırın ve onu yükleyin',
   },
   'import.failed': { title: 'İçe aktarma başarısız', message: 'İçe aktarma başarısız oldu' },
   'backup.failed': {
@@ -1468,7 +1819,8 @@ const tr: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Bütçe aşıldı',
-    message: '"{{budgetName}}" bütçesi limitini aştı ({{percentUsed}}%)',
+    message:
+      '"{{budgetName}}" bütçesi {{period}} limitini aştı: {{limit}} limitin {{spent}} kadarı harcandı ({{percentUsed}}%)',
   },
   'budget.exceeded.past': {
     title: 'Bütçe aşıldı',
@@ -1476,7 +1828,33 @@ const tr: TranslationMap = {
   },
   'budget.warning': {
     title: 'Bütçe uyarısı',
-    message: '"{{budgetName}}" bütçesi limitinin {{percentUsed}}%\'ına ulaştı',
+    message:
+      '"{{budgetName}}" bütçesi {{period}} limitinin %{{percentUsed}} oranına ulaştı: {{limit}} limitin {{spent}} kadarı harcandı',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Bütçe aşıldı',
+    message:
+      '"{{budgetName}}" bütçesi {{period}} için aşıldı: kullanılabilir {{available}} tutarın {{spent}} kadarı harcandı, %{{percentUsed}} ({{limit}} limit + önceki dönemlerden aktarılan {{carried}})',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Bütçe aşıldı',
+    message:
+      '"{{budgetName}}" bütçesi {{period}} için aşıldı: kullanılabilir {{available}} tutarın {{spent}} kadarı harcandı, %{{percentUsed}} ({{limit}} limit − önceki dönemlerdeki {{carried}} aşım)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Bütçe aşıldı',
+    message:
+      '"{{budgetName}}" bütçesinde {{period}} için harcanacak bir şey kalmadı: önceki dönemlerdeki {{carried}} aşım aktarıldı ve {{limit}} limitin tamamını kullandı. Harcanan: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Bütçe uyarısı',
+    message:
+      '"{{budgetName}}" bütçesi {{period}} için kullanılabilir tutarın %{{percentUsed}} oranına ulaştı: kullanılabilir {{available}} tutarın {{spent}} kadarı harcandı ({{limit}} limit + önceki dönemlerden aktarılan {{carried}})',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Bütçe uyarısı',
+    message:
+      '"{{budgetName}}" bütçesi {{period}} için kullanılabilir tutarın %{{percentUsed}} oranına ulaştı: kullanılabilir {{available}} tutarın {{spent}} kadarı harcandı ({{limit}} limit − önceki dönemlerdeki {{carried}} aşım)',
   },
   'goal.behind': {
     title: '“{{goal}}” bu hızla tarihine yetişmez',
@@ -1621,6 +1999,25 @@ const uk: TranslationMap = {
     title: 'Виписка захищена паролем',
     message: 'Файл "{{statementName}}" захищено паролем. Завантажте копію без пароля',
   },
+  'parsing.damaged': {
+    title: 'Файл виписки пошкоджено',
+    message: 'Файл виписки пошкоджено, його не можна прочитати. Завантажте його знову з банку',
+  },
+  'parsing.damaged.named': {
+    title: 'Файл виписки пошкоджено',
+    message:
+      'Файл "{{statementName}}" пошкоджено, його не можна прочитати. Завантажте його знову з банку',
+  },
+  'parsing.unreadable': {
+    title: 'Файл виписки не читається тут',
+    message:
+      'Файл виписки не вдається прочитати тут. Відкрийте його в іншій програмі для PDF, наприклад у Firefox, надрукуйте в новий PDF і завантажте його',
+  },
+  'parsing.unreadable.named': {
+    title: 'Файл виписки не читається тут',
+    message:
+      'Файл "{{statementName}}" не вдається прочитати тут. Відкрийте його в іншій програмі для PDF, наприклад у Firefox, надрукуйте в новий PDF і завантажте його',
+  },
   'import.failed': { title: 'Помилка імпорту', message: 'Імпорт завершився з помилкою' },
   'backup.failed': {
     title: 'Резервну копію не створено',
@@ -1651,7 +2048,8 @@ const uk: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Бюджет перевищено',
-    message: 'Бюджет "{{budgetName}}" перевищив ліміт ({{percentUsed}}%)',
+    message:
+      'Бюджет "{{budgetName}}" перевищено за {{period}}: витрачено {{spent}} з {{limit}} ({{percentUsed}}%)',
   },
   'budget.exceeded.past': {
     title: 'Бюджет було перевищено',
@@ -1659,7 +2057,33 @@ const uk: TranslationMap = {
   },
   'budget.warning': {
     title: 'Попередження про бюджет',
-    message: 'Бюджет "{{budgetName}}" досяг {{percentUsed}}% ліміту',
+    message:
+      'Бюджет "{{budgetName}}" досяг {{percentUsed}}% ліміту за {{period}}: витрачено {{spent}} з {{limit}}',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Бюджет перевищено',
+    message:
+      'Бюджет "{{budgetName}}" перевищено за {{period}}: витрачено {{spent}} з доступних {{available}}, {{percentUsed}}% (ліміт {{limit}} + {{carried}} перенесено з минулих періодів)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Бюджет перевищено',
+    message:
+      'Бюджет "{{budgetName}}" перевищено за {{period}}: витрачено {{spent}} з доступних {{available}}, {{percentUsed}}% (ліміт {{limit}} − {{carried}} перевитрати минулих періодів)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Бюджет перевищено',
+    message:
+      'У бюджеті "{{budgetName}}" на {{period}} нічого не лишилося: перевитрату минулих періодів {{carried}} перенесено, і вона з\'їла весь ліміт {{limit}}. Витрачено: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Попередження про бюджет',
+    message:
+      'Бюджет "{{budgetName}}" досяг {{percentUsed}}% доступного за {{period}}: витрачено {{spent}} з доступних {{available}} (ліміт {{limit}} + {{carried}} перенесено з минулих періодів)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Попередження про бюджет',
+    message:
+      'Бюджет "{{budgetName}}" досяг {{percentUsed}}% доступного за {{period}}: витрачено {{spent}} з доступних {{available}} (ліміт {{limit}} − {{carried}} перевитрати минулих періодів)',
   },
   'goal.behind': {
     title: '«{{goal}}»: у такому темпі до терміну не встигнути',
@@ -1761,7 +2185,7 @@ const zh: TranslationMap = {
   },
   'import.committed': {
     title: '导入完成',
-    message: '{{actorName}} 导入了 {{transactionCount}} 笔交易',
+    message: '{{actorName}} 完成了一次导入。新增交易：{{transactionCount}}',
   },
   'category.created': {
     title: '类别已创建',
@@ -1789,6 +2213,24 @@ const zh: TranslationMap = {
     title: '对账单受密码保护',
     message: '文件 "{{statementName}}" 受密码保护。请上传不带密码的副本',
   },
+  'parsing.damaged': {
+    title: '对账单文件已损坏',
+    message: '对账单文件已损坏，无法读取。请从银行重新下载',
+  },
+  'parsing.damaged.named': {
+    title: '对账单文件已损坏',
+    message: '文件 "{{statementName}}" 已损坏，无法读取。请从银行重新下载',
+  },
+  'parsing.unreadable': {
+    title: '此处无法读取对账单文件',
+    message:
+      '此处无法读取对账单文件。请在其他 PDF 阅读器（例如 Firefox）中打开，打印为新的 PDF 后上传该文件',
+  },
+  'parsing.unreadable.named': {
+    title: '此处无法读取对账单文件',
+    message:
+      '此处无法读取文件 "{{statementName}}"。请在其他 PDF 阅读器（例如 Firefox）中打开，打印为新的 PDF 后上传该文件',
+  },
   'import.failed': { title: '导入失败', message: '导入失败' },
   'backup.failed': {
     title: '备份失败',
@@ -1809,7 +2251,8 @@ const zh: TranslationMap = {
   },
   'budget.exceeded': {
     title: '预算超支',
-    message: '预算 "{{budgetName}}" 已超出限额 ({{percentUsed}}%)',
+    message:
+      '预算 "{{budgetName}}" 已超出 {{period}} 的限额：已花费 {{spent}}，限额 {{limit}}（{{percentUsed}}%）',
   },
   'budget.exceeded.past': {
     title: '预算曾超出',
@@ -1817,7 +2260,33 @@ const zh: TranslationMap = {
   },
   'budget.warning': {
     title: '预算预警',
-    message: '预算 "{{budgetName}}" 已达到限额的 {{percentUsed}}%',
+    message:
+      '预算 "{{budgetName}}" 已达到 {{period}} 限额的 {{percentUsed}}%：已花费 {{spent}}，限额 {{limit}}',
+  },
+  'budget.exceeded.carried_in': {
+    title: '预算超支',
+    message:
+      '预算 "{{budgetName}}" 在 {{period}} 已超支：可用 {{available}}，已花费 {{spent}}，{{percentUsed}}%（限额 {{limit}} + 从之前周期结转的 {{carried}}）',
+  },
+  'budget.exceeded.overspent_in': {
+    title: '预算超支',
+    message:
+      '预算 "{{budgetName}}" 在 {{period}} 已超支：可用 {{available}}，已花费 {{spent}}，{{percentUsed}}%（限额 {{limit}} − 之前周期超支的 {{carried}}）',
+  },
+  'budget.exceeded.nothing_left': {
+    title: '预算超支',
+    message:
+      '预算 "{{budgetName}}" 在 {{period}} 已无余额：之前周期超支的 {{carried}} 已结转进来，用完了 {{limit}} 的限额。已花费：{{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: '预算预警',
+    message:
+      '预算 "{{budgetName}}" 已达到 {{period}} 可用金额的 {{percentUsed}}%：可用 {{available}}，已花费 {{spent}}（限额 {{limit}} + 从之前周期结转的 {{carried}}）',
+  },
+  'budget.warning.overspent_in': {
+    title: '预算预警',
+    message:
+      '预算 "{{budgetName}}" 已达到 {{period}} 可用金额的 {{percentUsed}}%：可用 {{available}}，已花费 {{spent}}（限额 {{limit}} − 之前周期超支的 {{carried}}）',
   },
   'goal.behind': {
     title: '“{{goal}}”：照此速度无法按期完成',
@@ -1961,6 +2430,26 @@ const pl: TranslationMap = {
     title: 'Wyciąg chroniony hasłem',
     message: 'Plik "{{statementName}}" jest chroniony hasłem. Prześlij kopię bez hasła',
   },
+  'parsing.damaged': {
+    title: 'Plik wyciągu jest uszkodzony',
+    message:
+      'Plik wyciągu jest uszkodzony i nie da się go odczytać. Pobierz go ponownie ze swojego banku',
+  },
+  'parsing.damaged.named': {
+    title: 'Plik wyciągu jest uszkodzony',
+    message:
+      'Plik "{{statementName}}" jest uszkodzony i nie da się go odczytać. Pobierz go ponownie ze swojego banku',
+  },
+  'parsing.unreadable': {
+    title: 'Nie można tu odczytać pliku wyciągu',
+    message:
+      'Nie można tu odczytać pliku wyciągu. Otwórz go w innej przeglądarce PDF, np. w Firefoksie, wydrukuj do nowego pliku PDF i prześlij ten plik',
+  },
+  'parsing.unreadable.named': {
+    title: 'Nie można tu odczytać pliku wyciągu',
+    message:
+      'Nie można tu odczytać pliku "{{statementName}}". Otwórz go w innej przeglądarce PDF, np. w Firefoksie, wydrukuj do nowego pliku PDF i prześlij ten plik',
+  },
   'import.failed': { title: 'Import nieudany', message: 'Import zakończył się błędem' },
   'backup.failed': {
     title: 'Kopia zapasowa nieudana',
@@ -1997,7 +2486,8 @@ const pl: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Budżet przekroczony',
-    message: 'Budżet "{{budgetName}}" przekroczył limit ({{percentUsed}}%)',
+    message:
+      'Budżet "{{budgetName}}" przekroczył limit za {{period}}: wydano {{spent}} z {{limit}} ({{percentUsed}}%)',
   },
   'budget.exceeded.past': {
     title: 'Budżet został przekroczony',
@@ -2005,7 +2495,33 @@ const pl: TranslationMap = {
   },
   'budget.warning': {
     title: 'Ostrzeżenie budżetowe',
-    message: 'Budżet "{{budgetName}}" osiągnął {{percentUsed}}% limitu',
+    message:
+      'Budżet "{{budgetName}}" osiągnął {{percentUsed}}% limitu za {{period}}: wydano {{spent}} z {{limit}}',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Budżet przekroczony',
+    message:
+      'Budżet "{{budgetName}}" jest przekroczony za {{period}}: wydano {{spent}} z dostępnych {{available}}, {{percentUsed}}% (limit {{limit}} + {{carried}} przeniesione z wcześniejszych okresów)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Budżet przekroczony',
+    message:
+      'Budżet "{{budgetName}}" jest przekroczony za {{period}}: wydano {{spent}} z dostępnych {{available}}, {{percentUsed}}% (limit {{limit}} − {{carried}} przekroczenia z wcześniejszych okresów)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Budżet przekroczony',
+    message:
+      'W budżecie "{{budgetName}}" na {{period}} nic nie zostało: przekroczenie z wcześniejszych okresów ({{carried}}) zostało przeniesione i wyczerpało limit {{limit}}. Wydano: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Ostrzeżenie budżetowe',
+    message:
+      'Budżet "{{budgetName}}" osiągnął {{percentUsed}}% dostępnej kwoty za {{period}}: wydano {{spent}} z dostępnych {{available}} (limit {{limit}} + {{carried}} przeniesione z wcześniejszych okresów)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Ostrzeżenie budżetowe',
+    message:
+      'Budżet "{{budgetName}}" osiągnął {{percentUsed}}% dostępnej kwoty za {{period}}: wydano {{spent}} z dostępnych {{available}} (limit {{limit}} − {{carried}} przekroczenia z wcześniejszych okresów)',
   },
   'goal.behind': {
     title: '„{{goal}}” w tym tempie nie zdąży na czas',
@@ -2150,6 +2666,26 @@ const it: TranslationMap = {
     title: 'Estratto conto protetto da password',
     message: 'Il file "{{statementName}}" è protetto da password. Carica una copia senza password',
   },
+  'parsing.damaged': {
+    title: "File dell'estratto conto danneggiato",
+    message:
+      "Il file dell'estratto conto è danneggiato e non può essere letto. Scaricalo di nuovo dalla tua banca",
+  },
+  'parsing.damaged.named': {
+    title: "File dell'estratto conto danneggiato",
+    message:
+      'Il file "{{statementName}}" è danneggiato e non può essere letto. Scaricalo di nuovo dalla tua banca',
+  },
+  'parsing.unreadable': {
+    title: "Il file dell'estratto conto non si legge qui",
+    message:
+      "Il file dell'estratto conto non può essere letto qui. Aprilo in un altro lettore PDF, come Firefox, stampalo in un nuovo PDF e carica quello",
+  },
+  'parsing.unreadable.named': {
+    title: "Il file dell'estratto conto non si legge qui",
+    message:
+      'Il file "{{statementName}}" non può essere letto qui. Aprilo in un altro lettore PDF, come Firefox, stampalo in un nuovo PDF e carica quello',
+  },
   'import.failed': { title: 'Importazione fallita', message: "L'importazione è fallita" },
   'backup.failed': {
     title: 'Backup non riuscito',
@@ -2186,7 +2722,8 @@ const it: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Budget superato',
-    message: 'Il budget "{{budgetName}}" ha superato il limite ({{percentUsed}}%)',
+    message:
+      'Il budget "{{budgetName}}" ha superato il limite di {{period}}: spesi {{spent}} su {{limit}} ({{percentUsed}}%)',
   },
   'budget.exceeded.past': {
     title: 'Budget superato',
@@ -2194,7 +2731,33 @@ const it: TranslationMap = {
   },
   'budget.warning': {
     title: 'Avviso budget',
-    message: 'Il budget "{{budgetName}}" ha raggiunto il {{percentUsed}}% del limite',
+    message:
+      'Il budget "{{budgetName}}" ha raggiunto il {{percentUsed}}% del limite di {{period}}: spesi {{spent}} su {{limit}}',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Budget superato',
+    message:
+      'Il budget "{{budgetName}}" è superato per {{period}}: spesi {{spent}} su {{available}} disponibili, {{percentUsed}}% (limite di {{limit}} + {{carried}} riportati dai periodi precedenti)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Budget superato',
+    message:
+      'Il budget "{{budgetName}}" è superato per {{period}}: spesi {{spent}} su {{available}} disponibili, {{percentUsed}}% (limite di {{limit}} − {{carried}} di sforamento dei periodi precedenti)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Budget superato',
+    message:
+      'Il budget "{{budgetName}}" non aveva più nulla da spendere per {{period}}: {{carried}} di sforamento dei periodi precedenti sono stati riportati e hanno esaurito il limite di {{limit}}. Speso: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Avviso budget',
+    message:
+      'Il budget "{{budgetName}}" ha raggiunto il {{percentUsed}}% del disponibile per {{period}}: spesi {{spent}} su {{available}} disponibili (limite di {{limit}} + {{carried}} riportati dai periodi precedenti)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Avviso budget',
+    message:
+      'Il budget "{{budgetName}}" ha raggiunto il {{percentUsed}}% del disponibile per {{period}}: spesi {{spent}} su {{available}} disponibili (limite di {{limit}} − {{carried}} di sforamento dei periodi precedenti)',
   },
   'goal.behind': {
     title: '«{{goal}}» non arriverà in tempo a questo ritmo',
@@ -2337,6 +2900,25 @@ const sk: TranslationMap = {
     title: 'Výpis chránený heslom',
     message: 'Súbor "{{statementName}}" je chránený heslom. Nahrajte kópiu bez hesla',
   },
+  'parsing.damaged': {
+    title: 'Súbor výpisu je poškodený',
+    message: 'Súbor výpisu je poškodený a nedá sa prečítať. Stiahnite si ho znova z banky',
+  },
+  'parsing.damaged.named': {
+    title: 'Súbor výpisu je poškodený',
+    message:
+      'Súbor "{{statementName}}" je poškodený a nedá sa prečítať. Stiahnite si ho znova z banky',
+  },
+  'parsing.unreadable': {
+    title: 'Súbor výpisu sa tu nedá prečítať',
+    message:
+      'Súbor výpisu sa tu nedá prečítať. Otvorte ho v inom prehliadači PDF, napríklad vo Firefoxe, vytlačte ho do nového PDF a nahrajte ten',
+  },
+  'parsing.unreadable.named': {
+    title: 'Súbor výpisu sa tu nedá prečítať',
+    message:
+      'Súbor "{{statementName}}" sa tu nedá prečítať. Otvorte ho v inom prehliadači PDF, napríklad vo Firefoxe, vytlačte ho do nového PDF a nahrajte ten',
+  },
   'import.failed': { title: 'Import zlyhal', message: 'Import zlyhal' },
   'backup.failed': {
     title: 'Záloha zlyhala',
@@ -2373,7 +2955,8 @@ const sk: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Rozpočet prekročený',
-    message: 'Rozpočet "{{budgetName}}" prekročil limit ({{percentUsed}}%)',
+    message:
+      'Rozpočet "{{budgetName}}" prekročil limit za {{period}}: minuté {{spent}} z {{limit}} ({{percentUsed}}%)',
   },
   'budget.exceeded.past': {
     title: 'Rozpočet bol prekročený',
@@ -2381,7 +2964,33 @@ const sk: TranslationMap = {
   },
   'budget.warning': {
     title: 'Upozornenie na rozpočet',
-    message: 'Rozpočet "{{budgetName}}" dosiahol {{percentUsed}}% limitu',
+    message:
+      'Rozpočet "{{budgetName}}" dosiahol {{percentUsed}}% limitu za {{period}}: minuté {{spent}} z {{limit}}',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Rozpočet prekročený',
+    message:
+      'Rozpočet "{{budgetName}}" je za {{period}} prekročený: minuté {{spent}} z dostupných {{available}}, {{percentUsed}}% (limit {{limit}} + {{carried}} prenesené z predchádzajúcich období)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Rozpočet prekročený',
+    message:
+      'Rozpočet "{{budgetName}}" je za {{period}} prekročený: minuté {{spent}} z dostupných {{available}}, {{percentUsed}}% (limit {{limit}} − {{carried}} prečerpania z predchádzajúcich období)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Rozpočet prekročený',
+    message:
+      'V rozpočte "{{budgetName}}" na {{period}} nezostalo nič: prečerpanie {{carried}} z predchádzajúcich období sa prenieslo a vyčerpalo limit {{limit}}. Minuté: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Upozornenie na rozpočet',
+    message:
+      'Rozpočet "{{budgetName}}" dosiahol {{percentUsed}}% dostupnej sumy za {{period}}: minuté {{spent}} z dostupných {{available}} (limit {{limit}} + {{carried}} prenesené z predchádzajúcich období)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Upozornenie na rozpočet',
+    message:
+      'Rozpočet "{{budgetName}}" dosiahol {{percentUsed}}% dostupnej sumy za {{period}}: minuté {{spent}} z dostupných {{available}} (limit {{limit}} − {{carried}} prečerpania z predchádzajúcich období)',
   },
   'goal.behind': {
     title: '„{{goal}}“ týmto tempom termín nestihne',
@@ -2483,7 +3092,7 @@ const ja: TranslationMap = {
   },
   'import.committed': {
     title: 'インポート完了',
-    message: '{{actorName}} が {{transactionCount}} 件の取引をインポートしました',
+    message: '{{actorName}} がインポートを完了しました。追加された取引: {{transactionCount}}',
   },
   'category.created': {
     title: 'カテゴリが作成されました',
@@ -2528,6 +3137,26 @@ const ja: TranslationMap = {
     message:
       'ファイル "{{statementName}}" はパスワードで保護されています。パスワードなしのコピーをアップロードしてください',
   },
+  'parsing.damaged': {
+    title: '明細書のファイルが破損しています',
+    message:
+      '明細書のファイルが破損していて読み取れません。銀行からもう一度ダウンロードしてください',
+  },
+  'parsing.damaged.named': {
+    title: '明細書のファイルが破損しています',
+    message:
+      'ファイル "{{statementName}}" は破損していて読み取れません。銀行からもう一度ダウンロードしてください',
+  },
+  'parsing.unreadable': {
+    title: '明細書のファイルをここでは読み取れません',
+    message:
+      '明細書のファイルをここでは読み取れません。Firefox などの別の PDF ビューアで開き、新しい PDF として印刷して、それをアップロードしてください',
+  },
+  'parsing.unreadable.named': {
+    title: '明細書のファイルをここでは読み取れません',
+    message:
+      'ファイル "{{statementName}}" をここでは読み取れません。Firefox などの別の PDF ビューアで開き、新しい PDF として印刷して、それをアップロードしてください',
+  },
   'import.failed': { title: 'インポート失敗', message: 'インポートに失敗しました' },
   'backup.failed': {
     title: 'バックアップに失敗しました',
@@ -2564,7 +3193,8 @@ const ja: TranslationMap = {
   },
   'budget.exceeded': {
     title: '予算超過',
-    message: '予算 "{{budgetName}}" が上限を超えました ({{percentUsed}}%)',
+    message:
+      '予算 "{{budgetName}}" が {{period}} の上限を超えました: {{limit}} のうち {{spent}} を使用 ({{percentUsed}}%)',
   },
   'budget.exceeded.past': {
     title: '予算を超えていました',
@@ -2572,7 +3202,33 @@ const ja: TranslationMap = {
   },
   'budget.warning': {
     title: '予算警告',
-    message: '予算 "{{budgetName}}" が上限の {{percentUsed}}% に達しました',
+    message:
+      '予算 "{{budgetName}}" が {{period}} の上限の {{percentUsed}}% に達しました: {{limit}} のうち {{spent}} を使用',
+  },
+  'budget.exceeded.carried_in': {
+    title: '予算超過',
+    message:
+      '予算 "{{budgetName}}" が {{period}} の利用可能額を超えました: 利用可能 {{available}} のうち {{spent}} を使用、{{percentUsed}}% (上限 {{limit}} + 以前の期間からの繰越 {{carried}})',
+  },
+  'budget.exceeded.overspent_in': {
+    title: '予算超過',
+    message:
+      '予算 "{{budgetName}}" が {{period}} の利用可能額を超えました: 利用可能 {{available}} のうち {{spent}} を使用、{{percentUsed}}% (上限 {{limit}} − 以前の期間の超過 {{carried}})',
+  },
+  'budget.exceeded.nothing_left': {
+    title: '予算超過',
+    message:
+      '予算 "{{budgetName}}" には {{period}} に使える残りがありませんでした: 以前の期間の超過 {{carried}} が繰り越され、上限 {{limit}} を使い切りました。使用額: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: '予算警告',
+    message:
+      '予算 "{{budgetName}}" が {{period}} の利用可能額の {{percentUsed}}% に達しました: 利用可能 {{available}} のうち {{spent}} を使用 (上限 {{limit}} + 以前の期間からの繰越 {{carried}})',
+  },
+  'budget.warning.overspent_in': {
+    title: '予算警告',
+    message:
+      '予算 "{{budgetName}}" が {{period}} の利用可能額の {{percentUsed}}% に達しました: 利用可能 {{available}} のうち {{spent}} を使用 (上限 {{limit}} − 以前の期間の超過 {{carried}})',
   },
   'goal.behind': {
     title: '「{{goal}}」：このペースでは期日に間に合いません',
@@ -2673,7 +3329,7 @@ const ko: TranslationMap = {
   },
   'import.committed': {
     title: '가져오기 완료',
-    message: '{{actorName}}님이 {{transactionCount}}건의 거래를 가져왔습니다',
+    message: '{{actorName}}님이 가져오기를 마쳤습니다. 추가된 거래: {{transactionCount}}',
   },
   'category.created': {
     title: '카테고리 생성됨',
@@ -2717,6 +3373,24 @@ const ko: TranslationMap = {
     message:
       '파일 "{{statementName}}"은(는) 비밀번호로 보호되어 있습니다. 비밀번호 없는 사본을 업로드하세요',
   },
+  'parsing.damaged': {
+    title: '명세서 파일이 손상됨',
+    message: '명세서 파일이 손상되어 읽을 수 없습니다. 은행에서 다시 다운로드하세요',
+  },
+  'parsing.damaged.named': {
+    title: '명세서 파일이 손상됨',
+    message: '"{{statementName}}" 파일이 손상되어 읽을 수 없습니다. 은행에서 다시 다운로드하세요',
+  },
+  'parsing.unreadable': {
+    title: '여기서 명세서 파일을 읽을 수 없음',
+    message:
+      '여기서 명세서 파일을 읽을 수 없습니다. Firefox 같은 다른 PDF 뷰어에서 열어 새 PDF로 인쇄한 뒤 그 파일을 업로드하세요',
+  },
+  'parsing.unreadable.named': {
+    title: '여기서 명세서 파일을 읽을 수 없음',
+    message:
+      '여기서 "{{statementName}}" 파일을 읽을 수 없습니다. Firefox 같은 다른 PDF 뷰어에서 열어 새 PDF로 인쇄한 뒤 그 파일을 업로드하세요',
+  },
   'import.failed': { title: '가져오기 실패', message: '가져오기에 실패했습니다' },
   'backup.failed': {
     title: '백업 실패',
@@ -2749,7 +3423,8 @@ const ko: TranslationMap = {
   },
   'budget.exceeded': {
     title: '예산 초과',
-    message: '예산 "{{budgetName}}"이(가) 한도를 초과했습니다 ({{percentUsed}}%)',
+    message:
+      '예산 "{{budgetName}}"이(가) {{period}} 한도를 초과했습니다: {{limit}} 중 {{spent}} 지출 ({{percentUsed}}%)',
   },
   'budget.exceeded.past': {
     title: '예산을 초과했습니다',
@@ -2757,7 +3432,33 @@ const ko: TranslationMap = {
   },
   'budget.warning': {
     title: '예산 경고',
-    message: '예산 "{{budgetName}}"이(가) 한도의 {{percentUsed}}%에 도달했습니다',
+    message:
+      '예산 "{{budgetName}}"이(가) {{period}} 한도의 {{percentUsed}}%에 도달했습니다: {{limit}} 중 {{spent}} 지출',
+  },
+  'budget.exceeded.carried_in': {
+    title: '예산 초과',
+    message:
+      '예산 "{{budgetName}}"이(가) {{period}} 사용 가능 금액을 초과했습니다: 사용 가능 {{available}} 중 {{spent}} 지출, {{percentUsed}}% (한도 {{limit}} + 이전 기간에서 이월된 {{carried}})',
+  },
+  'budget.exceeded.overspent_in': {
+    title: '예산 초과',
+    message:
+      '예산 "{{budgetName}}"이(가) {{period}} 사용 가능 금액을 초과했습니다: 사용 가능 {{available}} 중 {{spent}} 지출, {{percentUsed}}% (한도 {{limit}} − 이전 기간 초과 지출 {{carried}})',
+  },
+  'budget.exceeded.nothing_left': {
+    title: '예산 초과',
+    message:
+      '예산 "{{budgetName}}"에는 {{period}}에 쓸 금액이 남지 않았습니다: 이전 기간의 초과 지출 {{carried}}이(가) 이월되어 한도 {{limit}}을(를) 모두 소진했습니다. 지출: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: '예산 경고',
+    message:
+      '예산 "{{budgetName}}"이(가) {{period}} 사용 가능 금액의 {{percentUsed}}%에 도달했습니다: 사용 가능 {{available}} 중 {{spent}} 지출 (한도 {{limit}} + 이전 기간에서 이월된 {{carried}})',
+  },
+  'budget.warning.overspent_in': {
+    title: '예산 경고',
+    message:
+      '예산 "{{budgetName}}"이(가) {{period}} 사용 가능 금액의 {{percentUsed}}%에 도달했습니다: 사용 가능 {{available}} 중 {{spent}} 지출 (한도 {{limit}} − 이전 기간 초과 지출 {{carried}})',
   },
   'goal.behind': {
     title: '‘{{goal}}’: 이 속도로는 기한을 맞출 수 없습니다',
@@ -2891,6 +3592,24 @@ const hi: TranslationMap = {
     title: 'स्टेटमेंट पासवर्ड से सुरक्षित है',
     message: 'फ़ाइल "{{statementName}}" पासवर्ड से सुरक्षित है। बिना पासवर्ड की प्रति अपलोड करें',
   },
+  'parsing.damaged': {
+    title: 'स्टेटमेंट फ़ाइल खराब है',
+    message: 'स्टेटमेंट फ़ाइल खराब है और पढ़ी नहीं जा सकती। इसे अपने बैंक से फिर से डाउनलोड करें',
+  },
+  'parsing.damaged.named': {
+    title: 'स्टेटमेंट फ़ाइल खराब है',
+    message: 'फ़ाइल "{{statementName}}" खराब है और पढ़ी नहीं जा सकती। इसे अपने बैंक से फिर से डाउनलोड करें',
+  },
+  'parsing.unreadable': {
+    title: 'स्टेटमेंट फ़ाइल यहाँ पढ़ी नहीं जा सकती',
+    message:
+      'स्टेटमेंट फ़ाइल यहाँ पढ़ी नहीं जा सकती। इसे किसी दूसरे PDF व्यूअर, जैसे Firefox, में खोलें, नई PDF के रूप में प्रिंट करें और वही अपलोड करें',
+  },
+  'parsing.unreadable.named': {
+    title: 'स्टेटमेंट फ़ाइल यहाँ पढ़ी नहीं जा सकती',
+    message:
+      'फ़ाइल "{{statementName}}" यहाँ पढ़ी नहीं जा सकती। इसे किसी दूसरे PDF व्यूअर, जैसे Firefox, में खोलें, नई PDF के रूप में प्रिंट करें और वही अपलोड करें',
+  },
   'import.failed': { title: 'आयात विफल', message: 'आयात विफल हो गया' },
   'backup.failed': {
     title: 'बैकअप विफल',
@@ -2923,7 +3642,8 @@ const hi: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'बजट पार',
-    message: 'बजट "{{budgetName}}" ने सीमा पार कर ली ({{percentUsed}}%)',
+    message:
+      'बजट "{{budgetName}}" ने {{period}} की सीमा पार कर ली: {{limit}} में से {{spent}} खर्च ({{percentUsed}}%)',
   },
   'budget.exceeded.past': {
     title: 'बजट पार हो गया था',
@@ -2931,7 +3651,33 @@ const hi: TranslationMap = {
   },
   'budget.warning': {
     title: 'बजट चेतावनी',
-    message: 'बजट "{{budgetName}}" सीमा के {{percentUsed}}% तक पहुंच गया',
+    message:
+      'बजट "{{budgetName}}" {{period}} की सीमा के {{percentUsed}}% तक पहुंच गया: {{limit}} में से {{spent}} खर्च',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'बजट पार',
+    message:
+      'बजट "{{budgetName}}" {{period}} में पार हो गया: उपलब्ध {{available}} में से {{spent}} खर्च, {{percentUsed}}% ({{limit}} सीमा + पिछली अवधियों से आगे लाए गए {{carried}})',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'बजट पार',
+    message:
+      'बजट "{{budgetName}}" {{period}} में पार हो गया: उपलब्ध {{available}} में से {{spent}} खर्च, {{percentUsed}}% ({{limit}} सीमा − पिछली अवधियों का {{carried}} अधिक खर्च)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'बजट पार',
+    message:
+      'बजट "{{budgetName}}" में {{period}} के लिए कुछ नहीं बचा: पिछली अवधियों का {{carried}} अधिक खर्च आगे लाया गया और पूरी {{limit}} सीमा खा गया। खर्च: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'बजट चेतावनी',
+    message:
+      'बजट "{{budgetName}}" {{period}} की उपलब्ध राशि के {{percentUsed}}% तक पहुंच गया: उपलब्ध {{available}} में से {{spent}} खर्च ({{limit}} सीमा + पिछली अवधियों से आगे लाए गए {{carried}})',
+  },
+  'budget.warning.overspent_in': {
+    title: 'बजट चेतावनी',
+    message:
+      'बजट "{{budgetName}}" {{period}} की उपलब्ध राशि के {{percentUsed}}% तक पहुंच गया: उपलब्ध {{available}} में से {{spent}} खर्च ({{limit}} सीमा − पिछली अवधियों का {{carried}} अधिक खर्च)',
   },
   'goal.behind': {
     title: '“{{goal}}” इस गति से तारीख तक पूरा नहीं होगा',
@@ -3080,6 +3826,26 @@ const nl: TranslationMap = {
     message:
       'Het bestand "{{statementName}}" is beveiligd met een wachtwoord. Upload een kopie zonder wachtwoord',
   },
+  'parsing.damaged': {
+    title: 'Bestand van afschrift beschadigd',
+    message:
+      'Het bestand van het afschrift is beschadigd en kan niet worden gelezen. Download het opnieuw bij je bank',
+  },
+  'parsing.damaged.named': {
+    title: 'Bestand van afschrift beschadigd',
+    message:
+      'Het bestand "{{statementName}}" is beschadigd en kan niet worden gelezen. Download het opnieuw bij je bank',
+  },
+  'parsing.unreadable': {
+    title: 'Bestand van afschrift hier niet leesbaar',
+    message:
+      'Het bestand van het afschrift kan hier niet worden gelezen. Open het in een andere pdf-viewer, zoals Firefox, druk het af naar een nieuwe pdf en upload die',
+  },
+  'parsing.unreadable.named': {
+    title: 'Bestand van afschrift hier niet leesbaar',
+    message:
+      'Het bestand "{{statementName}}" kan hier niet worden gelezen. Open het in een andere pdf-viewer, zoals Firefox, druk het af naar een nieuwe pdf en upload die',
+  },
   'import.failed': { title: 'Import mislukt', message: 'De import is mislukt' },
   'backup.failed': {
     title: 'Back-up mislukt',
@@ -3116,7 +3882,8 @@ const nl: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Budget overschreden',
-    message: 'Budget "{{budgetName}}" heeft de limiet overschreden ({{percentUsed}}%)',
+    message:
+      'Budget "{{budgetName}}" heeft de limiet voor {{period}} overschreden: {{spent}} van {{limit}} uitgegeven ({{percentUsed}}%)',
   },
   'budget.exceeded.past': {
     title: 'Budget overschreden',
@@ -3124,7 +3891,33 @@ const nl: TranslationMap = {
   },
   'budget.warning': {
     title: 'Budgetwaarschuwing',
-    message: 'Budget "{{budgetName}}" heeft {{percentUsed}}% van de limiet bereikt',
+    message:
+      'Budget "{{budgetName}}" heeft {{percentUsed}}% van de limiet voor {{period}} bereikt: {{spent}} van {{limit}} uitgegeven',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Budget overschreden',
+    message:
+      'Budget "{{budgetName}}" is overschreden voor {{period}}: {{spent}} uitgegeven van {{available}} beschikbaar, {{percentUsed}}% (limiet {{limit}} + {{carried}} overgedragen uit eerdere periodes)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Budget overschreden',
+    message:
+      'Budget "{{budgetName}}" is overschreden voor {{period}}: {{spent}} uitgegeven van {{available}} beschikbaar, {{percentUsed}}% (limiet {{limit}} − {{carried}} overschrijding uit eerdere periodes)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Budget overschreden',
+    message:
+      'Budget "{{budgetName}}" had voor {{period}} niets meer te besteden: {{carried}} overschrijding uit eerdere periodes is overgedragen en heeft de limiet van {{limit}} opgebruikt. Uitgegeven: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Budgetwaarschuwing',
+    message:
+      'Budget "{{budgetName}}" heeft {{percentUsed}}% van het beschikbare voor {{period}} bereikt: {{spent}} uitgegeven van {{available}} beschikbaar (limiet {{limit}} + {{carried}} overgedragen uit eerdere periodes)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Budgetwaarschuwing',
+    message:
+      'Budget "{{budgetName}}" heeft {{percentUsed}}% van het beschikbare voor {{period}} bereikt: {{spent}} uitgegeven van {{available}} beschikbaar (limiet {{limit}} − {{carried}} overschrijding uit eerdere periodes)',
   },
   'goal.behind': {
     title: '“{{goal}}” haalt in dit tempo de datum niet',
@@ -3267,6 +4060,25 @@ const sv: TranslationMap = {
     title: 'Kontoutdraget är lösenordsskyddat',
     message: 'Filen "{{statementName}}" är lösenordsskyddad. Ladda upp en kopia utan lösenord',
   },
+  'parsing.damaged': {
+    title: 'Kontoutdragets fil är skadad',
+    message: 'Kontoutdragets fil är skadad och kan inte läsas. Ladda ner den igen från din bank',
+  },
+  'parsing.damaged.named': {
+    title: 'Kontoutdragets fil är skadad',
+    message:
+      'Filen "{{statementName}}" är skadad och kan inte läsas. Ladda ner den igen från din bank',
+  },
+  'parsing.unreadable': {
+    title: 'Kontoutdragets fil kan inte läsas här',
+    message:
+      'Kontoutdragets fil kan inte läsas här. Öppna den i en annan PDF-läsare, till exempel Firefox, skriv ut den till en ny PDF och ladda upp den',
+  },
+  'parsing.unreadable.named': {
+    title: 'Kontoutdragets fil kan inte läsas här',
+    message:
+      'Filen "{{statementName}}" kan inte läsas här. Öppna den i en annan PDF-läsare, till exempel Firefox, skriv ut den till en ny PDF och ladda upp den',
+  },
   'import.failed': { title: 'Import misslyckades', message: 'Importen misslyckades' },
   'backup.failed': {
     title: 'Säkerhetskopiering misslyckades',
@@ -3303,7 +4115,8 @@ const sv: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Budget överskriden',
-    message: 'Budgeten "{{budgetName}}" har överskridit sin gräns ({{percentUsed}}%)',
+    message:
+      'Budgeten "{{budgetName}}" har överskridit gränsen för {{period}}: {{spent}} av {{limit}} spenderat ({{percentUsed}}%)',
   },
   'budget.exceeded.past': {
     title: 'Budgeten överskreds',
@@ -3311,7 +4124,33 @@ const sv: TranslationMap = {
   },
   'budget.warning': {
     title: 'Budgetvarning',
-    message: 'Budgeten "{{budgetName}}" har nått {{percentUsed}}% av sin gräns',
+    message:
+      'Budgeten "{{budgetName}}" har nått {{percentUsed}}% av gränsen för {{period}}: {{spent}} av {{limit}} spenderat',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Budget överskriden',
+    message:
+      'Budgeten "{{budgetName}}" är överskriden för {{period}}: {{spent}} spenderat av {{available}} tillgängligt, {{percentUsed}}% (gräns {{limit}} + {{carried}} överfört från tidigare perioder)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Budget överskriden',
+    message:
+      'Budgeten "{{budgetName}}" är överskriden för {{period}}: {{spent}} spenderat av {{available}} tillgängligt, {{percentUsed}}% (gräns {{limit}} − {{carried}} överskridet under tidigare perioder)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Budget överskriden',
+    message:
+      'Budgeten "{{budgetName}}" hade inget kvar att spendera för {{period}}: {{carried}} som överskridits under tidigare perioder fördes över och åt upp gränsen på {{limit}}. Spenderat: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Budgetvarning',
+    message:
+      'Budgeten "{{budgetName}}" har nått {{percentUsed}}% av det tillgängliga för {{period}}: {{spent}} spenderat av {{available}} tillgängligt (gräns {{limit}} + {{carried}} överfört från tidigare perioder)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Budgetvarning',
+    message:
+      'Budgeten "{{budgetName}}" har nått {{percentUsed}}% av det tillgängliga för {{period}}: {{spent}} spenderat av {{available}} tillgängligt (gräns {{limit}} − {{carried}} överskridet under tidigare perioder)',
   },
   'goal.behind': {
     title: '”{{goal}}” hinner inte till sitt datum i den här takten',
@@ -3414,7 +4253,7 @@ const vi: TranslationMap = {
   },
   'import.committed': {
     title: 'Nhập hoàn tất',
-    message: '{{actorName}} đã nhập {{transactionCount}} giao dịch',
+    message: '{{actorName}} đã hoàn tất một lần nhập. Giao dịch được thêm: {{transactionCount}}',
   },
   'category.created': {
     title: 'Danh mục đã tạo',
@@ -3455,6 +4294,25 @@ const vi: TranslationMap = {
     message:
       'Tệp "{{statementName}}" được bảo vệ bằng mật khẩu. Hãy tải lên bản sao không có mật khẩu',
   },
+  'parsing.damaged': {
+    title: 'Tệp sao kê bị hỏng',
+    message: 'Tệp sao kê bị hỏng và không thể đọc được. Hãy tải lại từ ngân hàng của bạn',
+  },
+  'parsing.damaged.named': {
+    title: 'Tệp sao kê bị hỏng',
+    message:
+      'Tệp "{{statementName}}" bị hỏng và không thể đọc được. Hãy tải lại từ ngân hàng của bạn',
+  },
+  'parsing.unreadable': {
+    title: 'Không thể đọc tệp sao kê tại đây',
+    message:
+      'Không thể đọc tệp sao kê tại đây. Hãy mở tệp trong một trình xem PDF khác, chẳng hạn Firefox, in ra một tệp PDF mới rồi tải tệp đó lên',
+  },
+  'parsing.unreadable.named': {
+    title: 'Không thể đọc tệp sao kê tại đây',
+    message:
+      'Không thể đọc tệp "{{statementName}}" tại đây. Hãy mở tệp trong một trình xem PDF khác, chẳng hạn Firefox, in ra một tệp PDF mới rồi tải tệp đó lên',
+  },
   'import.failed': { title: 'Nhập thất bại', message: 'Quá trình nhập đã thất bại' },
   'backup.failed': {
     title: 'Sao lưu thất bại',
@@ -3491,7 +4349,8 @@ const vi: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Vượt ngân sách',
-    message: 'Ngân sách "{{budgetName}}" đã vượt giới hạn ({{percentUsed}}%)',
+    message:
+      'Ngân sách "{{budgetName}}" đã vượt giới hạn {{period}}: đã chi {{spent}} trên {{limit}} ({{percentUsed}}%)',
   },
   'budget.exceeded.past': {
     title: 'Ngân sách đã bị vượt',
@@ -3499,7 +4358,33 @@ const vi: TranslationMap = {
   },
   'budget.warning': {
     title: 'Cảnh báo ngân sách',
-    message: 'Ngân sách "{{budgetName}}" đã đạt {{percentUsed}}% giới hạn',
+    message:
+      'Ngân sách "{{budgetName}}" đã đạt {{percentUsed}}% giới hạn {{period}}: đã chi {{spent}} trên {{limit}}',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Vượt ngân sách',
+    message:
+      'Ngân sách "{{budgetName}}" đã vượt trong {{period}}: đã chi {{spent}} trên {{available}} khả dụng, {{percentUsed}}% (giới hạn {{limit}} + {{carried}} chuyển sang từ các kỳ trước)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Vượt ngân sách',
+    message:
+      'Ngân sách "{{budgetName}}" đã vượt trong {{period}}: đã chi {{spent}} trên {{available}} khả dụng, {{percentUsed}}% (giới hạn {{limit}} − {{carried}} chi vượt ở các kỳ trước)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Vượt ngân sách',
+    message:
+      'Ngân sách "{{budgetName}}" không còn gì để chi trong {{period}}: khoản chi vượt {{carried}} ở các kỳ trước đã được chuyển sang và dùng hết giới hạn {{limit}}. Đã chi: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Cảnh báo ngân sách',
+    message:
+      'Ngân sách "{{budgetName}}" đã đạt {{percentUsed}}% số tiền khả dụng trong {{period}}: đã chi {{spent}} trên {{available}} khả dụng (giới hạn {{limit}} + {{carried}} chuyển sang từ các kỳ trước)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Cảnh báo ngân sách',
+    message:
+      'Ngân sách "{{budgetName}}" đã đạt {{percentUsed}}% số tiền khả dụng trong {{period}}: đã chi {{spent}} trên {{available}} khả dụng (giới hạn {{limit}} − {{carried}} chi vượt ở các kỳ trước)',
   },
   'goal.behind': {
     title: '“{{goal}}” sẽ không kịp hạn với nhịp này',
@@ -3601,7 +4486,7 @@ const id: TranslationMap = {
   },
   'import.committed': {
     title: 'Impor selesai',
-    message: '{{actorName}} mengimpor {{transactionCount}} transaksi',
+    message: '{{actorName}} menyelesaikan impor. Transaksi yang ditambahkan: {{transactionCount}}',
   },
   'category.created': {
     title: 'Kategori dibuat',
@@ -3637,6 +4522,24 @@ const id: TranslationMap = {
   'parsing.locked.named': {
     title: 'Laporan dilindungi kata sandi',
     message: 'Berkas "{{statementName}}" dilindungi kata sandi. Unggah salinan tanpa kata sandi',
+  },
+  'parsing.damaged': {
+    title: 'Berkas laporan rusak',
+    message: 'Berkas laporan rusak dan tidak dapat dibaca. Unduh lagi dari bank Anda',
+  },
+  'parsing.damaged.named': {
+    title: 'Berkas laporan rusak',
+    message: 'Berkas "{{statementName}}" rusak dan tidak dapat dibaca. Unduh lagi dari bank Anda',
+  },
+  'parsing.unreadable': {
+    title: 'Berkas laporan tidak dapat dibaca di sini',
+    message:
+      'Berkas laporan tidak dapat dibaca di sini. Buka di penampil PDF lain, seperti Firefox, cetak ke PDF baru, lalu unggah berkas itu',
+  },
+  'parsing.unreadable.named': {
+    title: 'Berkas laporan tidak dapat dibaca di sini',
+    message:
+      'Berkas "{{statementName}}" tidak dapat dibaca di sini. Buka di penampil PDF lain, seperti Firefox, cetak ke PDF baru, lalu unggah berkas itu',
   },
   'import.failed': { title: 'Impor gagal', message: 'Impor gagal' },
   'backup.failed': {
@@ -3674,7 +4577,8 @@ const id: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Anggaran terlampaui',
-    message: 'Anggaran "{{budgetName}}" telah melampaui batas ({{percentUsed}}%)',
+    message:
+      'Anggaran "{{budgetName}}" telah melampaui batas {{period}}: {{spent}} dari {{limit}} terpakai ({{percentUsed}}%)',
   },
   'budget.exceeded.past': {
     title: 'Anggaran terlampaui',
@@ -3682,7 +4586,33 @@ const id: TranslationMap = {
   },
   'budget.warning': {
     title: 'Peringatan anggaran',
-    message: 'Anggaran "{{budgetName}}" telah mencapai {{percentUsed}}% batas',
+    message:
+      'Anggaran "{{budgetName}}" telah mencapai {{percentUsed}}% batas {{period}}: {{spent}} dari {{limit}} terpakai',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Anggaran terlampaui',
+    message:
+      'Anggaran "{{budgetName}}" terlampaui untuk {{period}}: {{spent}} terpakai dari {{available}} yang tersedia, {{percentUsed}}% (batas {{limit}} + {{carried}} dibawa dari periode sebelumnya)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Anggaran terlampaui',
+    message:
+      'Anggaran "{{budgetName}}" terlampaui untuk {{period}}: {{spent}} terpakai dari {{available}} yang tersedia, {{percentUsed}}% (batas {{limit}} − kelebihan belanja {{carried}} dari periode sebelumnya)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Anggaran terlampaui',
+    message:
+      'Anggaran "{{budgetName}}" tidak punya sisa untuk {{period}}: kelebihan belanja {{carried}} dari periode sebelumnya dibawa masuk dan menghabiskan batas {{limit}}. Terpakai: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Peringatan anggaran',
+    message:
+      'Anggaran "{{budgetName}}" telah mencapai {{percentUsed}}% dari yang tersedia untuk {{period}}: {{spent}} terpakai dari {{available}} yang tersedia (batas {{limit}} + {{carried}} dibawa dari periode sebelumnya)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Peringatan anggaran',
+    message:
+      'Anggaran "{{budgetName}}" telah mencapai {{percentUsed}}% dari yang tersedia untuk {{period}}: {{spent}} terpakai dari {{available}} yang tersedia (batas {{limit}} − kelebihan belanja {{carried}} dari periode sebelumnya)',
   },
   'goal.behind': {
     title: '“{{goal}}” tidak akan tercapai tepat waktu dengan laju ini',
@@ -3832,6 +4762,25 @@ const da: TranslationMap = {
     message:
       'Filen "{{statementName}}" er beskyttet med en adgangskode. Upload en kopi uden adgangskode',
   },
+  'parsing.damaged': {
+    title: 'Kontoudtogets fil er beskadiget',
+    message: 'Kontoudtogets fil er beskadiget og kan ikke læses. Download den igen fra din bank',
+  },
+  'parsing.damaged.named': {
+    title: 'Kontoudtogets fil er beskadiget',
+    message:
+      'Filen "{{statementName}}" er beskadiget og kan ikke læses. Download den igen fra din bank',
+  },
+  'parsing.unreadable': {
+    title: 'Kontoudtogets fil kan ikke læses her',
+    message:
+      'Kontoudtogets fil kan ikke læses her. Åbn den i en anden PDF-læser, fx Firefox, udskriv den til en ny PDF, og upload den',
+  },
+  'parsing.unreadable.named': {
+    title: 'Kontoudtogets fil kan ikke læses her',
+    message:
+      'Filen "{{statementName}}" kan ikke læses her. Åbn den i en anden PDF-læser, fx Firefox, udskriv den til en ny PDF, og upload den',
+  },
   'import.failed': {
     title: 'Import mislykkedes',
     message: 'Importen mislykkedes med en fejl',
@@ -3871,7 +4820,8 @@ const da: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Budget overskredet',
-    message: 'Budgettet "{{budgetName}}" har overskredet sin grænse ({{percentUsed}} %)',
+    message:
+      'Budgettet "{{budgetName}}" har overskredet grænsen for {{period}}: {{spent}} af {{limit}} brugt ({{percentUsed}} %)',
   },
   'budget.exceeded.past': {
     title: 'Budgettet blev overskredet',
@@ -3879,7 +4829,33 @@ const da: TranslationMap = {
   },
   'budget.warning': {
     title: 'Budgetadvarsel',
-    message: 'Budgettet "{{budgetName}}" har nået {{percentUsed}} % af sin grænse',
+    message:
+      'Budgettet "{{budgetName}}" har nået {{percentUsed}} % af grænsen for {{period}}: {{spent}} af {{limit}} brugt',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Budget overskredet',
+    message:
+      'Budgettet "{{budgetName}}" er overskredet for {{period}}: {{spent}} brugt af {{available}} til rådighed, {{percentUsed}} % (grænse {{limit}} + {{carried}} overført fra tidligere perioder)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Budget overskredet',
+    message:
+      'Budgettet "{{budgetName}}" er overskredet for {{period}}: {{spent}} brugt af {{available}} til rådighed, {{percentUsed}} % (grænse {{limit}} − {{carried}} overforbrug i tidligere perioder)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Budget overskredet',
+    message:
+      'Budgettet "{{budgetName}}" havde intet tilbage for {{period}}: {{carried}} overforbrug fra tidligere perioder blev overført og brugte hele grænsen på {{limit}}. Brugt: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Budgetadvarsel',
+    message:
+      'Budgettet "{{budgetName}}" har nået {{percentUsed}} % af det, der er til rådighed for {{period}}: {{spent}} brugt af {{available}} til rådighed (grænse {{limit}} + {{carried}} overført fra tidligere perioder)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Budgetadvarsel',
+    message:
+      'Budgettet "{{budgetName}}" har nået {{percentUsed}} % af det, der er til rådighed for {{period}}: {{spent}} brugt af {{available}} til rådighed (grænse {{limit}} − {{carried}} overforbrug i tidligere perioder)',
   },
   'goal.behind': {
     title: '„{{goal}}“ når ikke sin dato i dette tempo',
@@ -4028,6 +5004,26 @@ const nb: TranslationMap = {
     title: 'Kontoutskrift beskyttet med passord',
     message: 'Filen "{{statementName}}" er beskyttet med passord. Last opp en kopi uten passord',
   },
+  'parsing.damaged': {
+    title: 'Kontoutskriftens fil er skadet',
+    message:
+      'Kontoutskriftens fil er skadet og kan ikke leses. Last den ned på nytt fra banken din',
+  },
+  'parsing.damaged.named': {
+    title: 'Kontoutskriftens fil er skadet',
+    message:
+      'Filen "{{statementName}}" er skadet og kan ikke leses. Last den ned på nytt fra banken din',
+  },
+  'parsing.unreadable': {
+    title: 'Kontoutskriftens fil kan ikke leses her',
+    message:
+      'Kontoutskriftens fil kan ikke leses her. Åpne den i en annen PDF-leser, for eksempel Firefox, skriv den ut til en ny PDF og last opp den',
+  },
+  'parsing.unreadable.named': {
+    title: 'Kontoutskriftens fil kan ikke leses her',
+    message:
+      'Filen "{{statementName}}" kan ikke leses her. Åpne den i en annen PDF-leser, for eksempel Firefox, skriv den ut til en ny PDF og last opp den',
+  },
   'import.failed': {
     title: 'Import mislyktes',
     message: 'Importen mislyktes med en feil',
@@ -4067,7 +5063,8 @@ const nb: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Budsjett overskredet',
-    message: 'Budsjettet "{{budgetName}}" har overskredet grensen ({{percentUsed}} %)',
+    message:
+      'Budsjettet "{{budgetName}}" har overskredet grensen for {{period}}: {{spent}} av {{limit}} brukt ({{percentUsed}} %)',
   },
   'budget.exceeded.past': {
     title: 'Budsjettet ble overskredet',
@@ -4075,7 +5072,33 @@ const nb: TranslationMap = {
   },
   'budget.warning': {
     title: 'Budsjettvarsel',
-    message: 'Budsjettet "{{budgetName}}" har nådd {{percentUsed}} % av grensen',
+    message:
+      'Budsjettet "{{budgetName}}" har nådd {{percentUsed}} % av grensen for {{period}}: {{spent}} av {{limit}} brukt',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Budsjett overskredet',
+    message:
+      'Budsjettet "{{budgetName}}" er overskredet for {{period}}: {{spent}} brukt av {{available}} tilgjengelig, {{percentUsed}} % (grense {{limit}} + {{carried}} overført fra tidligere perioder)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Budsjett overskredet',
+    message:
+      'Budsjettet "{{budgetName}}" er overskredet for {{period}}: {{spent}} brukt av {{available}} tilgjengelig, {{percentUsed}} % (grense {{limit}} − {{carried}} overforbruk i tidligere perioder)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Budsjett overskredet',
+    message:
+      'Budsjettet "{{budgetName}}" hadde ingenting igjen for {{period}}: {{carried}} overforbruk fra tidligere perioder ble overført og brukte opp grensen på {{limit}}. Brukt: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Budsjettvarsel',
+    message:
+      'Budsjettet "{{budgetName}}" har nådd {{percentUsed}} % av det som er tilgjengelig for {{period}}: {{spent}} brukt av {{available}} tilgjengelig (grense {{limit}} + {{carried}} overført fra tidligere perioder)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Budsjettvarsel',
+    message:
+      'Budsjettet "{{budgetName}}" har nådd {{percentUsed}} % av det som er tilgjengelig for {{period}}: {{spent}} brukt av {{available}} tilgjengelig (grense {{limit}} − {{carried}} overforbruk i tidligere perioder)',
   },
   'goal.behind': {
     title: '«{{goal}}» rekker ikke datoen i dette tempoet',
@@ -4224,6 +5247,26 @@ const nn: TranslationMap = {
     title: 'Kontoutskrift verna med passord',
     message: 'Fila "{{statementName}}" er verna med passord. Last opp ein kopi utan passord',
   },
+  'parsing.damaged': {
+    title: 'Fila til kontoutskrifta er skadd',
+    message:
+      'Fila til kontoutskrifta er skadd og kan ikkje lesast. Last ho ned på nytt frå banken din',
+  },
+  'parsing.damaged.named': {
+    title: 'Fila til kontoutskrifta er skadd',
+    message:
+      'Fila "{{statementName}}" er skadd og kan ikkje lesast. Last ho ned på nytt frå banken din',
+  },
+  'parsing.unreadable': {
+    title: 'Fila til kontoutskrifta kan ikkje lesast her',
+    message:
+      'Fila til kontoutskrifta kan ikkje lesast her. Opne ho i ein annan PDF-lesar, til dømes Firefox, skriv ho ut til ein ny PDF og last opp den',
+  },
+  'parsing.unreadable.named': {
+    title: 'Fila til kontoutskrifta kan ikkje lesast her',
+    message:
+      'Fila "{{statementName}}" kan ikkje lesast her. Opne ho i ein annan PDF-lesar, til dømes Firefox, skriv ho ut til ein ny PDF og last opp den',
+  },
   'import.failed': {
     title: 'Import mislukkast',
     message: 'Importen mislukkast med ein feil',
@@ -4263,7 +5306,8 @@ const nn: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Budsjett overskride',
-    message: 'Budsjettet "{{budgetName}}" har overskride grensa ({{percentUsed}} %)',
+    message:
+      'Budsjettet "{{budgetName}}" har overskride grensa for {{period}}: {{spent}} av {{limit}} brukt ({{percentUsed}} %)',
   },
   'budget.exceeded.past': {
     title: 'Budsjettet vart overskride',
@@ -4271,7 +5315,33 @@ const nn: TranslationMap = {
   },
   'budget.warning': {
     title: 'Budsjettåtvaring',
-    message: 'Budsjettet "{{budgetName}}" har nådd {{percentUsed}} % av grensa',
+    message:
+      'Budsjettet "{{budgetName}}" har nådd {{percentUsed}} % av grensa for {{period}}: {{spent}} av {{limit}} brukt',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Budsjett overskride',
+    message:
+      'Budsjettet "{{budgetName}}" er overskride for {{period}}: {{spent}} brukt av {{available}} tilgjengeleg, {{percentUsed}} % (grense {{limit}} + {{carried}} overført frå tidlegare periodar)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Budsjett overskride',
+    message:
+      'Budsjettet "{{budgetName}}" er overskride for {{period}}: {{spent}} brukt av {{available}} tilgjengeleg, {{percentUsed}} % (grense {{limit}} − {{carried}} overforbruk i tidlegare periodar)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Budsjett overskride',
+    message:
+      'Budsjettet "{{budgetName}}" hadde ingenting att for {{period}}: {{carried}} overforbruk frå tidlegare periodar vart overført og brukte opp grensa på {{limit}}. Brukt: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Budsjettåtvaring',
+    message:
+      'Budsjettet "{{budgetName}}" har nådd {{percentUsed}} % av det som er tilgjengeleg for {{period}}: {{spent}} brukt av {{available}} tilgjengeleg (grense {{limit}} + {{carried}} overført frå tidlegare periodar)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Budsjettåtvaring',
+    message:
+      'Budsjettet "{{budgetName}}" har nådd {{percentUsed}} % av det som er tilgjengeleg for {{period}}: {{spent}} brukt av {{available}} tilgjengeleg (grense {{limit}} − {{carried}} overforbruk i tidlegare periodar)',
   },
   'goal.behind': {
     title: '«{{goal}}» rekk ikkje datoen i dette tempoet',
@@ -4420,6 +5490,25 @@ const fi: TranslationMap = {
     title: 'Tiliote on suojattu salasanalla',
     message: 'Tiedosto "{{statementName}}" on suojattu salasanalla. Lataa kopio ilman salasanaa',
   },
+  'parsing.damaged': {
+    title: 'Tiliotteen tiedosto on vioittunut',
+    message: 'Tiliotteen tiedosto on vioittunut eikä sitä voi lukea. Lataa se uudelleen pankistasi',
+  },
+  'parsing.damaged.named': {
+    title: 'Tiliotteen tiedosto on vioittunut',
+    message:
+      'Tiedosto "{{statementName}}" on vioittunut eikä sitä voi lukea. Lataa se uudelleen pankistasi',
+  },
+  'parsing.unreadable': {
+    title: 'Tiliotteen tiedostoa ei voi lukea täällä',
+    message:
+      'Tiliotteen tiedostoa ei voi lukea täällä. Avaa se toisessa PDF-lukijassa, kuten Firefoxissa, tulosta se uudeksi PDF:ksi ja lataa se',
+  },
+  'parsing.unreadable.named': {
+    title: 'Tiliotteen tiedostoa ei voi lukea täällä',
+    message:
+      'Tiedostoa "{{statementName}}" ei voi lukea täällä. Avaa se toisessa PDF-lukijassa, kuten Firefoxissa, tulosta se uudeksi PDF:ksi ja lataa se',
+  },
   'import.failed': {
     title: 'Tuonti epäonnistui',
     message: 'Tuonti päättyi virheeseen',
@@ -4459,7 +5548,8 @@ const fi: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Budjetti ylitetty',
-    message: 'Budjetti "{{budgetName}}" on ylittänyt rajansa ({{percentUsed}} %)',
+    message:
+      'Budjetti "{{budgetName}}" on ylittänyt rajansa ajalta {{period}}: käytetty {{spent}} / {{limit}} ({{percentUsed}} %)',
   },
   'budget.exceeded.past': {
     title: 'Budjetti ylittyi',
@@ -4467,7 +5557,33 @@ const fi: TranslationMap = {
   },
   'budget.warning': {
     title: 'Budjettivaroitus',
-    message: 'Budjetti "{{budgetName}}" on saavuttanut {{percentUsed}} % rajastaan',
+    message:
+      'Budjetti "{{budgetName}}" on saavuttanut {{percentUsed}} % rajastaan ajalta {{period}}: käytetty {{spent}} / {{limit}}',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Budjetti ylitetty',
+    message:
+      'Budjetti "{{budgetName}}" on ylitetty ajalta {{period}}: käytetty {{spent}} / {{available}} käytettävissä, {{percentUsed}} % (raja {{limit}} + {{carried}} siirretty aiemmilta jaksoilta)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Budjetti ylitetty',
+    message:
+      'Budjetti "{{budgetName}}" on ylitetty ajalta {{period}}: käytetty {{spent}} / {{available}} käytettävissä, {{percentUsed}} % (raja {{limit}} − {{carried}} ylitystä aiemmilta jaksoilta)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Budjetti ylitetty',
+    message:
+      'Budjetissa "{{budgetName}}" ei ollut mitään jäljellä ajalle {{period}}: aiempien jaksojen {{carried}} ylitys siirtyi ja käytti koko {{limit}} rajan. Käytetty: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Budjettivaroitus',
+    message:
+      'Budjetti "{{budgetName}}" on saavuttanut {{percentUsed}} % käytettävissä olevasta ajalta {{period}}: käytetty {{spent}} / {{available}} käytettävissä (raja {{limit}} + {{carried}} siirretty aiemmilta jaksoilta)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Budjettivaroitus',
+    message:
+      'Budjetti "{{budgetName}}" on saavuttanut {{percentUsed}} % käytettävissä olevasta ajalta {{period}}: käytetty {{spent}} / {{available}} käytettävissä (raja {{limit}} − {{carried}} ylitystä aiemmilta jaksoilta)',
   },
   'goal.behind': {
     title: '”{{goal}}” ei ehdi määräpäiväänsä tällä tahdilla',
@@ -4616,6 +5732,26 @@ const is: TranslationMap = {
     title: 'Yfirlit varið með lykilorði',
     message: 'Skráin "{{statementName}}" er varin með lykilorði. Hladdu upp afriti án lykilorðs',
   },
+  'parsing.damaged': {
+    title: 'Skrá yfirlitsins er skemmd',
+    message:
+      'Skrá yfirlitsins er skemmd og ekki hægt að lesa hana. Sæktu hana aftur frá bankanum þínum',
+  },
+  'parsing.damaged.named': {
+    title: 'Skrá yfirlitsins er skemmd',
+    message:
+      'Skráin "{{statementName}}" er skemmd og ekki hægt að lesa hana. Sæktu hana aftur frá bankanum þínum',
+  },
+  'parsing.unreadable': {
+    title: 'Ekki er hægt að lesa skrá yfirlitsins hér',
+    message:
+      'Ekki er hægt að lesa skrá yfirlitsins hér. Opnaðu hana í öðrum PDF-lesara, til dæmis Firefox, prentaðu hana í nýja PDF-skrá og hladdu henni upp',
+  },
+  'parsing.unreadable.named': {
+    title: 'Ekki er hægt að lesa skrá yfirlitsins hér',
+    message:
+      'Ekki er hægt að lesa skrána "{{statementName}}" hér. Opnaðu hana í öðrum PDF-lesara, til dæmis Firefox, prentaðu hana í nýja PDF-skrá og hladdu henni upp',
+  },
   'import.failed': {
     title: 'Innflutningur mistókst',
     message: 'Innflutningur endaði með villu',
@@ -4655,16 +5791,42 @@ const is: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Fjárhagsáætlun yfirfarin',
-    message: 'Fjárhagsáætlunin "{{budgetName}}" hefur farið yfir markið ({{percentUsed}} %)',
+    message:
+      'Fjárhagsáætlunin "{{budgetName}}" hefur farið yfir markið fyrir {{period}}: {{spent}} af {{limit}} eytt ({{percentUsed}} %)',
   },
   'budget.exceeded.past': {
     title: 'Farið var yfir fjárhagsáætlun',
-    message:
-      'Fjárhagsáætlunin "{{budgetName}}" fór yfir markið fyrir {{period}} ({{percentUsed}} %)',
+    message: 'Fjárhagsáætlunin "{{budgetName}}" fór yfir markið fyrir {{period}}',
   },
   'budget.warning': {
     title: 'Viðvörun fjárhagsáætlunar',
-    message: 'Fjárhagsáætlunin "{{budgetName}}" hefur náð {{percentUsed}} % af markinu',
+    message:
+      'Fjárhagsáætlunin "{{budgetName}}" hefur náð {{percentUsed}} % af markinu fyrir {{period}}: {{spent}} af {{limit}} eytt',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Fjárhagsáætlun yfirfarin',
+    message:
+      'Fjárhagsáætlunin "{{budgetName}}" er komin yfir fyrir {{period}}: {{spent}} eytt af {{available}} tiltækum, {{percentUsed}} % (mark {{limit}} + {{carried}} flutt frá fyrri tímabilum)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Fjárhagsáætlun yfirfarin',
+    message:
+      'Fjárhagsáætlunin "{{budgetName}}" er komin yfir fyrir {{period}}: {{spent}} eytt af {{available}} tiltækum, {{percentUsed}} % (mark {{limit}} − {{carried}} umframeyðsla fyrri tímabila)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Fjárhagsáætlun yfirfarin',
+    message:
+      'Fjárhagsáætlunin "{{budgetName}}" átti ekkert eftir fyrir {{period}}: {{carried}} umframeyðsla fyrri tímabila var flutt yfir og kláraði markið {{limit}}. Eytt: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Viðvörun fjárhagsáætlunar',
+    message:
+      'Fjárhagsáætlunin "{{budgetName}}" hefur náð {{percentUsed}} % af því sem er tiltækt fyrir {{period}}: {{spent}} eytt af {{available}} tiltækum (mark {{limit}} + {{carried}} flutt frá fyrri tímabilum)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Viðvörun fjárhagsáætlunar',
+    message:
+      'Fjárhagsáætlunin "{{budgetName}}" hefur náð {{percentUsed}} % af því sem er tiltækt fyrir {{period}}: {{spent}} eytt af {{available}} tiltækum (mark {{limit}} − {{carried}} umframeyðsla fyrri tímabila)',
   },
   'goal.behind': {
     title: '„{{goal}}“ nær ekki dagsetningunni á þessum hraða',
@@ -4813,6 +5975,26 @@ const fo: TranslationMap = {
     title: 'Kontoúrtøkið er vardt við loyniorði',
     message: 'Fílan "{{statementName}}" er vard við loyniorði. Legg eitt avrit uttan loyniorð upp',
   },
+  'parsing.damaged': {
+    title: 'Fílan við kontoúrtøkinum er skadd',
+    message:
+      'Fílan við kontoúrtøkinum er skadd og kann ikki lesast. Tak hana niður aftur frá bankanum',
+  },
+  'parsing.damaged.named': {
+    title: 'Fílan við kontoúrtøkinum er skadd',
+    message:
+      'Fílan "{{statementName}}" er skadd og kann ikki lesast. Tak hana niður aftur frá bankanum',
+  },
+  'parsing.unreadable': {
+    title: 'Fílan við kontoúrtøkinum kann ikki lesast her',
+    message:
+      'Fílan við kontoúrtøkinum kann ikki lesast her. Lat hana upp í einum øðrum PDF-lesara, til dømis Firefox, prenta hana í eina nýggja PDF og legg ta upp',
+  },
+  'parsing.unreadable.named': {
+    title: 'Fílan við kontoúrtøkinum kann ikki lesast her',
+    message:
+      'Fílan "{{statementName}}" kann ikki lesast her. Lat hana upp í einum øðrum PDF-lesara, til dømis Firefox, prenta hana í eina nýggja PDF og legg ta upp',
+  },
   'import.failed': {
     title: 'Innflutningur miseydnaðist',
     message: 'Innflutningurin endaði við einum feili',
@@ -4852,7 +6034,8 @@ const fo: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Fíggjarætlan yvirstigin',
-    message: 'Fíggjarætlanin "{{budgetName}}" hevur fart yvir markið ({{percentUsed}} %)',
+    message:
+      'Fíggjarætlanin "{{budgetName}}" hevur fart yvir markið fyri {{period}}: {{spent}} av {{limit}} brúkt ({{percentUsed}} %)',
   },
   'budget.exceeded.past': {
     title: 'Fíggjarætlanin fór yvir',
@@ -4860,7 +6043,33 @@ const fo: TranslationMap = {
   },
   'budget.warning': {
     title: 'Ávaring um fíggjarætlan',
-    message: 'Fíggjarætlanin "{{budgetName}}" hevur nátt {{percentUsed}} % av markinum',
+    message:
+      'Fíggjarætlanin "{{budgetName}}" hevur nátt {{percentUsed}} % av markinum fyri {{period}}: {{spent}} av {{limit}} brúkt',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Fíggjarætlan yvirstigin',
+    message:
+      'Fíggjarætlanin "{{budgetName}}" er yvirstigin fyri {{period}}: {{spent}} brúkt av {{available}} tøkum, {{percentUsed}} % (mark {{limit}} + {{carried}} flutt frá fyrri tíðarskeiðum)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Fíggjarætlan yvirstigin',
+    message:
+      'Fíggjarætlanin "{{budgetName}}" er yvirstigin fyri {{period}}: {{spent}} brúkt av {{available}} tøkum, {{percentUsed}} % (mark {{limit}} − {{carried}} yvirnýtsla í fyrri tíðarskeiðum)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Fíggjarætlan yvirstigin',
+    message:
+      'Fíggjarætlanin "{{budgetName}}" hevði einki eftir fyri {{period}}: {{carried}} yvirnýtsla frá fyrri tíðarskeiðum varð flutt og brúkti alt markið {{limit}}. Brúkt: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Ávaring um fíggjarætlan',
+    message:
+      'Fíggjarætlanin "{{budgetName}}" hevur nátt {{percentUsed}} % av tí, ið er tøkt fyri {{period}}: {{spent}} brúkt av {{available}} tøkum (mark {{limit}} + {{carried}} flutt frá fyrri tíðarskeiðum)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Ávaring um fíggjarætlan',
+    message:
+      'Fíggjarætlanin "{{budgetName}}" hevur nátt {{percentUsed}} % av tí, ið er tøkt fyri {{period}}: {{spent}} brúkt av {{available}} tøkum (mark {{limit}} − {{carried}} yvirnýtsla í fyrri tíðarskeiðum)',
   },
   'goal.behind': {
     title: '„{{goal}}“ røkkur ikki dagfestingini við hesi ferð',
@@ -5009,6 +6218,25 @@ const cs: TranslationMap = {
     title: 'Výpis chráněný heslem',
     message: 'Soubor "{{statementName}}" je chráněn heslem. Nahrajte kopii bez hesla',
   },
+  'parsing.damaged': {
+    title: 'Soubor výpisu je poškozený',
+    message: 'Soubor výpisu je poškozený a nelze ho přečíst. Stáhněte si ho znovu ze své banky',
+  },
+  'parsing.damaged.named': {
+    title: 'Soubor výpisu je poškozený',
+    message:
+      'Soubor "{{statementName}}" je poškozený a nelze ho přečíst. Stáhněte si ho znovu ze své banky',
+  },
+  'parsing.unreadable': {
+    title: 'Soubor výpisu zde nelze přečíst',
+    message:
+      'Soubor výpisu zde nelze přečíst. Otevřete ho v jiném prohlížeči PDF, třeba ve Firefoxu, vytiskněte do nového PDF a nahrajte ten',
+  },
+  'parsing.unreadable.named': {
+    title: 'Soubor výpisu zde nelze přečíst',
+    message:
+      'Soubor "{{statementName}}" zde nelze přečíst. Otevřete ho v jiném prohlížeči PDF, třeba ve Firefoxu, vytiskněte do nového PDF a nahrajte ten',
+  },
   'import.failed': {
     title: 'Import se nezdařil',
     message: 'Import skončil chybou',
@@ -5048,7 +6276,8 @@ const cs: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Rozpočet překročen',
-    message: 'Rozpočet "{{budgetName}}" překročil svůj limit ({{percentUsed}} %)',
+    message:
+      'Rozpočet "{{budgetName}}" překročil limit za {{period}}: utraceno {{spent}} z {{limit}} ({{percentUsed}} %)',
   },
   'budget.exceeded.past': {
     title: 'Rozpočet byl překročen',
@@ -5056,7 +6285,33 @@ const cs: TranslationMap = {
   },
   'budget.warning': {
     title: 'Upozornění rozpočtu',
-    message: 'Rozpočet "{{budgetName}}" dosáhl {{percentUsed}} % svého limitu',
+    message:
+      'Rozpočet "{{budgetName}}" dosáhl {{percentUsed}} % limitu za {{period}}: utraceno {{spent}} z {{limit}}',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Rozpočet překročen',
+    message:
+      'Rozpočet "{{budgetName}}" je za {{period}} překročen: utraceno {{spent}} z dostupných {{available}}, {{percentUsed}} % (limit {{limit}} + {{carried}} převedeno z předchozích období)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Rozpočet překročen',
+    message:
+      'Rozpočet "{{budgetName}}" je za {{period}} překročen: utraceno {{spent}} z dostupných {{available}}, {{percentUsed}} % (limit {{limit}} − {{carried}} přečerpání z předchozích období)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Rozpočet překročen',
+    message:
+      'V rozpočtu "{{budgetName}}" na {{period}} nezbylo nic: přečerpání {{carried}} z předchozích období se převedlo a vyčerpalo limit {{limit}}. Utraceno: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Upozornění rozpočtu',
+    message:
+      'Rozpočet "{{budgetName}}" dosáhl {{percentUsed}} % dostupné částky za {{period}}: utraceno {{spent}} z dostupných {{available}} (limit {{limit}} + {{carried}} převedeno z předchozích období)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Upozornění rozpočtu',
+    message:
+      'Rozpočet "{{budgetName}}" dosáhl {{percentUsed}} % dostupné částky za {{period}}: utraceno {{spent}} z dostupných {{available}} (limit {{limit}} − {{carried}} přečerpání z předchozích období)',
   },
   'goal.behind': {
     title: '„{{goal}}“ tímto tempem termín nestihne',
@@ -5204,6 +6459,26 @@ const bg: TranslationMap = {
     title: 'Извлечението е защитено с парола',
     message: 'Файлът "{{statementName}}" е защитен с парола. Качете копие без парола',
   },
+  'parsing.damaged': {
+    title: 'Файлът на извлечението е повреден',
+    message:
+      'Файлът на извлечението е повреден и не може да бъде прочетен. Изтеглете го отново от банката си',
+  },
+  'parsing.damaged.named': {
+    title: 'Файлът на извлечението е повреден',
+    message:
+      'Файлът "{{statementName}}" е повреден и не може да бъде прочетен. Изтеглете го отново от банката си',
+  },
+  'parsing.unreadable': {
+    title: 'Файлът на извлечението не може да се прочете тук',
+    message:
+      'Файлът на извлечението не може да бъде прочетен тук. Отворете го в друга програма за PDF, например Firefox, отпечатайте го в нов PDF и качете него',
+  },
+  'parsing.unreadable.named': {
+    title: 'Файлът на извлечението не може да се прочете тук',
+    message:
+      'Файлът "{{statementName}}" не може да бъде прочетен тук. Отворете го в друга програма за PDF, например Firefox, отпечатайте го в нов PDF и качете него',
+  },
   'import.failed': {
     title: 'Импортът се провали',
     message: 'Импортът завърши с грешка',
@@ -5243,7 +6518,8 @@ const bg: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Бюджетът е надвишен',
-    message: 'Бюджетът "{{budgetName}}" надвиши лимита си ({{percentUsed}} %)',
+    message:
+      'Бюджетът "{{budgetName}}" надвиши лимита си за {{period}}: похарчени {{spent}} от {{limit}} ({{percentUsed}} %)',
   },
   'budget.exceeded.past': {
     title: 'Бюджетът беше надвишен',
@@ -5251,7 +6527,33 @@ const bg: TranslationMap = {
   },
   'budget.warning': {
     title: 'Предупреждение за бюджет',
-    message: 'Бюджетът "{{budgetName}}" достигна {{percentUsed}} % от лимита си',
+    message:
+      'Бюджетът "{{budgetName}}" достигна {{percentUsed}} % от лимита си за {{period}}: похарчени {{spent}} от {{limit}}',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Бюджетът е надвишен',
+    message:
+      'Бюджетът "{{budgetName}}" е надвишен за {{period}}: похарчени {{spent}} от налични {{available}}, {{percentUsed}} % (лимит {{limit}} + {{carried}}, прехвърлени от предишни периоди)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Бюджетът е надвишен',
+    message:
+      'Бюджетът "{{budgetName}}" е надвишен за {{period}}: похарчени {{spent}} от налични {{available}}, {{percentUsed}} % (лимит {{limit}} − {{carried}} преразход от предишни периоди)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Бюджетът е надвишен',
+    message:
+      'В бюджета "{{budgetName}}" не остана нищо за {{period}}: преразходът от предишни периоди ({{carried}}) беше прехвърлен и изчерпа лимита от {{limit}}. Похарчени: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Предупреждение за бюджет',
+    message:
+      'Бюджетът "{{budgetName}}" достигна {{percentUsed}} % от наличното за {{period}}: похарчени {{spent}} от налични {{available}} (лимит {{limit}} + {{carried}}, прехвърлени от предишни периоди)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Предупреждение за бюджет',
+    message:
+      'Бюджетът "{{budgetName}}" достигна {{percentUsed}} % от наличното за {{period}}: похарчени {{spent}} от налични {{available}} (лимит {{limit}} − {{carried}} преразход от предишни периоди)',
   },
   'goal.behind': {
     title: '„{{goal}}“: с това темпо няма да успее навреме',
@@ -5400,6 +6702,26 @@ const hr: TranslationMap = {
     title: 'Izvod zaštićen lozinkom',
     message: 'Datoteka "{{statementName}}" zaštićena je lozinkom. Prenesite kopiju bez lozinke',
   },
+  'parsing.damaged': {
+    title: 'Datoteka izvoda je oštećena',
+    message:
+      'Datoteka izvoda je oštećena i ne može se pročitati. Ponovno je preuzmite iz svoje banke',
+  },
+  'parsing.damaged.named': {
+    title: 'Datoteka izvoda je oštećena',
+    message:
+      'Datoteka "{{statementName}}" je oštećena i ne može se pročitati. Ponovno je preuzmite iz svoje banke',
+  },
+  'parsing.unreadable': {
+    title: 'Datoteka izvoda ne može se ovdje pročitati',
+    message:
+      'Datoteka izvoda ne može se ovdje pročitati. Otvorite je u drugom pregledniku PDF-a, npr. u Firefoxu, ispišite je u novi PDF i prenesite taj',
+  },
+  'parsing.unreadable.named': {
+    title: 'Datoteka izvoda ne može se ovdje pročitati',
+    message:
+      'Datoteka "{{statementName}}" ne može se ovdje pročitati. Otvorite je u drugom pregledniku PDF-a, npr. u Firefoxu, ispišite je u novi PDF i prenesite taj',
+  },
   'import.failed': {
     title: 'Uvoz nije uspio',
     message: 'Uvoz je završio pogreškom',
@@ -5439,16 +6761,42 @@ const hr: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Proračun je prekoračen',
-    message: 'Proračun "{{budgetName}}" prekoračio je svoje ograničenje ({{percentUsed}} %)',
+    message:
+      'Proračun "{{budgetName}}" prekoračio je ograničenje za {{period}}: potrošeno {{spent}} od {{limit}} ({{percentUsed}} %)',
   },
   'budget.exceeded.past': {
     title: 'Proračun je bio prekoračen',
-    message:
-      'Proračun "{{budgetName}}" prekoračio je ograničenje za {{period}} ({{percentUsed}} %)',
+    message: 'Proračun "{{budgetName}}" prekoračio je ograničenje za {{period}}',
   },
   'budget.warning': {
     title: 'Upozorenje proračuna',
-    message: 'Proračun "{{budgetName}}" dosegao je {{percentUsed}} % svojeg ograničenja',
+    message:
+      'Proračun "{{budgetName}}" dosegao je {{percentUsed}} % ograničenja za {{period}}: potrošeno {{spent}} od {{limit}}',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Proračun je prekoračen',
+    message:
+      'Proračun "{{budgetName}}" prekoračen je za {{period}}: potrošeno {{spent}} od dostupnih {{available}}, {{percentUsed}} % (ograničenje {{limit}} + {{carried}} preneseno iz prethodnih razdoblja)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Proračun je prekoračen',
+    message:
+      'Proračun "{{budgetName}}" prekoračen je za {{period}}: potrošeno {{spent}} od dostupnih {{available}}, {{percentUsed}} % (ograničenje {{limit}} − {{carried}} prekoračenja iz prethodnih razdoblja)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Proračun je prekoračen',
+    message:
+      'Proračunu "{{budgetName}}" za {{period}} nije ostalo ništa: prekoračenje od {{carried}} iz prethodnih razdoblja preneseno je i potrošilo cijelo ograničenje od {{limit}}. Potrošeno: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Upozorenje proračuna',
+    message:
+      'Proračun "{{budgetName}}" dosegao je {{percentUsed}} % dostupnog za {{period}}: potrošeno {{spent}} od dostupnih {{available}} (ograničenje {{limit}} + {{carried}} preneseno iz prethodnih razdoblja)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Upozorenje proračuna',
+    message:
+      'Proračun "{{budgetName}}" dosegao je {{percentUsed}} % dostupnog za {{period}}: potrošeno {{spent}} od dostupnih {{available}} (ograničenje {{limit}} − {{carried}} prekoračenja iz prethodnih razdoblja)',
   },
   'goal.behind': {
     title: '„{{goal}}“ ovim tempom neće stići na vrijeme',
@@ -5596,6 +6944,26 @@ const sr: TranslationMap = {
     title: 'Извод заштићен лозинком',
     message: 'Датотека "{{statementName}}" је заштићена лозинком. Отпремите копију без лозинке',
   },
+  'parsing.damaged': {
+    title: 'Датотека извода је оштећена',
+    message:
+      'Датотека извода је оштећена и не може да се прочита. Поново је преузмите из своје банке',
+  },
+  'parsing.damaged.named': {
+    title: 'Датотека извода је оштећена',
+    message:
+      'Датотека "{{statementName}}" је оштећена и не може да се прочита. Поново је преузмите из своје банке',
+  },
+  'parsing.unreadable': {
+    title: 'Датотека извода не може да се прочита овде',
+    message:
+      'Датотека извода не може да се прочита овде. Отворите је у другом прегледачу PDF-а, нпр. у Firefox-у, одштампајте је у нови PDF и отпремите тај',
+  },
+  'parsing.unreadable.named': {
+    title: 'Датотека извода не може да се прочита овде',
+    message:
+      'Датотека "{{statementName}}" не може да се прочита овде. Отворите је у другом прегледачу PDF-а, нпр. у Firefox-у, одштампајте је у нови PDF и отпремите тај',
+  },
   'import.failed': {
     title: 'Увоз није успео',
     message: 'Увоз је завршио грешком',
@@ -5635,7 +7003,8 @@ const sr: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Буџет је прекорачен',
-    message: 'Буџет "{{budgetName}}" прекорачио је своје ограничење ({{percentUsed}} %)',
+    message:
+      'Буџет "{{budgetName}}" прекорачио је ограничење за {{period}}: потрошено {{spent}} од {{limit}} ({{percentUsed}} %)',
   },
   'budget.exceeded.past': {
     title: 'Буџет је био прекорачен',
@@ -5643,7 +7012,33 @@ const sr: TranslationMap = {
   },
   'budget.warning': {
     title: 'Упозорење буџета',
-    message: 'Буџет "{{budgetName}}" достигао је {{percentUsed}} % свог ограничења',
+    message:
+      'Буџет "{{budgetName}}" достигао је {{percentUsed}} % ограничења за {{period}}: потрошено {{spent}} од {{limit}}',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Буџет је прекорачен',
+    message:
+      'Буџет "{{budgetName}}" прекорачен је за {{period}}: потрошено {{spent}} од доступних {{available}}, {{percentUsed}} % (ограничење {{limit}} + {{carried}} пренето из претходних периода)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Буџет је прекорачен',
+    message:
+      'Буџет "{{budgetName}}" прекорачен је за {{period}}: потрошено {{spent}} од доступних {{available}}, {{percentUsed}} % (ограничење {{limit}} − {{carried}} прекорачења из претходних периода)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Буџет је прекорачен',
+    message:
+      'Буџету "{{budgetName}}" за {{period}} није остало ништа: прекорачење од {{carried}} из претходних периода пренето је и потрошило цело ограничење од {{limit}}. Потрошено: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Упозорење буџета',
+    message:
+      'Буџет "{{budgetName}}" достигао је {{percentUsed}} % доступног за {{period}}: потрошено {{spent}} од доступних {{available}} (ограничење {{limit}} + {{carried}} пренето из претходних периода)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Упозорење буџета',
+    message:
+      'Буџет "{{budgetName}}" достигао је {{percentUsed}} % доступног за {{period}}: потрошено {{spent}} од доступних {{available}} (ограничење {{limit}} − {{carried}} прекорачења из претходних периода)',
   },
   'goal.behind': {
     title: '„{{goal}}“ овим темпом неће стићи на време',
@@ -5792,6 +7187,26 @@ const sl: TranslationMap = {
     title: 'Izpisek zaščiten z geslom',
     message: 'Datoteka "{{statementName}}" je zaščitena z geslom. Naložite kopijo brez gesla',
   },
+  'parsing.damaged': {
+    title: 'Datoteka izpiska je poškodovana',
+    message:
+      'Datoteka izpiska je poškodovana in je ni mogoče prebrati. Znova jo prenesite iz svoje banke',
+  },
+  'parsing.damaged.named': {
+    title: 'Datoteka izpiska je poškodovana',
+    message:
+      'Datoteka "{{statementName}}" je poškodovana in je ni mogoče prebrati. Znova jo prenesite iz svoje banke',
+  },
+  'parsing.unreadable': {
+    title: 'Datoteke izpiska tukaj ni mogoče prebrati',
+    message:
+      'Datoteke izpiska tukaj ni mogoče prebrati. Odprite jo v drugem pregledovalniku PDF, npr. v Firefoxu, natisnite jo v nov PDF in naložite tega',
+  },
+  'parsing.unreadable.named': {
+    title: 'Datoteke izpiska tukaj ni mogoče prebrati',
+    message:
+      'Datoteke "{{statementName}}" tukaj ni mogoče prebrati. Odprite jo v drugem pregledovalniku PDF, npr. v Firefoxu, natisnite jo v nov PDF in naložite tega',
+  },
   'import.failed': {
     title: 'Uvoz ni uspel',
     message: 'Uvoz se je končal z napako',
@@ -5831,7 +7246,8 @@ const sl: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Proračun je presežen',
-    message: 'Proračun "{{budgetName}}" je presegel svojo omejitev ({{percentUsed}} %)',
+    message:
+      'Proračun "{{budgetName}}" je presegel omejitev za {{period}}: porabljeno {{spent}} od {{limit}} ({{percentUsed}} %)',
   },
   'budget.exceeded.past': {
     title: 'Proračun je bil presežen',
@@ -5839,7 +7255,33 @@ const sl: TranslationMap = {
   },
   'budget.warning': {
     title: 'Opozorilo proračuna',
-    message: 'Proračun "{{budgetName}}" je dosegel {{percentUsed}} % svoje omejitve',
+    message:
+      'Proračun "{{budgetName}}" je dosegel {{percentUsed}} % omejitve za {{period}}: porabljeno {{spent}} od {{limit}}',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Proračun je presežen',
+    message:
+      'Proračun "{{budgetName}}" je za {{period}} presežen: porabljeno {{spent}} od razpoložljivih {{available}}, {{percentUsed}} % (omejitev {{limit}} + {{carried}} preneseno iz prejšnjih obdobij)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Proračun je presežen',
+    message:
+      'Proračun "{{budgetName}}" je za {{period}} presežen: porabljeno {{spent}} od razpoložljivih {{available}}, {{percentUsed}} % (omejitev {{limit}} − {{carried}} prekoračitve iz prejšnjih obdobij)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Proračun je presežen',
+    message:
+      'V proračunu "{{budgetName}}" za {{period}} ni ostalo nič: prekoračitev {{carried}} iz prejšnjih obdobij je bila prenesena in je porabila celotno omejitev {{limit}}. Porabljeno: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Opozorilo proračuna',
+    message:
+      'Proračun "{{budgetName}}" je dosegel {{percentUsed}} % razpoložljivega za {{period}}: porabljeno {{spent}} od razpoložljivih {{available}} (omejitev {{limit}} + {{carried}} preneseno iz prejšnjih obdobij)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Opozorilo proračuna',
+    message:
+      'Proračun "{{budgetName}}" je dosegel {{percentUsed}} % razpoložljivega za {{period}}: porabljeno {{spent}} od razpoložljivih {{available}} (omejitev {{limit}} − {{carried}} prekoračitve iz prejšnjih obdobij)',
   },
   'goal.behind': {
     title: '»{{goal}}« v tem tempu ne bo pravočasno dosežen',
@@ -5987,6 +7429,26 @@ const mk: TranslationMap = {
     title: 'Изводот е заштитен со лозинка',
     message: 'Датотеката "{{statementName}}" е заштитена со лозинка. Прикачете копија без лозинка',
   },
+  'parsing.damaged': {
+    title: 'Датотеката на изводот е оштетена',
+    message:
+      'Датотеката на изводот е оштетена и не може да се прочита. Преземете ја повторно од вашата банка',
+  },
+  'parsing.damaged.named': {
+    title: 'Датотеката на изводот е оштетена',
+    message:
+      'Датотеката "{{statementName}}" е оштетена и не може да се прочита. Преземете ја повторно од вашата банка',
+  },
+  'parsing.unreadable': {
+    title: 'Датотеката на изводот не може да се прочита тука',
+    message:
+      'Датотеката на изводот не може да се прочита тука. Отворете ја во друга програма за PDF, на пр. Firefox, испечатете ја во нов PDF и прикачете го него',
+  },
+  'parsing.unreadable.named': {
+    title: 'Датотеката на изводот не може да се прочита тука',
+    message:
+      'Датотеката "{{statementName}}" не може да се прочита тука. Отворете ја во друга програма за PDF, на пр. Firefox, испечатете ја во нов PDF и прикачете го него',
+  },
   'import.failed': {
     title: 'Увозот не успеа',
     message: 'Увозот заврши со грешка',
@@ -6026,7 +7488,8 @@ const mk: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Буџетот е пречекорен',
-    message: 'Буџетот "{{budgetName}}" го пречекори својот лимит ({{percentUsed}} %)',
+    message:
+      'Буџетот "{{budgetName}}" го пречекори лимитот за {{period}}: потрошени {{spent}} од {{limit}} ({{percentUsed}} %)',
   },
   'budget.exceeded.past': {
     title: 'Буџетот беше пречекорен',
@@ -6034,7 +7497,33 @@ const mk: TranslationMap = {
   },
   'budget.warning': {
     title: 'Предупредување за буџет',
-    message: 'Буџетот "{{budgetName}}" достигна {{percentUsed}} % од својот лимит',
+    message:
+      'Буџетот "{{budgetName}}" достигна {{percentUsed}} % од лимитот за {{period}}: потрошени {{spent}} од {{limit}}',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Буџетот е пречекорен',
+    message:
+      'Буџетот "{{budgetName}}" е пречекорен за {{period}}: потрошени {{spent}} од достапни {{available}}, {{percentUsed}} % (лимит {{limit}} + {{carried}} пренесени од претходни периоди)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Буџетот е пречекорен',
+    message:
+      'Буџетот "{{budgetName}}" е пречекорен за {{period}}: потрошени {{spent}} од достапни {{available}}, {{percentUsed}} % (лимит {{limit}} − {{carried}} пречекорување од претходни периоди)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Буџетот е пречекорен',
+    message:
+      'Во буџетот "{{budgetName}}" не остана ништо за {{period}}: пречекорувањето од {{carried}} од претходни периоди беше пренесено и го потроши целиот лимит од {{limit}}. Потрошени: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Предупредување за буџет',
+    message:
+      'Буџетот "{{budgetName}}" достигна {{percentUsed}} % од достапното за {{period}}: потрошени {{spent}} од достапни {{available}} (лимит {{limit}} + {{carried}} пренесени од претходни периоди)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Предупредување за буџет',
+    message:
+      'Буџетот "{{budgetName}}" достигна {{percentUsed}} % од достапното за {{period}}: потрошени {{spent}} од достапни {{available}} (лимит {{limit}} − {{carried}} пречекорување од претходни периоди)',
   },
   'goal.behind': {
     title: '„{{goal}}“ со ова темпо нема да стигне навреме',
@@ -6183,6 +7672,25 @@ const be: TranslationMap = {
     title: 'Выпіска абаронена паролем',
     message: 'Файл «{{statementName}}» абаронены паролем. Загрузіце копію без пароля',
   },
+  'parsing.damaged': {
+    title: 'Файл выпіскі пашкоджаны',
+    message: 'Файл выпіскі пашкоджаны, яго нельга прачытаць. Спампуйце яго зноў у банку',
+  },
+  'parsing.damaged.named': {
+    title: 'Файл выпіскі пашкоджаны',
+    message:
+      'Файл «{{statementName}}» пашкоджаны, яго нельга прачытаць. Спампуйце яго зноў у банку',
+  },
+  'parsing.unreadable': {
+    title: 'Файл выпіскі тут не чытаецца',
+    message:
+      'Файл выпіскі не ўдаецца прачытаць тут. Адкрыйце яго у іншай праграме для PDF, напрыклад у Firefox, раздрукуйце ў новы PDF і загрузіце яго',
+  },
+  'parsing.unreadable.named': {
+    title: 'Файл выпіскі тут не чытаецца',
+    message:
+      'Файл «{{statementName}}» не ўдаецца прачытаць тут. Адкрыйце яго у іншай праграме для PDF, напрыклад у Firefox, раздрукуйце ў новы PDF і загрузіце яго',
+  },
   'import.failed': {
     title: 'Імпарт не ўдаўся',
     message: 'Імпарт завяршыўся памылкай',
@@ -6222,7 +7730,8 @@ const be: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Бюджэт перавышаны',
-    message: 'Бюджэт «{{budgetName}}» перавысіў свой ліміт ({{percentUsed}} %)',
+    message:
+      'Бюджэт «{{budgetName}}» перавысіў ліміт за {{period}}: выдаткавана {{spent}} з {{limit}} ({{percentUsed}} %)',
   },
   'budget.exceeded.past': {
     title: 'Бюджэт быў перавышаны',
@@ -6230,7 +7739,33 @@ const be: TranslationMap = {
   },
   'budget.warning': {
     title: 'Папярэджанне па бюджэце',
-    message: 'Бюджэт «{{budgetName}}» дасягнуў {{percentUsed}} % свайго ліміту',
+    message:
+      'Бюджэт «{{budgetName}}» дасягнуў {{percentUsed}} % ліміту за {{period}}: выдаткавана {{spent}} з {{limit}}',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Бюджэт перавышаны',
+    message:
+      'Бюджэт «{{budgetName}}» перавышаны за {{period}}: выдаткавана {{spent}} з даступных {{available}}, {{percentUsed}} % (ліміт {{limit}} + {{carried}} перанесена з мінулых перыядаў)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Бюджэт перавышаны',
+    message:
+      'Бюджэт «{{budgetName}}» перавышаны за {{period}}: выдаткавана {{spent}} з даступных {{available}}, {{percentUsed}} % (ліміт {{limit}} − {{carried}} перавыдатку мінулых перыядаў)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Бюджэт перавышаны',
+    message:
+      "У бюджэце «{{budgetName}}» на {{period}} нічога не засталося: перавыдатак мінулых перыядаў {{carried}} перанесены і з'еў увесь ліміт {{limit}}. Выдаткавана: {{spent}}",
+  },
+  'budget.warning.carried_in': {
+    title: 'Папярэджанне па бюджэце',
+    message:
+      'Бюджэт «{{budgetName}}» дасягнуў {{percentUsed}} % даступнага за {{period}}: выдаткавана {{spent}} з даступных {{available}} (ліміт {{limit}} + {{carried}} перанесена з мінулых перыядаў)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Папярэджанне па бюджэце',
+    message:
+      'Бюджэт «{{budgetName}}» дасягнуў {{percentUsed}} % даступнага за {{period}}: выдаткавана {{spent}} з даступных {{available}} (ліміт {{limit}} − {{carried}} перавыдатку мінулых перыядаў)',
   },
   'goal.behind': {
     title: '«{{goal}}»: у такім тэмпе да тэрміну не паспець',
@@ -6378,6 +7913,26 @@ const bs: TranslationMap = {
     title: 'Izvod zaštićen lozinkom',
     message: 'Datoteka "{{statementName}}" je zaštićena lozinkom. Učitajte kopiju bez lozinke',
   },
+  'parsing.damaged': {
+    title: 'Datoteka izvoda je oštećena',
+    message:
+      'Datoteka izvoda je oštećena i ne može se pročitati. Ponovo je preuzmite iz svoje banke',
+  },
+  'parsing.damaged.named': {
+    title: 'Datoteka izvoda je oštećena',
+    message:
+      'Datoteka "{{statementName}}" je oštećena i ne može se pročitati. Ponovo je preuzmite iz svoje banke',
+  },
+  'parsing.unreadable': {
+    title: 'Datoteka izvoda ne može se ovdje pročitati',
+    message:
+      'Datoteka izvoda ne može se ovdje pročitati. Otvorite je u drugom pregledniku PDF-a, npr. u Firefoxu, odštampajte je u novi PDF i učitajte taj',
+  },
+  'parsing.unreadable.named': {
+    title: 'Datoteka izvoda ne može se ovdje pročitati',
+    message:
+      'Datoteka "{{statementName}}" ne može se ovdje pročitati. Otvorite je u drugom pregledniku PDF-a, npr. u Firefoxu, odštampajte je u novi PDF i učitajte taj',
+  },
   'import.failed': {
     title: 'Uvoz nije uspio',
     message: 'Uvoz je završio greškom',
@@ -6417,7 +7972,8 @@ const bs: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Budžet je prekoračen',
-    message: 'Budžet "{{budgetName}}" prekoračio je svoje ograničenje ({{percentUsed}} %)',
+    message:
+      'Budžet "{{budgetName}}" prekoračio je ograničenje za {{period}}: potrošeno {{spent}} od {{limit}} ({{percentUsed}} %)',
   },
   'budget.exceeded.past': {
     title: 'Budžet je bio prekoračen',
@@ -6425,7 +7981,33 @@ const bs: TranslationMap = {
   },
   'budget.warning': {
     title: 'Upozorenje budžeta',
-    message: 'Budžet "{{budgetName}}" dosegao je {{percentUsed}} % svog ograničenja',
+    message:
+      'Budžet "{{budgetName}}" dosegao je {{percentUsed}} % ograničenja za {{period}}: potrošeno {{spent}} od {{limit}}',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Budžet je prekoračen',
+    message:
+      'Budžet "{{budgetName}}" prekoračen je za {{period}}: potrošeno {{spent}} od dostupnih {{available}}, {{percentUsed}} % (ograničenje {{limit}} + {{carried}} preneseno iz prethodnih perioda)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Budžet je prekoračen',
+    message:
+      'Budžet "{{budgetName}}" prekoračen je za {{period}}: potrošeno {{spent}} od dostupnih {{available}}, {{percentUsed}} % (ograničenje {{limit}} − {{carried}} prekoračenja iz prethodnih perioda)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Budžet je prekoračen',
+    message:
+      'Budžetu "{{budgetName}}" za {{period}} nije ostalo ništa: prekoračenje od {{carried}} iz prethodnih perioda preneseno je i potrošilo cijelo ograničenje od {{limit}}. Potrošeno: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Upozorenje budžeta',
+    message:
+      'Budžet "{{budgetName}}" dosegao je {{percentUsed}} % dostupnog za {{period}}: potrošeno {{spent}} od dostupnih {{available}} (ograničenje {{limit}} + {{carried}} preneseno iz prethodnih perioda)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Upozorenje budžeta',
+    message:
+      'Budžet "{{budgetName}}" dosegao je {{percentUsed}} % dostupnog za {{period}}: potrošeno {{spent}} od dostupnih {{available}} (ograničenje {{limit}} − {{carried}} prekoračenja iz prethodnih perioda)',
   },
   'goal.behind': {
     title: '„{{goal}}“ ovim tempom neće stići na vrijeme',
@@ -6573,6 +8155,25 @@ const hsb: TranslationMap = {
     title: 'Wupis je z hesłom škitany',
     message: 'Dataja "{{statementName}}" je z hesłom škitana. Nahrajće kopiju bjez hesła',
   },
+  'parsing.damaged': {
+    title: 'Dataja wupisa je wobškodźena',
+    message: 'Dataja wupisa je wobškodźena a njeda so čitać. Sćehńće ju znowa wot swojeje banki',
+  },
+  'parsing.damaged.named': {
+    title: 'Dataja wupisa je wobškodźena',
+    message:
+      'Dataja "{{statementName}}" je wobškodźena a njeda so čitać. Sćehńće ju znowa wot swojeje banki',
+  },
+  'parsing.unreadable': {
+    title: 'Dataja wupisa njeda so tu čitać',
+    message:
+      'Dataja wupisa njeda so tu čitać. Wočińće ju w druhim programje za PDF, na př. we Firefoxu, ćišćće ju do noweho PDF a nahrajće tón',
+  },
+  'parsing.unreadable.named': {
+    title: 'Dataja wupisa njeda so tu čitać',
+    message:
+      'Dataja "{{statementName}}" njeda so tu čitać. Wočińće ju w druhim programje za PDF, na př. we Firefoxu, ćišćće ju do noweho PDF a nahrajće tón',
+  },
   'import.failed': {
     title: 'Import je so njeporadźił',
     message: 'Import je so ze zmylkom skónčił',
@@ -6612,7 +8213,8 @@ const hsb: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Budget je překročeny',
-    message: 'Budget "{{budgetName}}" je swój limit překročił ({{percentUsed}} %)',
+    message:
+      'Budget "{{budgetName}}" je swój limit za {{period}} překročił: {{spent}} z {{limit}} wudate ({{percentUsed}} %)',
   },
   'budget.exceeded.past': {
     title: 'Budget bu překročeny',
@@ -6620,7 +8222,33 @@ const hsb: TranslationMap = {
   },
   'budget.warning': {
     title: 'Warnowanje budgeta',
-    message: 'Budget "{{budgetName}}" je {{percentUsed}} % swojeho limita docpěł',
+    message:
+      'Budget "{{budgetName}}" je {{percentUsed}} % swojeho limita za {{period}} docpěł: {{spent}} z {{limit}} wudate',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Budget je překročeny',
+    message:
+      'Budget "{{budgetName}}" je za {{period}} překročeny: {{spent}} z {{available}} k dispoziciji wudate, {{percentUsed}} % (limit {{limit}} + {{carried}} z předchadnych dobow přenjesene)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Budget je překročeny',
+    message:
+      'Budget "{{budgetName}}" je za {{period}} překročeny: {{spent}} z {{available}} k dispoziciji wudate, {{percentUsed}} % (limit {{limit}} − {{carried}} překročenja z předchadnych dobow)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Budget je překročeny',
+    message:
+      'Budget "{{budgetName}}" njeměješe za {{period}} ničo wjace: překročenje {{carried}} z předchadnych dobow bu přenjesene a je cyły limit {{limit}} trjebało. Wudate: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Warnowanje budgeta',
+    message:
+      'Budget "{{budgetName}}" je {{percentUsed}} % toho, štož je za {{period}} k dispoziciji, docpěł: {{spent}} z {{available}} k dispoziciji wudate (limit {{limit}} + {{carried}} z předchadnych dobow přenjesene)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Warnowanje budgeta',
+    message:
+      'Budget "{{budgetName}}" je {{percentUsed}} % toho, štož je za {{period}} k dispoziciji, docpěł: {{spent}} z {{available}} k dispoziciji wudate (limit {{limit}} − {{carried}} překročenja z předchadnych dobow)',
   },
   'goal.behind': {
     title: '„{{goal}}“ w tutym tempje termin njedocpěje',
@@ -6732,9 +8360,17 @@ export const NOTIFICATION_TRANSLATIONS: Record<string, TranslationMap> = {
 export function parsingErrorKey(event: {
   statementName?: string;
   passwordRequired?: boolean;
+  fileDamaged?: boolean;
+  fileUnreadable?: boolean;
 }): NotificationMessageKey {
   if (event.passwordRequired) {
     return event.statementName ? 'parsing.locked.named' : 'parsing.locked';
+  }
+  if (event.fileDamaged) {
+    return event.statementName ? 'parsing.damaged.named' : 'parsing.damaged';
+  }
+  if (event.fileUnreadable) {
+    return event.statementName ? 'parsing.unreadable.named' : 'parsing.unreadable';
   }
   return event.statementName ? 'parsing.error.named' : 'parsing.error';
 }

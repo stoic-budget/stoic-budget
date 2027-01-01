@@ -32,7 +32,7 @@ import {
   Workspace,
 } from '../../entities';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
-import { TaxSource, TransactionCategorySource } from '../../entities/transaction.entity';
+import { TaxSource } from '../../entities/transaction.entity';
 import { AuditService } from '../audit/audit.service';
 import type { CreateAuditEventDto } from '../audit/interfaces/audit-event.interface';
 import { hasDecidedCategory } from '../classification/engine/category-decision';
@@ -58,7 +58,7 @@ import {
 } from './helpers/attached-row';
 import { scanTransactionUpdate, updateBookedRow, withLedgerSides } from './helpers/booked-row';
 import { changedFields } from './helpers/changed-fields';
-import { receiptTransactionFields, withReceiptEdits } from './helpers/receipt-transaction-fields';
+import { receiptTransactionFields, withFormEdits } from './helpers/receipt-transaction-fields';
 import { findScanTransaction } from './helpers/scan-transaction';
 import { announceReceiptApproval, approvalAnswer } from './receipt-approval-events';
 import {
@@ -69,6 +69,7 @@ import {
 import { deleteReceiptSteps } from './receipt-delete-steps';
 import { type ExpenseDeleteOptions, expenseRowsOf } from './receipt-expense';
 import { copyFileToTransaction } from './receipt-file-copy';
+import { receiptFromFile } from './receipt-from-file';
 import { ReceiptProcessorService } from './services/receipt-processor.service';
 
 export interface ApproveReceiptOptions {
@@ -141,7 +142,7 @@ export class ReceiptsService {
 
   async createFromUpload(params: UploadParams): Promise<Receipt> {
     const [file] = params.files;
-    const receipt = this.buildReceipt({
+    const receipt = await receiptFromFile(this.receiptRepository, {
       userId: params.userId,
       workspaceId: params.workspaceId,
       source: ReceiptSource.UPLOAD,
@@ -168,7 +169,7 @@ export class ReceiptsService {
   }
 
   async createFromScan(params: ScanParams): Promise<Receipt> {
-    const receipt = this.buildReceipt({
+    const receipt = await receiptFromFile(this.receiptRepository, {
       userId: params.userId,
       workspaceId: params.workspaceId,
       source: params.source ?? ReceiptSource.SCAN,
@@ -283,16 +284,8 @@ export class ReceiptsService {
     const parsedEdits =
       scoped ?? (dto.parsedData && categoryChangesOnly(dto.parsedData, receipt.parsedData));
     if (parsedEdits) {
-      // Where a category came from is the server's to say, never the client's.
-      const { categorySource: _source, categoryReason: _reason, ...edits } = parsedEdits;
-      receipt.parsedData = withReceiptEdits(receipt.parsedData, edits);
-      // A category a person picked on the receipt is theirs, and teaches the payee.
-      if (userId && parsedEdits.categoryId !== undefined) {
-        receipt.parsedData.categorySource = parsedEdits.categoryId
-          ? TransactionCategorySource.MANUAL
-          : null;
-        receipt.parsedData.categoryReason = null;
-      }
+      const own = await this.workspaceCurrency.resolve(workspaceId);
+      receipt.parsedData = withFormEdits(receipt.parsedData, parsedEdits, own, Boolean(userId));
     }
 
     if (dto.statementId !== undefined) {
@@ -459,7 +452,7 @@ export class ReceiptsService {
       const currency = await this.workspaceCurrency.resolve(workspaceId);
       const fields = categoryIfEdited(
         edits,
-        receiptTransactionFields(receipt, workspaceId, currency),
+        receiptTransactionFields(receipt, workspaceId, currency, undefined, target),
       );
       await assertWorkspaceOwned(
         this.transactionRepository.manager,
@@ -903,55 +896,6 @@ export class ReceiptsService {
     });
 
     return this.jobRepository.save(job);
-  }
-
-  private buildReceipt(params: {
-    userId: string;
-    workspaceId: string;
-    source: ReceiptSource;
-    file: Express.Multer.File;
-    language?: string;
-    captureLocation?: CaptureLocation;
-  }): Receipt {
-    return this.receiptRepository.create({
-      userId: params.userId,
-      workspaceId: params.workspaceId,
-      source: params.source,
-      messageId: null,
-      subject: params.file.originalname,
-      sender:
-        params.source === ReceiptSource.SCAN
-          ? 'camera-scan'
-          : params.source === ReceiptSource.TELEGRAM
-            ? 'telegram'
-            : 'manual-upload',
-      receivedAt: new Date(),
-      status: ReceiptStatus.NEW,
-      attachmentPaths: [params.file.path],
-      metadata: {
-        attachments: [
-          {
-            id: params.file.filename,
-            filename: params.file.originalname,
-            mimeType: params.file.mimetype,
-            size: params.file.size,
-          },
-        ],
-        ...(params.captureLocation
-          ? {
-              captureLocation: {
-                ...params.captureLocation,
-                source: 'device' as const,
-                capturedAt: new Date().toISOString(),
-              },
-            }
-          : {}),
-      },
-      language: params.language && params.language !== 'auto' ? params.language : null,
-      extractionMethod: null,
-      confidence: null,
-      isDuplicate: false,
-    });
   }
 
   /**

@@ -6,6 +6,7 @@ import {
   SubscriptionStatus,
 } from '../../../entities/subscription.entity';
 import {
+  currencyProblemRow,
   detectDateOrder,
   isBlank,
   nameKey,
@@ -34,13 +35,21 @@ export class SubscriptionsTarget implements ImportTarget {
     const results: RowResult[] = [];
     for (const [index, row] of rows.entries()) {
       const vendorName = ctx.cell(row, 'vendorName').trim();
-      const { value, currency: cellCurrency } = parseImportNumber(ctx.cell(row, 'amount'));
+      const {
+        value,
+        currency: cellCurrency,
+        problem,
+      } = parseImportNumber(ctx.cell(row, 'amount'), ctx.currency, ctx.cell(row, 'currency'));
       if (!vendorName) {
         results.push({ index, status: 'error', reason: 'vendorName' });
         continue;
       }
       if (value === null || value === 0) {
         results.push({ index, status: 'error', reason: 'amount' });
+        continue;
+      }
+      if (problem) {
+        results.push(currencyProblemRow(index, problem));
         continue;
       }
       if (isUnsupportedFrequency(ctx.cell(row, 'frequency'))) {

@@ -386,7 +386,7 @@ describe('BalanceService', () => {
         async (_ws, dates, _scope, missing) => {
           missing?.set('GBP', '2026-01-10');
           const owed = new Map(dates.map(date => [date, new Map<string, number>()]));
-          return { total: owed, cards: owed };
+          return { total: owed, cards: owed, credit: owed };
         },
       );
 
@@ -394,6 +394,26 @@ describe('BalanceService', () => {
 
       expect(result.assets.total).toBeNull();
       expect(result.missingRates).toEqual(['GBP', 'JPY']);
+    });
+
+    it('leaves cash unknown while a card whose balance has no rate may hold some of it (#1984)', async () => {
+      vi.spyOn(service as any, 'getLatestSnapshotMap').mockResolvedValue(new Map());
+      vi.spyOn(service, 'getCashSeries').mockImplementation(async (_ws, dates) =>
+        new Map(dates.map(date => [date, new Map([['KZT', 1000]])])),
+      );
+      vi.spyOn(service, 'getDebtSeries').mockImplementation(async (_ws, dates, _scope, missing) => {
+        missing?.set('GBP', '2026-01-10');
+        const none = new Map(dates.map(date => [date, new Map<string, number>()]));
+        const held = new Map(dates.map(date => [date, new Map([['KZT', 50]])]));
+        return { total: none, cards: none, credit: held };
+      });
+
+      const result = await service.getBalanceSheet('ws-1', '2026-02-15');
+      const cash = result.assets.sections.find(section => section.code === 'ASSET_CASH');
+
+      expect(cash).toBeDefined();
+      expect(cash?.amount).toBeNull();
+      expect(result.missingRates).toEqual(['GBP']);
     });
   });
 
@@ -716,6 +736,50 @@ describe('BalanceService', () => {
       expect(cards.get('2026-01-11')).toEqual(new Map([['EUR', 200]]));
       // One walk: the card rows are read once, with the loan's.
       expect(transactionRepository.createQueryBuilder).toHaveBeenCalledTimes(2);
+    });
+
+    it('never nets a card paid past zero against what another card owes (#1984)', async () => {
+      walletRepository.find.mockResolvedValue([
+        { id: 'w-paid', initialBalance: '50', currency: 'EUR', type: 'credit_card' },
+        { id: 'w-owing', initialBalance: '-200', currency: 'EUR', type: 'credit_card' },
+      ]);
+      // 250 EUR paid into the owing card on the 10th takes it 50 past zero too.
+      transactionRepository.createQueryBuilder
+        .mockReturnValueOnce(
+          queryBuilderReturning([
+            { walletId: 'w-owing', date: '2026-01-10', currency: 'EUR', credit: '250', debit: '0' },
+          ]),
+        )
+        .mockReturnValueOnce(queryBuilderReturning([]));
+
+      const { total, cards, credit } = await service.getDebtSeries('ws-1', ['2026-01-09', '2026-01-11']);
+
+      expect(total.get('2026-01-09')).toEqual(new Map([['EUR', 200]]));
+      expect(cards.get('2026-01-09')).toEqual(new Map([['EUR', 200]]));
+      expect(credit.get('2026-01-09')).toEqual(new Map([['EUR', 50]]));
+      expect(total.get('2026-01-11')).toEqual(new Map([['EUR', 0]]));
+      expect(credit.get('2026-01-11')).toEqual(new Map([['EUR', 100]]));
+    });
+
+    it('keeps the cents of debts that stay owed exactly as cards plus loans add up (#1984)', async () => {
+      walletRepository.find.mockResolvedValue([
+        { id: 'w-card', initialBalance: '-338.168', currency: 'EUR', type: 'credit_card' },
+        { id: 'w-loan', initialBalance: '-1616.273', currency: 'EUR', type: 'loan' },
+      ]);
+      transactionRepository.createQueryBuilder
+        .mockReturnValueOnce(
+          queryBuilderReturning([
+            { walletId: 'w-loan', date: '2026-01-10', currency: 'EUR', credit: '0', debit: '60.988' },
+          ]),
+        )
+        .mockReturnValueOnce(queryBuilderReturning([]));
+
+      const { total } = await service.getDebtSeries('ws-1', ['2026-01-11']);
+
+      // The cards' sum and the loans' sum, each kept as rows come, then added:
+      // a single running sum of clamped changes lands on 2015.4289999999999.
+      expect(total.get('2026-01-11')?.get('EUR')).toBe(-(-338.168 + (-1616.273 + -60.988)));
+      expect(total.get('2026-01-11')?.get('EUR')).toBe(2015.429);
     });
 
     it('moves a card payment from a checking account to the day the money left (#1861)', async () => {

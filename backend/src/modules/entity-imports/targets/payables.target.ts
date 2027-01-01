@@ -1,3 +1,4 @@
+import { exceedsAmountLimit } from '../../../common/utils/currency-amount-fit.util';
 import { clockToday } from '../../../common/utils/workspace-clock.util';
 import { formatDay } from '../../../contracts/money/day';
 import {
@@ -8,6 +9,7 @@ import {
 } from '../../../entities/payable.entity';
 import { reopenedStatusOf } from '../../payables/payable-money';
 import {
+  currencyProblemRow,
   detectDateOrder,
   nameKey,
   normalizeCurrencyCode,
@@ -42,7 +44,11 @@ export class PayablesTarget implements ImportTarget {
     const results: RowResult[] = [];
     for (const [index, row] of rows.entries()) {
       const vendor = ctx.cell(row, 'vendor').trim();
-      const { value, currency: cellCurrency } = parseImportNumber(ctx.cell(row, 'amount'));
+      const {
+        value,
+        currency: cellCurrency,
+        problem,
+      } = parseImportNumber(ctx.cell(row, 'amount'), ctx.currency, ctx.cell(row, 'currency'));
       if (!vendor) {
         results.push({ index, status: 'error', reason: 'vendor' });
         continue;
@@ -51,8 +57,19 @@ export class PayablesTarget implements ImportTarget {
         results.push({ index, status: 'error', reason: 'amount' });
         continue;
       }
+      if (problem) {
+        results.push(currencyProblemRow(index, problem));
+        continue;
+      }
       const dueDate = parseImportDate(ctx.cell(row, 'dueDate'), order);
       const amount = Math.abs(value);
+      const currency =
+        normalizeCurrencyCode(ctx.cell(row, 'currency')) ?? cellCurrency ?? ctx.currency;
+      // Named on its row, in the dry run as in the import: the bill would be refused on save (#1725).
+      if (exceedsAmountLimit(amount, currency)) {
+        results.push({ index, status: 'error', reason: 'amount_too_large' });
+        continue;
+      }
       const key = this.key(vendor, amount, dueDate);
       if (seen.has(key)) {
         results.push({ index, status: 'skipped', reason: 'duplicate' });
@@ -83,8 +100,7 @@ export class PayablesTarget implements ImportTarget {
           createdById: ctx.userId,
           vendor,
           amount,
-          currency:
-            normalizeCurrencyCode(ctx.cell(row, 'currency')) ?? cellCurrency ?? ctx.currency,
+          currency,
           dueDate: dueDate ? new Date(dueDate) : null,
           status,
           direction,

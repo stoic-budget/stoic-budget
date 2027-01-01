@@ -105,13 +105,6 @@ export class PublicInvoicesService {
     const decimals = docDecimals(invoice);
     const figure = (amount: number | undefined) => Number(amount ?? 0).toFixed(decimals);
 
-    // The status follows the receivable, which can be edited away from the total
-    // (a bank fee taken off): a paid invoice asks for nothing, and money is
-    // promised back only as far as a credit note caused the overpayment.
-    const balance = Number(invoice.amountDue ?? 0);
-    const due = invoice.status === InvoiceStatus.PAID ? 0 : Math.max(balance, 0);
-    const owedBack = Math.min(Math.max(-balance, 0), Number(invoice.amountCredited ?? 0));
-
     return {
       number: invoice.invoiceNumber ?? '',
       status: PUBLIC_STATUSES.includes(invoice.status) ? (invoice.status as PublicStatus) : 'sent',
@@ -123,8 +116,10 @@ export class PublicInvoicesService {
       total: String(invoice.total),
       amountPaid: figure(invoice.amountPaid),
       amountCredited: figure(invoice.amountCredited),
-      amountDue: figure(due),
-      amountOwedBack: figure(owedBack),
+      // The same figures the owner's page shows (applyAmounts): a paid invoice asks for nothing,
+      // and money is promised back only as far as a credit note caused the overpayment.
+      amountDue: figure(invoice.amountDue),
+      amountOwedBack: figure(invoice.amountOwedBack),
       pricesIncludeTax: invoice.pricesIncludeTax,
       pricingVersion: invoice.pricingVersion,
       notes: invoice.notes,

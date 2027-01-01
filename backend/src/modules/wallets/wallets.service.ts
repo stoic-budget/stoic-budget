@@ -17,7 +17,7 @@ import type {
 import { rated } from '../../contracts/money/rated';
 import { Statement, StatementStatus } from '../../entities/statement.entity';
 import { Transaction } from '../../entities/transaction.entity';
-import { DEBT_WALLET_TYPES, SPENDABLE_WALLET_TYPES, Wallet } from '../../entities/wallet.entity';
+import { SPENDABLE_WALLET_TYPES, Wallet } from '../../entities/wallet.entity';
 import { WorkspaceMember } from '../../entities/workspace-member.entity';
 import { unassignedBalances } from '../balance/unassigned-rows';
 import { banksWithoutAccount } from '../dashboard/opening-balance';
@@ -38,6 +38,7 @@ import { walletItem } from './wallet-item';
 import { ensurePrivateCategories, nextKeepPrivate } from './wallet-keep-private';
 import { type WalletLedger, walletLedgers } from './wallet-ledger';
 import { pendingReviewByWallet } from './wallet-pending-review';
+import { sumAccounts } from './wallet-summary-sums';
 
 /** Statements whose rows are read and real; the same set the balance sheet trusts. */
 const LIVE_STATEMENT_STATUSES = [
@@ -140,20 +141,7 @@ export class WalletsService extends WorkspaceCrudBaseService<Wallet> {
     const target = normalizeCurrencyCode(await this.workspaceCurrency.resolve(workspaceId));
     const active = (await this.list(workspaceId)).filter(wallet => wallet.isActive);
 
-    const assets: CurrencyAmounts = new Map();
-    const debts: CurrencyAmounts = new Map();
-    // An account with a row in a currency that has no rate has no balance: the totals wait for it.
-    const noBalance = new Set<string>();
-    for (const wallet of active) {
-      const currency = normalizeCurrencyCode(wallet.currency);
-      if (wallet.balance === null) {
-        for (const code of wallet.unconvertedCurrencies) noBalance.add(code);
-      } else if (DEBT_WALLET_TYPES.includes(wallet.type)) {
-        addAmount(debts, currency, -wallet.balance);
-      } else {
-        addAmount(assets, currency, wallet.balance);
-      }
-    }
+    const { assets, debts, overpaid, noBalance } = sumAccounts(active);
 
     // Money the accounts do not hold: the closing balance of each bank no account holds yet and
     // the rows booked to no account, which net worth and the dashboard count as assets too.
@@ -179,6 +167,7 @@ export class WalletsService extends WorkspaceCrudBaseService<Wallet> {
     const assetsTotal = converter.convertAll(assets, today);
     const outsideTotal = converter.convertAll(outside, today);
     const debtsTotal = converter.convertAll(debts, today);
+    const overpaidTotal = converter.convertAll(overpaid, today);
     const unconverted = [...new Set([...converter.leftOut, ...noBalance])].map(currency => ({
       currency,
       assets: roundToScale(assets.get(currency) ?? 0, currency),
@@ -192,6 +181,7 @@ export class WalletsService extends WorkspaceCrudBaseService<Wallet> {
       assets: known(roundToScale(assetsTotal, target)),
       debts: known(roundToScale(debtsTotal, target)),
       outsideAccounts: known(roundToScale(outsideTotal, target)),
+      overpaidDebts: known(roundToScale(overpaidTotal, target)),
       unconverted,
     };
   }

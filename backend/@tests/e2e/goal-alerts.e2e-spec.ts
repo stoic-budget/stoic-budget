@@ -115,7 +115,11 @@ describe('Goal alerts (e2e)', () => {
     const [only, ...rest] = await sent();
     expect(rest).toEqual([]);
     expect(only).toMatchObject({ type: 'goal.behind', goalId: id });
-    expect(only.message).toMatch(/\$100\.00, needed: \$150\.00\. Forecast: January 2027\./);
+    // The text drops the year of a month in the current one ("January" from 2027 on); the alert
+    // itself keeps the month whole.
+    expect(only.message).toMatch(/\$100\.00, needed: \$150\.00\. Forecast: January(?: 2027)?\./);
+    const [alert] = await dataSource.query('SELECT forecast_month FROM goal_pace_alerts WHERE goal_id = $1', [id]);
+    expect(alert.forecast_month).toBe('2027-01');
   });
 
   it('says nothing about a goal on schedule, or one with no recent data', async () => {

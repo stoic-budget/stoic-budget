@@ -68,6 +68,8 @@ export const queryKeys = {
     ['payables', o.workspaceId, o.payableId, 'payments'] as const,
   // Tile-server configuration is the same in every workspace, hence no workspace segment.
   mapStyles: () => ['map-styles'] as const,
+  // A server setting, the same in every workspace.
+  websiteIcons: () => ['website-icons'] as const,
   categoryUsage: (workspaceId: string | null) => ['categories', workspaceId, 'usage'] as const,
   category: (workspaceId: string | null, id: string) =>
     ['categories', workspaceId, 'one', id] as const,

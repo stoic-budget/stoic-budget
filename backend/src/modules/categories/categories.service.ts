@@ -1,6 +1,5 @@
 import {
   BadRequestException,
-  ConflictException,
   ForbiddenException,
   Injectable,
   Logger,
@@ -25,6 +24,7 @@ import { AuditService } from '../audit/audit.service';
 import type { CategoryChangedEvent } from '../notifications/events/notification-events';
 import { categoryChangesOf } from './category-changes';
 import { deleteCategory } from './category-delete';
+import { assertCategoryNameFree } from './category-name-taken';
 import { type CategoryUsage, mergeCategoryUsage } from './category-usage';
 import { seedSystemCategories } from './system-category-seed';
 
@@ -94,14 +94,7 @@ export class CategoriesService {
   ): Promise<Category> {
     await this.ensureCanEditCategories(workspaceId, userId);
     const type = toEnum(CategoryType, createDto.type);
-    // Check for duplicate name
-    const existing = await this.categoryRepository.findOne({
-      where: { workspaceId, name: createDto.name, type },
-    });
-
-    if (existing) {
-      throw new ConflictException(appError('CATEGORY_NAME_TAKEN'));
-    }
+    await assertCategoryNameFree(this.categoryRepository, workspaceId, createDto.name, type);
     await this.assertParentInWorkspace(workspaceId, createDto.parentId);
 
     const category = this.categoryRepository.create({
@@ -267,18 +260,13 @@ export class CategoriesService {
       }
     }
 
-    // Check for duplicate name if name is being changed
-    if (updateDto.name && updateDto.name !== category.name) {
-      const existing = await this.categoryRepository.findOne({
-        where: { workspaceId, name: updateDto.name, type: category.type },
-      });
-
-      if (existing) {
-        throw new ConflictException(appError('CATEGORY_NAME_TAKEN'));
-      }
+    const changes = categoryChangesOf(updateDto);
+    const name = updateDto.name || category.name;
+    const type = changes.type ? toEnum(CategoryType, changes.type) : category.type;
+    if (name !== category.name || type !== category.type) {
+      await assertCategoryNameFree(this.categoryRepository, workspaceId, name, type, category.id);
     }
 
-    const changes = categoryChangesOf(updateDto);
     if (changes.type && changes.type !== category.type) {
       await assertCategoryTypeChangeable(this.transactionRepository, workspaceId, id);
     }

@@ -1,6 +1,7 @@
 'use client';
 
 import apiClient from '@/app/lib/api';
+import { translateErrorCode } from '@/app/lib/api-error';
 import type { DeviceLocation } from '@/app/lib/device-location';
 import { enqueue, indexedDbStore, isOfflineStoreAvailable } from '@/app/lib/offline/offline-queue';
 import { readOpenWorkspaceId } from '@/app/lib/open-workspace';
@@ -75,9 +76,19 @@ export const extractUploadErrorMessage = (error: unknown, fallback: string): str
   // Nest responses still use a top-level { message }.
   const responseData = (
     error as {
-      response?: { data?: { message?: unknown; error?: { message?: unknown } } };
+      response?: {
+        data?: {
+          message?: unknown;
+          error?: { message?: unknown; code?: string; params?: Record<string, string | number> };
+        };
+      };
     }
   )?.response?.data;
+  // A known code reads in the user's language, not the server's English.
+  const translated = translateErrorCode(responseData?.error?.code, responseData?.error?.params);
+  if (translated) {
+    return translated;
+  }
   const responseMessage = responseData?.error?.message ?? responseData?.message;
 
   if (Array.isArray(responseMessage)) {

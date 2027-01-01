@@ -4,7 +4,10 @@ import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { toDay } from '../../common/recurrence/date-only';
 import { assertFound } from '../../common/utils/assert-found.util';
-import { assertAmountsFitCurrency } from '../../common/utils/currency-amount-fit.util';
+import {
+  assertAmountsFitCurrency,
+  assertAmountsWithinLimit,
+} from '../../common/utils/currency-amount-fit.util';
 import type { LoanTermsBody, LoanTermsItem, LoanTermsState } from '../../contracts';
 import { LoanTerms } from '../../entities/loan-terms.entity';
 import { DEBT_WALLET_TYPES, Wallet } from '../../entities/wallet.entity';
@@ -35,15 +38,14 @@ export class LoanTermsService {
       throw new BadRequestException(appError('LOAN_TERMS_END_TOO_LATE'));
     }
     const { currency } = await this.walletOf(walletId, workspaceId);
-    assertAmountsFitCurrency(
-      [
-        body.principal,
-        ...(body.extraPayments ?? []).map(extra => extra.amount),
-        body.recurringExtra?.amount,
-      ],
-      currency,
-      'amount',
-    );
+    const amounts = [
+      body.principal,
+      ...(body.extraPayments ?? []).map(extra => extra.amount),
+      body.recurringExtra?.amount,
+    ];
+    assertAmountsFitCurrency(amounts, currency, 'amount');
+    // Under LOAN_AMOUNT_LIMIT and under what the account's currency counts exactly (#1725).
+    assertAmountsWithinLimit(amounts, currency, 'amount');
     const rateChanges = (body.rateChanges ?? []).map(({ from, annualRate }) => ({
       from,
       annualRate,

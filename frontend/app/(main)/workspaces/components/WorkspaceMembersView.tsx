@@ -32,6 +32,7 @@ import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
 import { tokens } from '@/lib/theme-tokens';
 import { useInvitationWrites } from './hooks/useInvitationWrites';
 import { useMemberWrites } from './hooks/useMemberWrites';
+import { getApiMessage } from './member-error-message';
 import { WorkspaceMembersSkeleton } from './WorkspaceMembersSkeleton';
 import {
   filterAndSortMembers,
@@ -87,14 +88,6 @@ const readMemberPermissions = (member: {
 
 const isWorkspaceRole = (role: string): role is WorkspaceRole =>
   (ALL_ROLES as string[]).includes(role);
-
-const getApiMessage = (err: unknown, fallback: string) => {
-  if (!err || typeof err !== 'object') {
-    return fallback;
-  }
-  const response = (err as { response?: { data?: { message?: string } } }).response;
-  return response?.data?.message ?? fallback;
-};
 
 const formatDate = (value: string | null | undefined, fallback: string) => {
   if (!value) {

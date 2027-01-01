@@ -202,7 +202,8 @@ describe('cashFlowMapToCsv', () => {
       { labels },
     );
     const csv = cashFlowMapToCsv(map, 'USD');
-    expect(csv.split('\n')[0]).toBe('category,subcategory,amount_USD,previous_USD,delta');
+    // Opens with the UTF-8 BOM, so Excel reads non-Latin names right.
+    expect(csv.split('\n')[0]).toBe('\uFEFFcategory,subcategory,amount_USD,previous_USD,delta');
     expect(csv).toContain('"Food","",300.00,200.00,100.00');
     expect(csv).toContain('"Food","Groceries",300.00,200.00,100.00');
   });

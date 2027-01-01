@@ -25,6 +25,7 @@ import {
   InvoiceStatus,
   JournalLine,
   Payable,
+  PayableDirection,
   PayableStatus,
   TaxRate,
   User,
@@ -41,7 +42,9 @@ import { LedgerAccountsService } from '../../src/modules/ledger/ledger-accounts.
 import { LedgerPostingService } from '../../src/modules/ledger/ledger-posting.service';
 import { NotificationsService } from '../../src/modules/notifications/notifications.service';
 import { PayablesService } from '../../src/modules/payables/payables.service';
+import { invoiceOwedBack, stampCreditedInFull } from '../../src/modules/payables/payable-credits';
 import { PayablesExportService } from '../../src/modules/payables/payables-export.service';
+import { UnbookedPaymentsService } from '../../src/modules/payables/unbooked-payments.service';
 import { WorkspaceCurrencyService } from '../../src/modules/workspaces/workspace-currency.service';
 import { APP_NAME } from '../../src/common/brand';
 
@@ -171,6 +174,7 @@ describe('credit notes (real Postgres)', () => {
         WorkspaceCurrencyService,
         PayablesService,
         PayablesExportService,
+        UnbookedPaymentsService,
         LedgerPostingService,
         LedgerAccountsService,
         {
@@ -179,6 +183,14 @@ describe('credit notes (real Postgres)', () => {
           useValue: {
             getRateQuote: vi.fn().mockResolvedValue({ rate: 0.0065, rateDate: '2026-03-01', stale: false }),
             getRate: vi.fn(),
+            // The summary's day rates: yen at 0.006 in November, 0.007 from December (invented).
+            getRateOrNull: vi.fn(async (from: string, to: string, on?: Date | string) => {
+              if (from === to) return 1;
+              if (from !== 'JPY') return null;
+              const day = typeof on === 'string' ? on : (on?.toISOString().slice(0, 10) ?? '2026-12-26');
+              return day < '2026-12-01' ? 0.006 : 0.007;
+            }),
+            workspaceTimeZone: vi.fn(async () => 'UTC'),
           },
         },
         { provide: NotificationsService, useValue: { createForWorkspaceMembers: vi.fn() } },
@@ -321,6 +333,313 @@ describe('credit notes (real Postgres)', () => {
     }
   });
 
+  describe('what the invoice and its receivable say after a credit note (#1749)', () => {
+    const notDue = { taxRateId: null, dueDate: '2099-03-15' };
+
+    it('counts a credit on an unpaid invoice in what is still due', async () => {
+      const { invoice } = await sentInvoice(246, notDue);
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: invoice.id, amount: 46 }],
+      });
+
+      const read = await invoices.findOne(invoice.id, workspaceId);
+
+      expect(read).toMatchObject({ amountCredited: 46, amountDue: 200, amountOwedBack: 0 });
+    });
+
+    it('says what is owed back when a credit follows the full payment, never a negative due', async () => {
+      const { invoice, payable } = await sentInvoice(615, notDue);
+      await payables.addPayment(payable.id, workspaceId, userId, { amount: 615 });
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: invoice.id, amount: 123 }],
+      });
+
+      const [read, listed] = await Promise.all([
+        invoices.findOne(invoice.id, workspaceId),
+        invoices.findAll(workspaceId, {}),
+      ]);
+
+      expect(read).toMatchObject({ amountPaid: 615, amountCredited: 123, amountDue: 0, amountOwedBack: 123 });
+      expect(listed.data[0]).toMatchObject({ amountDue: 0, amountOwedBack: 123 });
+    });
+
+    it('counts as received what came in, not the receivable the credit lowered', async () => {
+      const { invoice, payable } = await sentInvoice(615, notDue);
+      await payables.addPayment(payable.id, workspaceId, userId, { amount: 615 });
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: invoice.id, amount: 123 }],
+      });
+
+      const summary = await payables.getSummary(workspaceId, PayableDirection.RECEIVABLE);
+      const bill = await payableRepo.findOneByOrFail({ id: payable.id });
+
+      // The receivable still says what is owed after the credit: the ledger and ageing read it.
+      expect(Number(bill.amount)).toBe(492);
+      expect(Number(bill.paidAmount)).toBe(615);
+      expect(summary.paidTotal).toBe(615);
+      expect(summary.paidThisMonth).toBe(615);
+      // None of the 615 is in an account yet, and 123 of it is owed back: both said beside it.
+      expect(summary.unbookedTotal).toBe(615);
+      expect(summary.overpaidTotal).toBe(123);
+    });
+
+    it('names what is owed back when a credit goes past what was still due', async () => {
+      const { invoice, payable } = await sentInvoice(246, notDue);
+      await payables.addPayment(payable.id, workspaceId, userId, { amount: 220 });
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: invoice.id, amount: 46 }],
+      });
+
+      const summary = await payables.getSummary(workspaceId, PayableDirection.RECEIVABLE);
+
+      expect(summary).toMatchObject({ paidTotal: 220, unbookedTotal: 220, overpaidTotal: 20 });
+    });
+
+    it('converts what is owed back at the rates of the payments it came from', async () => {
+      const draft = await invoices.create(workspaceId, {
+        clientId,
+        issueDate: '2026-03-01',
+        dueDate: '2099-03-15',
+        currency: 'JPY',
+        lineItems: [{ description: 'Wireless Buds', quantity: 1, unitPrice: 10000 }],
+      });
+      const invoice = await invoices.send(draft.id, workspaceId, userId);
+      const payableId = invoice.payableId as string;
+      await payables.addPayment(payableId, workspaceId, userId, { amount: 5000, paidOn: '2026-11-10' });
+      await payables.addPayment(payableId, workspaceId, userId, { amount: 5000, paidOn: '2026-12-10' });
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: invoice.id, amount: 3000 }],
+      });
+
+      const summary = await payables.getSummary(workspaceId, PayableDirection.RECEIVABLE);
+
+      // 5000 × 0.006 + 5000 × 0.007 = 65 came in; 3000 of the 10000 is owed back: 65 × 0.3.
+      expect(summary.paidTotal).toBeCloseTo(65, 6);
+      expect(summary.overpaidTotal).toBeCloseTo(19.5, 6);
+    });
+
+    it('says an invoice was credited in full only when its credit notes took all of it', async () => {
+      const credited = await sentInvoice(246, notDue);
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: credited.invoice.id, amount: 246 }],
+      });
+      const partly = await sentInvoice(100, notDue);
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: partly.invoice.id, amount: 40 }],
+      });
+      // Set to 0 and paid by hand, with no credit note: nothing was credited.
+      const byHand = await payableRepo.save(
+        payableRepo.create({
+          workspaceId,
+          createdById: userId,
+          vendor: 'Member One',
+          amount: 0,
+          currency: 'EUR',
+          direction: PayableDirection.RECEIVABLE,
+          status: PayableStatus.PAID,
+        }),
+      );
+
+      const { data } = await payables.findAll(workspaceId, {
+        direction: 'receivable',
+        page: 1,
+        limit: 20,
+      } as never);
+      const rowOf = (id: string) => data.find(item => item.id === id) as { creditedInFull?: boolean };
+
+      expect(rowOf(credited.payable.id).creditedInFull).toBe(true);
+      expect(rowOf(partly.payable.id).creditedInFull).toBeFalsy();
+      expect(rowOf(byHand.id).creditedInFull).toBeFalsy();
+    });
+
+    /** The list row of one receivable, as the receive page reads it. */
+    async function listRow(payableId: string) {
+      const { data } = await payables.findAll(workspaceId, {
+        direction: 'receivable',
+        page: 1,
+        limit: 20,
+      } as never);
+      return data.find(item => item.id === payableId) as Payable & { creditedInFull?: boolean };
+    }
+
+    // The row and the Received card owe back what the invoice page does, whatever the receivable
+    // was edited to: not what came in past the receivable's own amount (#1749).
+    it('owes back nothing on the row or the card for a receivable edited down after payment', async () => {
+      const { invoice, payable } = await sentInvoice(246, notDue);
+      await payables.addPayment(payable.id, workspaceId, userId, { amount: 246 });
+      await payables.update(payable.id, workspaceId, userId, { amount: 200 });
+
+      const page = await invoices.findOne(invoice.id, workspaceId);
+      const row = (await listRow(payable.id)) as Payable & { invoiceOwedBack?: number };
+      const summary = await payables.getSummary(workspaceId, PayableDirection.RECEIVABLE);
+
+      expect(page.amountOwedBack).toBe(0);
+      expect(row.invoiceOwedBack).toBe(page.amountOwedBack);
+      expect(summary.overpaidTotal).toBe(0);
+    });
+
+    it('owes back on the row and the card what a credit note after an edit left the invoice owing', async () => {
+      const { invoice, payable } = await sentInvoice(246, notDue);
+      await payables.update(payable.id, workspaceId, userId, { amount: 240 });
+      await payables.addPayment(payable.id, workspaceId, userId, { amount: 240 });
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: invoice.id, amount: 50 }],
+      });
+
+      const page = await invoices.findOne(invoice.id, workspaceId);
+      const row = (await listRow(payable.id)) as Payable & { invoiceOwedBack?: number };
+      const summary = await payables.getSummary(workspaceId, PayableDirection.RECEIVABLE);
+
+      // 240 paid + 50 credited − 246 = 44, all of it caused by the credit note.
+      expect(page.amountOwedBack).toBe(44);
+      expect(row.invoiceOwedBack).toBe(44);
+      expect(summary.overpaidTotal).toBe(44);
+    });
+
+    it('owes back on the row and the card no more than the credit when more came in than invoiced', async () => {
+      const uncredited = await sentInvoice(246, notDue);
+      await payables.update(uncredited.payable.id, workspaceId, userId, { amount: 300 });
+      await payables.addPayment(uncredited.payable.id, workspaceId, userId, { amount: 300 });
+      const credited = await sentInvoice(246, notDue);
+      await payables.update(credited.payable.id, workspaceId, userId, { amount: 300 });
+      await payables.addPayment(credited.payable.id, workspaceId, userId, { amount: 300 });
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: credited.invoice.id, amount: 10 }],
+      });
+
+      const rowOf = async (id: string) =>
+        ((await listRow(id)) as Payable & { invoiceOwedBack?: number }).invoiceOwedBack;
+      const summary = await payables.getSummary(workspaceId, PayableDirection.RECEIVABLE);
+
+      // 300 paid + 10 credited − 246 = 64 past the total, of which only the 10 credited is owed back.
+      expect(await rowOf(uncredited.payable.id)).toBe(0);
+      expect(await rowOf(credited.payable.id)).toBe(10);
+      expect(summary.overpaidTotal).toBe(10);
+    });
+
+    it('counts nothing owed back on the card while the receivable is still part paid', async () => {
+      const { invoice, payable } = await sentInvoice(246, notDue);
+      await payables.update(payable.id, workspaceId, userId, { amount: 300 });
+      await payables.addPayment(payable.id, workspaceId, userId, { amount: 250 });
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: invoice.id, amount: 10 }],
+      });
+
+      const summary = await payables.getSummary(workspaceId, PayableDirection.RECEIVABLE);
+
+      expect((await listRow(payable.id)).status).toBe(PayableStatus.PARTIALLY_PAID);
+      expect(summary.overpaidTotal).toBe(0);
+    });
+
+    it("reads no other workspace's invoices for what is owed back", async () => {
+      const { invoice, payable } = await sentInvoice(246, notDue);
+      await payables.addPayment(payable.id, workspaceId, userId, { amount: 246 });
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: invoice.id, amount: 50 }],
+      });
+
+      const own = await invoiceOwedBack(dataSource.manager, workspaceId, [payable.id]);
+      const other = await invoiceOwedBack(dataSource.manager, randomUUID(), [payable.id]);
+      const otherAll = await invoiceOwedBack(dataSource.manager, randomUUID());
+
+      expect(own.get(payable.id)).toBe(50);
+      expect(other.size).toBe(0);
+      expect(otherAll.size).toBe(0);
+    });
+
+    it("claims no credit for an invoice's receivable set to zero by hand", async () => {
+      const { payable } = await sentInvoice(100, notDue);
+      await payableRepo.update(payable.id, { amount: 0, status: PayableStatus.PAID });
+
+      expect((await listRow(payable.id)).creditedInFull).toBeFalsy();
+    });
+
+    it('keeps what came in on an invoice paid and then credited in full, not "credited in full"', async () => {
+      const paidAll = await sentInvoice(100, notDue);
+      await payables.addPayment(paidAll.payable.id, workspaceId, userId, { amount: 100 });
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: paidAll.invoice.id, amount: 100 }],
+      });
+      const paidPart = await sentInvoice(100, notDue);
+      await payables.addPayment(paidPart.payable.id, workspaceId, userId, { amount: 30 });
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: paidPart.invoice.id, amount: 100 }],
+      });
+
+      expect(await listRow(paidAll.payable.id)).toMatchObject({ paidAmount: '100.00' });
+      expect((await listRow(paidAll.payable.id)).creditedInFull).toBeFalsy();
+      expect((await listRow(paidPart.payable.id)).creditedInFull).toBeFalsy();
+    });
+
+    it('stops saying "credited in full" once the receivable is edited back up', async () => {
+      const { invoice, payable } = await sentInvoice(100, notDue);
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: invoice.id, amount: 100 }],
+      });
+      await payables.update(payable.id, workspaceId, userId, { amount: 60 } as never);
+
+      const row = await listRow(payable.id);
+      expect(row.status).not.toBe(PayableStatus.PAID);
+      expect(row.creditedInFull).toBeFalsy();
+    });
+
+    it("marks only the given workspace's rows", async () => {
+      const { invoice, payable } = await sentInvoice(100, notDue);
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: invoice.id, amount: 100 }],
+      });
+      const rowFor = async (workspace: string) => {
+        const bill = await payableRepo.findOneByOrFail({ id: payable.id });
+        await stampCreditedInFull(dataSource.manager, workspace, [bill]);
+        return (bill as Payable & { creditedInFull?: boolean }).creditedInFull;
+      };
+
+      expect(await rowFor(randomUUID())).toBeUndefined();
+      expect(await rowFor(workspaceId)).toBe(true);
+    });
+
+    it('marks only a receivable settled at zero with nothing paid, each condition on its own', async () => {
+      const { invoice, payable } = await sentInvoice(100, notDue);
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: invoice.id, amount: 100 }],
+      });
+      const credited = await payableRepo.findOneByOrFail({ id: payable.id });
+      const flagOf = async (changes: Partial<Payable>) => {
+        const bill = payableRepo.create({ ...credited, ...changes });
+        await stampCreditedInFull(dataSource.manager, workspaceId, [bill]);
+        return (bill as Payable & { creditedInFull?: boolean }).creditedInFull;
+      };
+
+      expect(await flagOf({})).toBe(true);
+      expect(await flagOf({ status: PayableStatus.ARCHIVED })).toBeUndefined();
+      expect(await flagOf({ amount: 60 })).toBeUndefined();
+      expect(await flagOf({ paidAmount: 30 })).toBeUndefined();
+      expect(await flagOf({ direction: PayableDirection.PAYABLE })).toBeUndefined();
+    });
+
+    it('never takes a receivable below zero when a credit note goes past it', async () => {
+      const { invoice, payable } = await sentInvoice(100, notDue);
+      await payables.update(payable.id, workspaceId, userId, { amount: 50 } as never);
+      const note = await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: invoice.id, amount: 100 }],
+      });
+
+      const bill = await payableRepo.findOneByOrFail({ id: payable.id });
+      expect(Number(bill.amount)).toBe(0);
+      expect(bill.status).toBe(PayableStatus.PAID);
+      expect(await listRow(payable.id)).toMatchObject({ amount: '0.00', paidAmount: '0.00' });
+      const summary = await payables.getSummary(workspaceId, PayableDirection.RECEIVABLE);
+      expect(summary).toMatchObject({ toPay: 0, overdue: 0, paidTotal: 0, overpaidTotal: 0 });
+
+      // Voiding adds the whole credit back: the receivable asks the invoice's 100 again, not the
+      // 50 it was edited to by hand (that drift is #2131).
+      await creditNotes.void(note.id, workspaceId, userId);
+      const reopened = await payableRepo.findOneByOrFail({ id: payable.id });
+      expect(Number(reopened.amount)).toBe(100);
+      expect(reopened.status).not.toBe(PayableStatus.PAID);
+    });
+  });
+
   describe("the client's share link (#1750)", () => {
     // Not yet due, so the status is about the money, not the date.
     const notDue = { taxRateId: null, dueDate: '2099-03-15' };
@@ -420,6 +739,32 @@ describe('credit notes (real Postgres)', () => {
       const view = await publicInvoices.view(invoice.shareToken as string);
 
       expect(view).toMatchObject({ amountDue: '0.00', amountOwedBack: '10.00' });
+    });
+
+    // The owner's page reads the same figures as the link (#1749): no amount due on a paid
+    // invoice, no money owed back that no credit note caused.
+    it('gives the invoice page the same figures after the receivable was edited by hand', async () => {
+      const settled = await sentInvoice(246, notDue);
+      await payables.update(settled.payable.id, workspaceId, userId, { amount: 240 });
+      await payables.addPayment(settled.payable.id, workspaceId, userId, { amount: 240 });
+      const credited = await sentInvoice(246, notDue);
+      await payables.update(credited.payable.id, workspaceId, userId, { amount: 300 });
+      await payables.addPayment(credited.payable.id, workspaceId, userId, { amount: 300 });
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: credited.invoice.id, amount: 10 }],
+      });
+
+      expect(await invoices.findOne(settled.invoice.id, workspaceId)).toMatchObject({
+        status: InvoiceStatus.PAID,
+        amountDue: 0,
+        amountOwedBack: 0,
+      });
+      expect(await invoices.findOne(credited.invoice.id, workspaceId)).toMatchObject({
+        amountDue: 0,
+        amountOwedBack: 10,
+      });
+      const { data } = await invoices.findAll(workspaceId, {});
+      expect(data.find(row => row.id === credited.invoice.id)).toMatchObject({ amountOwedBack: 10 });
     });
 
     it('withdraws an invoice voided while the page was loading', async () => {

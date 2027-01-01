@@ -3,6 +3,7 @@
 import * as Schema from 'effect/Schema';
 import * as SchemaTransformation from 'effect/SchemaTransformation';
 import * as Struct from 'effect/Struct';
+import { AMOUNT_CEILING, AMOUNT_TOO_LARGE } from '../money/minor';
 import { amountScaleOf } from './currency-minor-units';
 
 /**
@@ -55,7 +56,7 @@ export const TrimmedLowercase = Schema.String.pipe(
 );
 
 /** A string stored without the spaces around it. */
-const Trimmed = Schema.String.pipe(
+export const Trimmed = Schema.String.pipe(
   Schema.decodeTo(
     Schema.String,
     SchemaTransformation.transform({
@@ -76,6 +77,12 @@ export const PersonName = Trimmed.check(
 
 /** A workspace's name: trimmed, and not empty once trimmed. */
 export const WorkspaceName = Trimmed.check(
+  Schema.isMinLength(1, { message: 'Expected a name' }),
+  Schema.isMaxLength(255),
+);
+
+/** Who a bill is from or to: trimmed, and not empty once trimmed. */
+export const PartyName = Trimmed.check(
   Schema.isMinLength(1, { message: 'Expected a name' }),
   Schema.isMaxLength(255),
 );
@@ -178,6 +185,23 @@ export const isAtMostThreeDecimals = isAtMostDecimals(3);
  * carries: the row's own currency decides what it really takes (#2138).
  */
 export const isAtMostFourDecimals = isAtMostDecimals(4);
+
+/**
+ * Money below `AMOUNT_CEILING` either way (#1725): what a money column holds, so an absurd figure
+ * never reaches a service, which checks the currency's own limit (`maxAmountFor`).
+ */
+export const isWithinAmountLimit = Schema.makeFilter<number>(value =>
+  Math.abs(value) < AMOUNT_CEILING ? undefined : AMOUNT_TOO_LARGE,
+);
+
+/**
+ * `isWithinAmountLimit` for an amount typed as text (a multipart field, comma or dot decimals).
+ * Text that is no number passes here: the service refuses it with its own message.
+ */
+export const isWithinAmountLimitText = Schema.makeFilter<string>(text => {
+  const value = Number(text.replace(',', '.').trim());
+  return Number.isFinite(value) && Math.abs(value) >= AMOUNT_CEILING ? AMOUNT_TOO_LARGE : undefined;
+});
 
 /**
  * Whether an amount has no finer digits than its currency's minor unit: 12.345

@@ -28,6 +28,7 @@ import {
 import { type Payable, payablesApi } from '@/app/lib/payables-api';
 import { useRecordPayment } from '../hooks/useRecordPayment';
 import { CreditNoteDialog } from './CreditNoteDialog';
+import { InvoiceSettlementLines } from './InvoiceAmountLines';
 import { InvoiceDateField } from './InvoiceDateField';
 import { InvoiceDetailHeading } from './InvoiceDetailHeading';
 import { InvoiceEmailDrawer } from './InvoiceEmailDrawer';
@@ -559,31 +560,8 @@ export function InvoiceDetailView({ invoiceId }: InvoiceDetailViewProps): React.
                 currency={currency}
                 locale={locale}
               />
-              {/* Payments against the invoice: what the client still owes is the
-                    number they care about, and it is not the total. */}
-              {Number(invoice?.amountPaid ?? 0) > 0 && (
-                <>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14 }}>
-                    <span>{t.detail.amountPaid.value}</span>
-                    <span className={PRIVATE_CLASS}>
-                      {formatMoney(Number(invoice?.amountPaid), currency, locale)}
-                    </span>
-                  </div>
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      fontSize: 14,
-                      fontWeight: 500,
-                    }}
-                  >
-                    <span>{t.detail.amountDue.value}</span>
-                    <span className={PRIVATE_CLASS}>
-                      {formatMoney(Number(invoice?.amountDue), currency, locale)}
-                    </span>
-                  </div>
-                </>
-              )}
+              {/* Credited, paid and what that leaves: the client's figure is not the total. */}
+              <InvoiceSettlementLines invoice={invoice ?? {}} currency={currency} locale={locale} />
             </div>
           </div>
 

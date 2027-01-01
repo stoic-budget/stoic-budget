@@ -127,6 +127,7 @@ describe('Cash-flow map (e2e)', () => {
     ).expect(200);
     expect(csv.headers['content-type']).toContain('text/csv');
     expect(csv.text).toContain('category,subcategory,amount_USD');
+    expect(csv.text.startsWith('\uFEFF')).toBe(true);
     expect(csv.text).toContain(`"Food ${stamp}","Groceries ${stamp}",40.00`);
   });
 

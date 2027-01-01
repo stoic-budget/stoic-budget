@@ -4,10 +4,10 @@ import {
   CASH_ACCOUNT_CODE,
   DEBTS_ACCOUNT_CODE,
 } from '../balance/balance.service';
-import { NET_WORTH_SCOPE } from '../balance/balance-cash-series';
+import { NET_WORTH_SCOPE, sumSeries } from '../balance/balance-cash-series';
 import type { LeftOutDays } from '../balance/balance-wallet-series';
 import type { CurrencyAmounts, CurrencyConverter } from '../exchange-rates/currency-converter';
-import { missingFromDays } from '../exchange-rates/missing-days';
+import { earliestMissing, missingFromDays } from '../exchange-rates/missing-days';
 
 /** Per balance line code, its amounts at each date: the lines kept up from the books rather than from snapshots. */
 export type ComputedLines = Map<string, Map<string, CurrencyAmounts>>;
@@ -45,21 +45,29 @@ export async function loadComputedLines(
     balanceService.getDebtSeries(workspaceId, dates, NET_WORTH_SCOPE, debtsMissing),
   ]);
   const lines: ComputedLines = new Map([
-    [CASH_ACCOUNT_CODE, cash],
+    // A card or loan paid past zero holds money, as the Accounts page counts it.
+    [CASH_ACCOUNT_CODE, sumSeries(dates, cash, debts.credit)],
     [DEBTS_ACCOUNT_CODE, debts.total],
     [CARD_DEBTS_CODE, debts.cards],
   ]);
   const unratedFrom = new Map<string, string>();
+  // Cash holds what cards and loans paid past zero hold: a debt account whose
+  // balance is unknown may be one of them, so cash is unknown from that day too.
   for (const [code, left] of [
-    [CASH_ACCOUNT_CODE, cashMissing],
-    [DEBTS_ACCOUNT_CODE, debtsMissing],
-    [CARD_DEBTS_CODE, debtsMissing],
+    [CASH_ACCOUNT_CODE, [...cashMissing.values(), ...debtsMissing.values()]],
+    [DEBTS_ACCOUNT_CODE, [...debtsMissing.values()]],
+    [CARD_DEBTS_CODE, [...debtsMissing.values()]],
   ] as const) {
-    const first = [...left.values()].sort()[0];
+    const first = [...left].sort()[0];
     if (first) unratedFrom.set(code, first);
   }
   const missing = new Map([
-    [CASH_ACCOUNT_CODE, missingFromDays(cashMissing)],
+    // Cash is unknown for want of the debts' rates too, so it names them: with the debts taken
+    // off the page nothing else would.
+    [
+      CASH_ACCOUNT_CODE,
+      earliestMissing(missingFromDays(cashMissing), missingFromDays(debtsMissing)),
+    ],
     [DEBTS_ACCOUNT_CODE, missingFromDays(debtsMissing)],
   ]);
   return { lines, missing, unratedFrom };

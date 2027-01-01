@@ -56,6 +56,7 @@ import {
   halfUnit,
   outstandingOf,
   paidOf,
+  receivedOf,
   roundFor,
   startOfDay,
   toDateString,
@@ -1061,15 +1062,13 @@ export class PayablesService {
       }
       const isPaid = row.status === PayableStatus.PAID;
       const isOpen = !isPaid && row.status !== PayableStatus.ARCHIVED;
-      const fullAmount = Number(row.amount || 0);
-      // A paid bill is received in full; any other counts what its payments brought in.
-      const received = isPaid ? fullAmount : Math.min(Number(row.paidAmount || 0), fullAmount);
+      const received = receivedOf(row);
       const dueDate = parsePayableDate(row.dueDate);
       const paidAt = parsePayableDate(row.paidAt ?? row.updatedAt);
 
       // What is still open is what is still owed: a partly paid bill counts its remainder.
       if (isOpen) {
-        const outstanding = await convert(Math.max(fullAmount - received, 0), row.currency);
+        const outstanding = await convert(Math.max(outstandingOf(row), 0), row.currency);
         if (dueDate !== null && dueDate < startOfToday) {
           overdue.add(outstanding);
           overdueCount += 1;
@@ -1088,7 +1087,7 @@ export class PayablesService {
       }
 
       if (isPaid && paidAt && paidAt >= startOfMonth && paidAt <= endOfMonth) {
-        paidThisMonth.add(await convert(fullAmount, row.currency, paidAt ?? undefined));
+        paidThisMonth.add(await convert(received, row.currency, paidAt ?? undefined));
       }
     }
 
