@@ -43,13 +43,89 @@ export const withoutDatesAndIds = (line: string): string =>
 export const TOTAL_KEYWORD_REGEX =
   /(?<![\p{L}\p{N}_])(grand\s*total|total\s*amount|amount\s*(due|charged|paid|to\s*pay)|total|итого|сумма|всего|к\s*оплате|оплата|celkem)(?![\p{L}\p{N}_])/iu;
 
+/**
+ * Total words of registers that end a list of items. Many of them head a net sum
+ * on an invoice too, so they give the document's total only as `registerTotal` allows.
+ */
+const REGISTER_TOTAL =
+  /(?<![\p{L}\p{N}_])(итог|сума|summe|zu\s+zahlen|gesamtbetrag|gesamtsumme|suma|do\s+zap[łl]aty|totaal|te\s+betalen|סה["״”']{1,2}כ)(?![\p{L}\p{N}_])/iu;
+
+// What is left to pay, on an invoice that has a sum above it.
+const PAYABLE =
+  /(?<!\p{L})(rechnungsbetrag|endbetrag|endsumme|zahlbetrag|gesamt|razem|factuurbedrag|te\s+voldoen|до\s+сплати|zu\s+bezahlen|bruttobetrag|gesamtpreis|restbetrag|nale[żz]no[śs][ćc])(?!\p{L})/iu;
+
+// Money handed over and given back: larger than the total without being it.
+const TENDERED =
+  /(?<!\p{L})(kartenzahlung|girocard|gegeben|bar|karte|karta|got[oó]wka|reszta|contant|pin|wisselgeld|rückgeld|visa|mastercard|maestro|cash|card|tender(ed)?|change|наличными|картой|безналичными|получено|сдача|готівка|решта|עודף|מזומן|אשראי)(?!\p{L})/iu;
+
 // Totals of something else. "Total VAT included: 108" is still the total.
 const OTHER_TOTAL =
-  /(?<!\p{L})(?:total\s+(?:tax|vat|savings?|saved|discounts?)(?!\s+incl)|(?:итого|всего)\s+ндс)(?!\p{L})/giu;
+  /(?<!\p{L})(?:total\s+(?:tax|vat|savings?|saved|discounts?)(?!\s+incl)|(?:итого?|всего|сумма|сума)\s+(?:ндс|пдв|податку)|totaal\s+btw|summe\s+(?:mwst|ust|steuer)|suma\s+ptu|(?:summe|totaal|suma|итого|всего|сумма|сума|total)\s+(?:(?:ersparnis|gespart|rabatt?\p{L}*|voordeel|korting\p{L}*|bonus|coupons?|opust\p{L}*|oszczędn\p{L}*|скидк\p{L}*|экономи\p{L}*|знижк\p{L}*)|(?:posten|artikel\p{L}*|aantal|pozycji|items|number|товар\p{L}*|позиц\p{L}*)(?!.*\d[.,]\d{2})))(?!\p{L})/giu;
+
+const ownTotals = (line: string): string => line.replace(OTHER_TOTAL, ' ');
 
 /** Whether a line can state what the receipt comes to. */
-export const isTotalLine = (line: string): boolean =>
-  TOTAL_KEYWORD_REGEX.test(line.replace(OTHER_TOTAL, ' '));
+export const isTotalLine = (line: string): boolean => TOTAL_KEYWORD_REGEX.test(ownTotals(line));
+
+/** A line of totals, of whatever: never an item, and where a list of items can end. */
+export const hasTotalWord = (line: string): boolean =>
+  TOTAL_KEYWORD_REGEX.test(line) || REGISTER_TOTAL.test(line);
+
+const amounts = (line: string): number[] =>
+  Array.from(
+    withoutDatesAndIds(line).matchAll(/(\d{1,3}(?:[ .,'’]\d{3})+|\d+)[.,](\d{2})(?!\d)/g),
+    ([, whole, cents]) => Number(`${whole.replace(/\D/g, '')}.${cents}`),
+  );
+
+/** Whether a line states the total in a register's words, after which no item follows. */
+export const isRegisterTotal = (line: string): boolean => REGISTER_TOTAL.test(ownTotals(line));
+
+/**
+ * The picked total, or the figure a register word states when there is no pick
+ * or the pick is evidently an item: smaller, and printed only above that line.
+ * A larger amount or a payable word below it means the register figure is a net
+ * or partial sum.
+ */
+const registerTotal = (lines: string[], picked: number | undefined): number | undefined => {
+  // One amount: "Totaal 4,74 0,43" is the sum row of a tax table.
+  const states = (line: string) => isRegisterTotal(line) && amounts(line).length === 1;
+  const at = lines.map(states).lastIndexOf(true);
+  if (at < 0) {
+    return picked;
+  }
+  const [total] = amounts(lines[at]);
+  if (picked !== undefined) {
+    // A document that says what its total is in the general words is taken at its word.
+    if (lines.some(line => isTotalLine(line) && amounts(line).includes(picked))) {
+      return picked;
+    }
+    // "Endbetrag 90 €" states a whole amount too.
+    const whole = new RegExp(`(?<![\\d.,])${picked}(?![.,]?\\d)`);
+    const stated = lines
+      .slice(at)
+      .some(
+        line => amounts(line).includes(picked) || (Number.isInteger(picked) && whole.test(line)),
+      );
+    return picked < total && !stated ? total : picked;
+  }
+  const outdone = lines
+    .slice(at + 1)
+    .filter(line => !TENDERED.test(line))
+    .some(line => PAYABLE.test(line) || amounts(line).some(amount => amount > total));
+  return outdone ? undefined : total;
+};
+
+/** A picked amount after `registerTotal`, in its own currency or the document's. */
+export const withRegisterTotal = <Currency extends string | undefined>(
+  lines: string[],
+  picked: { amount: number; currency?: string } | undefined,
+  documentCurrency: Currency,
+): { amount: number; currency: string | Currency } | undefined => {
+  const amount = registerTotal(lines, picked?.amount);
+  return amount === undefined
+    ? undefined
+    : { amount, currency: picked?.currency ?? documentCurrency };
+};
 
 const RATE = '(?:\\(?\\d{1,2}(?:[.,]\\d+)?[ \\t]?%\\)?[: \\t]*)?';
 const MARK = '(?:[$€£¥₸₽₴₺₹₪₩][ \\t]?)?';
