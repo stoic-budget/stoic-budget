@@ -29,7 +29,7 @@ import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
 import BalanceSheet from './components/BalanceSheet';
 import { CashFlowView } from './components/cash-flow/CashFlowView';
-import { type ReportGenerateParams, ReportGenerator } from './components/ReportGenerator';
+import { ReportDialog, type ReportGenerateParams } from './components/ReportDialog';
 import { ReportHistory } from './components/ReportHistory';
 import { ReportSchedules } from './components/ReportSchedules';
 import { type ReportTemplate, ReportTemplateCard } from './components/ReportTemplateCard';
@@ -189,10 +189,9 @@ export default function ReportsPage(): React.JSX.Element {
   const handleSelectTemplate = (template: ReportTemplate): void => {
     if (template.id === 'balance-sheet') {
       setShowBalanceSheet(true);
-      setSelectedTemplate(null);
       return;
     }
-    setSelectedTemplate(prev => (prev?.id === template.id ? null : template));
+    setSelectedTemplate(template);
   };
 
   const handleGenerate = async (params: ReportGenerateParams): Promise<void> => {
@@ -264,10 +263,7 @@ export default function ReportsPage(): React.JSX.Element {
         <Tabs
           data-tour-id="reports-tabs"
           value={tab}
-          onChange={(_e, v: ReportsTab) => {
-            setTab(v);
-            setSelectedTemplate(null);
-          }}
+          onChange={(_e, v: ReportsTab) => setTab(v)}
           variant="scrollable"
           scrollButtons={false}
           sx={sharedMuiTabsSx}
@@ -309,16 +305,12 @@ export default function ReportsPage(): React.JSX.Element {
               data-tour-id="reports-templates-grid"
             >
               {templates.map(tmpl => (
-                <ReportTemplateCard
-                  key={tmpl.id}
-                  template={tmpl}
-                  onSelect={handleSelectTemplate}
-                  isSelected={selectedTemplate?.id === tmpl.id}
-                />
+                <ReportTemplateCard key={tmpl.id} template={tmpl} onSelect={handleSelectTemplate} />
               ))}
             </Box>
             {selectedTemplate && (
-              <ReportGenerator
+              <ReportDialog
+                key={selectedTemplate.id}
                 template={selectedTemplate}
                 onClose={() => setSelectedTemplate(null)}
                 onGenerate={handleGenerate}
