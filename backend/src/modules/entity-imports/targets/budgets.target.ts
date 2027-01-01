@@ -6,8 +6,23 @@ import {
   parseImportNumber,
   statedCurrency,
 } from '../helpers/import-values';
-import { resolveEnumAlias } from '../target-aliases';
+import { isUnsupportedFrequency, resolveWording } from '../money-wording';
 import type { ImportContext, ImportTarget, RowResult } from './target.types';
+
+const PERIODS = new Set<string>(Object.values(BudgetPeriodType));
+
+/**
+ * A budget's period read as a subscription's is ("12 months" is a year, not a month); a blank or
+ * unknown cell is monthly, as before. Undefined for a period a budget has none of, such as two
+ * weeks or half a year: read as a week or a year, its limit would be twice or half the sheet's.
+ */
+function budgetPeriod(raw: string): BudgetPeriodType | undefined {
+  if (isUnsupportedFrequency(raw)) {
+    return undefined;
+  }
+  const period = resolveWording('subscriptionFrequency', raw) ?? BudgetPeriodType.MONTHLY;
+  return PERIODS.has(period) ? (period as BudgetPeriodType) : undefined;
+}
 
 /**
  * One budget per category and period (goal-less). An existing one gets its
@@ -39,9 +54,11 @@ export class BudgetsTarget implements ImportTarget {
         results.push(currencyProblemRow(index, problem));
         continue;
       }
-      const periodType =
-        (resolveEnumAlias('frequency', ctx.cell(row, 'periodType')) as BudgetPeriodType | null) ??
-        BudgetPeriodType.MONTHLY;
+      const periodType = budgetPeriod(ctx.cell(row, 'periodType'));
+      if (periodType === undefined) {
+        results.push({ index, status: 'error', reason: 'periodType' });
+        continue;
+      }
       const fileKey = `${categoryName.toLowerCase()}|${periodType}`;
       if (seenInFile.has(fileKey)) {
         results.push({ index, status: 'skipped', reason: 'duplicate' });

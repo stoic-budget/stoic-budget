@@ -172,6 +172,51 @@ describe('BudgetsTarget', () => {
   });
 });
 
+describe('the period of an imported subscription or budget', () => {
+  it('reads a count of months or weeks without "every", and refuses one no plan has', async () => {
+    const subscriptions = repoMock([]);
+    const ctx = buildContext({ vendorName: 0, amount: 1, frequency: 2 }, { Subscription: subscriptions });
+    const results = await new SubscriptionsTarget().run(
+      [
+        ['ACME Insurance', '120.00', '12 months'],
+        ['ACME Gym', '60.00', '3 months'],
+        ['ACME Cleaning', '40.00', '2 weeks'],
+        ['ACME Storage', '10.00', '4 weeks'],
+      ],
+      ctx,
+      false,
+    );
+    expect(results.map(r => r.status)).toEqual(['created', 'created', 'created', 'error']);
+    expect(subscriptions.save.mock.calls.map(([saved]) => saved.frequency)).toEqual([
+      SubscriptionFrequency.ANNUAL,
+      SubscriptionFrequency.QUARTERLY,
+      SubscriptionFrequency.BIWEEKLY,
+    ]);
+  });
+
+  it('gives a budget the period the sheet names, and refuses one a budget has none of', async () => {
+    const budgets = repoMock([]);
+    const ctx = buildContext({ category: 0, limit: 1, periodType: 2 }, { Budget: budgets });
+    const results = await new BudgetsTarget().run(
+      [
+        ['Insurance', '1200', '12 months'],
+        ['Travel', '900', '3 months'],
+        ['Food', '400', 'Monat'],
+        ['Fuel', '80', '2 weeks'],
+      ],
+      ctx,
+      false,
+    );
+    expect(results.map(r => r.status)).toEqual(['created', 'created', 'created', 'error']);
+    expect(results[3]).toMatchObject({ reason: 'periodType' });
+    expect(budgets.save.mock.calls.map(([saved]) => saved.periodType)).toEqual([
+      'annual',
+      'quarterly',
+      'monthly',
+    ]);
+  });
+});
+
 describe('TransactionsTarget', () => {
   it('skips fingerprints already in the workspace and infers the type from signs only when mixed', async () => {
     const transactions = repoMock();
