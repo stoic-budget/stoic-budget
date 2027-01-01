@@ -107,6 +107,41 @@ describe('ReportGenerator per template', () => {
   });
 });
 
+describe('ReportGenerator default period', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('starts a month back on the last day of a long month, not in the same month', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    // 31 March: a month back is 28 February; setMonth rolls "31 February" on to 3 March.
+    vi.setSystemTime(new Date(2027, 2, 31, 12, 0, 0));
+    const onGenerate = vi.fn(async () => undefined);
+    const { ReportGenerator } = await import('./ReportGenerator');
+
+    render(
+      <ReportGenerator
+        template={{
+          id: 'pnl',
+          name: 'Report',
+          description: 'Description',
+          icon: EmptyIcon,
+          category: 'financial',
+          formats: ['excel'],
+          scopeFilters: false,
+        }}
+        onClose={vi.fn()}
+        onGenerate={onGenerate}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Generer et telecharger' }));
+    expect(onGenerate).toHaveBeenCalledWith(
+      expect.objectContaining({ dateFrom: '2027-02-28', dateTo: '2027-03-31' }),
+    );
+  });
+});
+
 describe('PERIOD_PRESETS', () => {
   beforeEach(() => {
     vi.useFakeTimers();

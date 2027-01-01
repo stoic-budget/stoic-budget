@@ -11,6 +11,7 @@ import CustomDatePicker from '@/app/components/CustomDatePicker';
 import { Download, X } from '@/app/components/icons';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
+import { addMonthsClamped } from '@/app/lib/contracts/money/day';
 import { localToday } from '@/app/lib/local-today';
 import { type ContractInput, checkContract } from '@/app/lib/query-fn-schema';
 import { tokens } from '@/lib/theme-tokens';
@@ -62,11 +63,8 @@ export function ReportGenerator({
   const labels = t.labels as Record<string, { value?: string } | undefined>;
   const text = (key: string, fallback: string): string => labels[key]?.value ?? fallback;
 
-  const [dateFrom, setDateFrom] = useState<string>(() => {
-    const d = new Date();
-    d.setMonth(d.getMonth() - 1);
-    return localToday(d);
-  });
+  // A month back, held to that month's last day: on 31 March, 28 February, not 3 March.
+  const [dateFrom, setDateFrom] = useState<string>(() => addMonthsClamped(localToday(), -1));
   const [dateTo, setDateTo] = useState<string>(() => localToday());
   const [format, setFormat] = useState<'pdf' | 'excel' | 'csv'>('excel');
   const [groupBy, setGroupBy] = useState<CashFlowGroupBy>('day');
