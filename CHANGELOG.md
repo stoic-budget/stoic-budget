@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Kraken moves into Earn and staking are no longer income or spending**, and a coin held in Binance Simple Earn stays in the balance.
 - **A goal's page no longer names another member's private transaction.** Its amount and day still count and show; the payee does not.
+- **Subscription and budget imports read the period written in the file.** A cell containing just "12 months" or "3 months" means yearly or quarterly in both imports. For subscriptions, "6 months" and "Half year" mean half-yearly, and "2 weeks" means every two weeks. If the import target does not support the period, the row is rejected instead of being saved with a different period.
 
 ### Changed
 
