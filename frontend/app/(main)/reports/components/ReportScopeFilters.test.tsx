@@ -42,4 +42,13 @@ describe('ReportScopeFilters', () => {
     fireEvent.click(screen.getByText('Реклама'));
     expect(onChange).toHaveBeenCalledWith({ walletIds: [], categoryIds: ['cat-ads'] });
   });
+
+  it('shows the picked system category in the reader\'s language', async () => {
+    appLocale.current = 'ru';
+    renderWithQuery(
+      <ReportScopeFilters value={{ walletIds: [], categoryIds: ['cat-ads'] }} onChange={vi.fn()} />,
+    );
+
+    expect(await screen.findByText('Реклама')).toBeInTheDocument();
+  });
 });

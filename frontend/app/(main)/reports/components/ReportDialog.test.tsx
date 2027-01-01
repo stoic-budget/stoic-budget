@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Circle } from '@/app/components/icons';
 import { ReportDialog } from './ReportDialog';
@@ -14,6 +14,9 @@ vi.mock('@/app/i18n', async importOriginal => ({
 vi.mock('@/app/components/CustomDatePicker', () => ({
   default: ({ value }: { value: string }) => <span data-testid="date">{value}</span>,
 }));
+
+const toastError = vi.hoisted(() => vi.fn());
+vi.mock('react-hot-toast', () => ({ default: { error: toastError } }));
 
 const useReportPreview = vi.hoisted(() => vi.fn());
 vi.mock('../hooks/useReportPreview', () => ({ useReportPreview }));
@@ -41,14 +44,16 @@ const generate = () =>
 
 describe('ReportDialog', () => {
   beforeEach(() => {
-    useReportPreview.mockReturnValue({ preview: null, loading: false, error: false });
+    useReportPreview.mockReturnValue({ preview: null, loading: false, error: null });
   });
 
   it('is a dialog named after the template, with the period and the preview', () => {
     const { onClose } = open();
 
     expect(screen.getByRole('dialog', { name: 'Report' })).toBeInTheDocument();
-    expect(screen.getAllByTestId('date')).toHaveLength(2);
+    for (const name of ['Date from', 'Date to']) {
+      expect(screen.getByRole('group', { name })).toBeInTheDocument();
+    }
     expect(screen.getByRole('region', { name: 'Preview' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -78,6 +83,18 @@ describe('ReportDialog', () => {
       `${year}-01-01`,
       `${year}-12-31`,
     ]);
+  });
+
+  it('says why a file was refused and stays open', async () => {
+    const onGenerate = vi.fn(async () => {
+      throw new Error('A PDF page fits 12 months');
+    });
+    render(<ReportDialog template={template()} onClose={vi.fn()} onGenerate={onGenerate} />);
+
+    generate();
+
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('A PDF page fits 12 months'));
+    expect(screen.getByRole('dialog', { name: 'Report' })).toBeInTheDocument();
   });
 
   it('hides the period for a snapshot and asks for no preview without one', () => {

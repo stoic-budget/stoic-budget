@@ -38,6 +38,8 @@ export function ReportTemplateCard({
       icon={<template.icon size={30} />}
       name={template.name}
       description={template.description}
+      // The balance sheet is a screen of its own, not a dialog.
+      hasPopup={template.id === 'balance-sheet' ? undefined : 'dialog'}
       onClick={() => onSelect(template)}
     />
   );

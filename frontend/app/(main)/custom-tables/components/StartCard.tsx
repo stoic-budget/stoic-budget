@@ -12,16 +12,18 @@ interface StartCardProps {
   /** The quiet last line, e.g. a column count. */
   footnote?: string;
   onClick: () => void;
+  /** Set when the card opens a dialog rather than a screen. */
+  hasPopup?: 'dialog';
   tourId?: string;
 }
 
 export function StartCard(props: StartCardProps): React.JSX.Element {
-  const { checked, icon, name, description, footnote, onClick, tourId } = props;
+  const { checked, icon, name, description, footnote, onClick, hasPopup, tourId } = props;
   const choice = checked !== undefined;
   return (
     <button
       type="button"
-      {...(choice ? { role: 'radio', 'aria-checked': checked } : { 'aria-haspopup': 'dialog' })}
+      {...(choice ? { role: 'radio', 'aria-checked': checked } : { 'aria-haspopup': hasPopup })}
       className="seneca-ct__template"
       data-tour-id={tourId}
       onClick={onClick}

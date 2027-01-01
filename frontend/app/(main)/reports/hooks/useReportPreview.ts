@@ -35,6 +35,7 @@ export function useReportPreview(body: ContractInput<'GenerateReportBody'> | nul
   return {
     preview: query.data ?? null,
     loading: query.isFetching || wanted !== debounced,
-    error: query.isError,
+    /** The refusal itself, so the reader can be told why. */
+    error: query.error,
   };
 }

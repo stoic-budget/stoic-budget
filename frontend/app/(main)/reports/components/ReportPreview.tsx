@@ -55,10 +55,16 @@ const isFigure = (cell: PreviewCell | undefined): boolean =>
 const cellNode = (cell: PreviewCell): React.ReactNode =>
   isFigure(cell) ? <PrivateAmount>{String(cell)}</PrivateAmount> : String(cell);
 
-/** Columns of figures are right-aligned; names, dates and categories read from the left. */
+/**
+ * Columns of figures are right-aligned; names, dates and categories read from the left.
+ * The total counts too (a section may hold nothing else), and so does a dash: the
+ * figure that has no exchange rate.
+ */
 const alignments = (section: ReportPreviewData['sections'][number]): Array<'left' | 'right'> =>
   section.columns.map((_, index) =>
-    section.rows.some(row => isFigure(row[index])) ? 'right' : 'left',
+    [...section.rows, section.total ?? []].some(row => isFigure(row[index]) || row[index] === '—')
+      ? 'right'
+      : 'left',
   );
 
 export function ReportPreview({

@@ -209,7 +209,8 @@ export default function ReportsPage(): React.JSX.Element {
     a.download = `${params.templateId}-report.${params.format === 'excel' ? 'xlsx' : params.format}`;
     a.click();
     window.URL.revokeObjectURL(url);
-    setSelectedTemplate(null);
+    // Only its own dialog: another may have been opened while the file was being made.
+    setSelectedTemplate(open => (open?.id === params.templateId ? null : open));
   };
 
   if (showBalanceSheet) {

@@ -1,12 +1,14 @@
 'use client';
 
 import type React from 'react';
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import toast from 'react-hot-toast';
 import CustomDatePicker from '@/app/components/CustomDatePicker';
 import { FilterChipButton } from '@/app/components/ui/filter-chip-button';
 import { SplitFormDialog } from '@/app/components/ui/split-form-dialog';
 import { TextTabs } from '@/app/components/ui/text-tabs';
 import { useIntlayer, useLocale } from '@/app/i18n';
+import { getBlobApiErrorMessage, getTranslatedApiError } from '@/app/lib/api-error';
 import { localToday } from '@/app/lib/local-today';
 import type { ContractInput } from '@/app/lib/query-fn-schema';
 import { useReportPreview } from '../hooks/useReportPreview';
@@ -68,6 +70,9 @@ export function ReportDialog({
   const [generating, setGenerating] = useState(false);
   const [scope, setScope] = useState<ReportScope>({ walletIds: [], categoryIds: [] });
 
+  const dateFromId = useId();
+  const dateToId = useId();
+
   const showGroupBy = template.groupBy === true;
   const showScopeFilters = template.scopeFilters !== false;
   const canPreview = template.preview !== false;
@@ -97,7 +102,12 @@ export function ReportDialog({
   const handleGenerate = async (): Promise<void> => {
     if (generating) return;
     setGenerating(true);
-    await onGenerate(params).finally(() => setGenerating(false));
+    await onGenerate(params)
+      // The file comes as a blob, and so does the reason it was refused.
+      .catch(async error => {
+        toast.error(await getBlobApiErrorMessage(error));
+      })
+      .finally(() => setGenerating(false));
   };
 
   return (
@@ -120,7 +130,14 @@ export function ReportDialog({
             <ReportPreview
               data={preview.preview}
               loading={preview.loading}
-              error={preview.error ? text('previewFailed', 'Could not build the preview') : null}
+              error={
+                preview.error
+                  ? getTranslatedApiError(
+                      preview.error,
+                      text('previewFailed', 'Could not build the preview'),
+                    )
+                  : null
+              }
             />
           </section>
         ) : null
@@ -134,10 +151,11 @@ export function ReportDialog({
 
         {showPeriod && (
           <>
-            <div className="seneca-ct__field">
-              <span className="seneca-ct__label">{text('dateFrom', 'Date from')}</span>
+            <div className="seneca-ct__field" role="group" aria-labelledby={dateFromId}>
+              <span id={dateFromId} className="seneca-ct__label">
+                {text('dateFrom', 'Date from')}
+              </span>
               <CustomDatePicker
-                compact
                 value={dateFrom}
                 onChange={next => {
                   setDateFrom(next);
@@ -145,10 +163,11 @@ export function ReportDialog({
                 }}
               />
             </div>
-            <div className="seneca-ct__field">
-              <span className="seneca-ct__label">{text('dateTo', 'Date to')}</span>
+            <div className="seneca-ct__field" role="group" aria-labelledby={dateToId}>
+              <span id={dateToId} className="seneca-ct__label">
+                {text('dateTo', 'Date to')}
+              </span>
               <CustomDatePicker
-                compact
                 value={dateTo}
                 onChange={next => {
                   setDateTo(next);
