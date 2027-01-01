@@ -243,7 +243,7 @@ describe('PerformanceTab', () => {
 
     render(<PerformanceTab range="1y" onRangeChange={vi.fn()} />);
 
-    const alerts = within(screen.getByTestId('returns-flags')).getAllByRole('alert');
+    const alerts = within(screen.getByTestId('returns-flags')).getAllByRole('listitem');
     expect(alerts[0]).toHaveTextContent(/^Pension is not in the return/);
     expect(alerts[1]).toHaveTextContent(/^Crypto is shown over its whole history/);
     expect(screen.getByText('Also held, not in the return: Pension €12,500.00')).toBeInTheDocument();
@@ -265,7 +265,7 @@ describe('PerformanceTab', () => {
 
     render(<PerformanceTab range="1y" onRangeChange={vi.fn()} />);
 
-    const alert = within(screen.getByTestId('returns-flags')).getByRole('alert');
+    const alert = within(screen.getByTestId('returns-flags')).getByRole('listitem');
     expect(alert).toHaveTextContent('No exchange rate for XTS');
     expect(alert).not.toHaveTextContent(/left out/);
     expect(within(alert).getByRole('link', { name: /Set a rate/ })).toHaveAttribute('href', '/settings/profile?tab=data&section=exchange-rates&day=2026-03-04');
@@ -276,13 +276,13 @@ describe('PerformanceTab', () => {
 
     render(<PerformanceTab range="1y" onRangeChange={vi.fn()} />);
 
-    const alert = within(screen.getByTestId('returns-flags')).getByRole('alert');
+    const alert = within(screen.getByTestId('returns-flags')).getByRole('listitem');
     expect(alert).toHaveTextContent(
       'Crypto is counted in USD at face value: there is no exchange rate to your currency.',
     );
     expect(alert).not.toHaveTextContent(/left out/);
     // Not a mere note: the figures are in another currency than their label.
-    expect(alert).toHaveClass('MuiAlert-colorWarning');
+    expect(alert.firstElementChild).toHaveAttribute('data-tone', 'warning');
   });
 
   it('shows no face-value note when the rate is there', () => {

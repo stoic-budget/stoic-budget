@@ -34,7 +34,15 @@ export function SourcesTable({ sources, formatMoney, sourceName }: SourcesTableP
       <Table
         size="small"
         data-testid="returns-sources"
-        sx={{ '& th, & td': { px: { xs: 0.75, sm: 2 } } }}
+        sx={{
+          '& th, & td': { px: { xs: 0.75, sm: 2 }, py: 1.25, borderColor: 'var(--border)' },
+          // Unframed: the names and the last figures line up with the page's own edges.
+          '& th:first-of-type, & td:first-of-type': { pl: 0 },
+          '& th:last-of-type, & td:last-of-type': { pr: 0 },
+          '& th': { color: 'var(--text-muted)', fontWeight: 400 },
+          '& tbody tr:last-of-type td': { borderBottom: 0 },
+          fontVariantNumeric: 'tabular-nums',
+        }}
       >
         <TableHead>
           <TableRow>

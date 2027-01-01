@@ -1,9 +1,9 @@
 'use client';
 
-import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Link from 'next/link';
 import { earliestDay, SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
+import { NoticeLine } from '@/app/components/ui/notice-line';
 import { useIntlayer } from '@/app/i18n';
 import type { ReturnsData, ReturnsFlag, ReturnsFlagCode, ReturnsSource } from '../hooks/useReturns';
 import { flagSubject } from '../returns-display';
@@ -67,27 +67,32 @@ export function ReturnsFlags({ flags, missing, sources, sourceName }: ReturnsFla
   );
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }} data-testid="returns-flags">
+    <Box
+      component="ul"
+      data-testid="returns-flags"
+      sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, m: 0, p: 0, listStyle: 'none' }}
+    >
       {ordered.map(flag => (
-        <Alert
-          key={`${flag.code}-${flag.sourceId ?? ''}-${flag.detail ?? ''}`}
-          severity={BLOCKING.has(flag.code) ? 'warning' : 'info'}
-          action={
-            FIXED_ON_HOLDINGS.has(flag.code) ? (
-              <Link href="/holdings" style={{ whiteSpace: 'nowrap' }}>
-                {t.openHoldings}
-              </Link>
-            ) : undefined
-          }
-        >
-          {texts[flag.code].replace('{{detail}}', flagSubject(flag, sources, sourceName))}
-          {flag.code === 'missing_fx' && (
-            <>
-              {' '}
-              <SetRateLink day={dayFor(flag, missing)} gaps={missing} />
-            </>
-          )}
-        </Alert>
+        <li key={`${flag.code}-${flag.sourceId ?? ''}-${flag.detail ?? ''}`}>
+          <NoticeLine
+            tone={BLOCKING.has(flag.code) ? 'warning' : 'info'}
+            action={
+              FIXED_ON_HOLDINGS.has(flag.code) ? (
+                <Link href="/holdings" style={{ whiteSpace: 'nowrap', fontSize: 14 }}>
+                  {t.openHoldings}
+                </Link>
+              ) : undefined
+            }
+          >
+            {texts[flag.code].replace('{{detail}}', flagSubject(flag, sources, sourceName))}
+            {flag.code === 'missing_fx' && (
+              <>
+                {' '}
+                <SetRateLink day={dayFor(flag, missing)} gaps={missing} />
+              </>
+            )}
+          </NoticeLine>
+        </li>
       ))}
     </Box>
   );
