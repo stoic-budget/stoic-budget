@@ -19,7 +19,16 @@ describe('Tax reserve carries the years before (e2e)', () => {
   let app: INestApplication;
   let dataSource: DataSource;
   const stamp = Date.now();
-  const year = new Date().getFullYear();
+  const today = new Date().toISOString().slice(0, 10);
+  const year = Number(today.slice(0, 4));
+  /**
+   * A day early in this year, but never after today: the reserve counts up to today, so in the
+   * first weeks of January a row on the 20th would not be there yet. On 1 January all are today.
+   */
+  const thisYear = (monthDay: string) => {
+    const day = `${year}-${monthDay}`;
+    return day < today ? day : today;
+  };
   const emails: string[] = [];
 
   /** A workspace keeping 30 % of earnings, its income and tax-payment categories. */
@@ -103,8 +112,8 @@ describe('Tax reserve carries the years before (e2e)', () => {
   it("holds this year's share though January paid last year's tax", async () => {
     const books = await setUp('one');
     await books.earn(1000, `${year - 1}-12-10`); // 300 owed
-    await books.pay(300, `${year}-01-15`);
-    await books.earn(500, `${year}-01-20`); // 150 owed
+    await books.pay(300, thisYear('01-15'));
+    await books.earn(500, thisYear('01-20')); // 150 owed
 
     expect(await books.reserve()).toMatchObject({ carriedOver: 300, total: 150 });
   });
@@ -115,8 +124,8 @@ describe('Tax reserve carries the years before (e2e)', () => {
     await books.earn(1000, `${year - 2}-12-10`); // 300 owed
     await books.pay(300, `${year - 1}-01-15`); // for two years back
     await books.earn(1000, `${year - 1}-12-10`); // 300 owed
-    await books.pay(300, `${year}-01-15`); // for last year
-    await books.earn(500, `${year}-01-20`); // 150 owed
+    await books.pay(300, thisYear('01-15')); // for last year
+    await books.earn(500, thisYear('01-20')); // 150 owed
 
     expect(await books.reserve()).toMatchObject({ carriedOver: 300, total: 150 });
   });
@@ -126,15 +135,15 @@ describe('Tax reserve carries the years before (e2e)', () => {
     await books.earn(1000, `${year - 3}-06-10`);
     await books.earn(1000, `${year - 2}-06-10`);
     await books.earn(1000, `${year - 1}-06-10`); // only this year counts: 300
-    await books.earn(500, `${year}-01-20`); // 150
+    await books.earn(500, thisYear('01-20')); // 150
 
     expect(await books.reserve()).toMatchObject({ carriedOver: 300, total: 450 });
   });
 
   it('survives a row dated in year 24 by a typo', async () => {
     const books = await setUp('typo');
-    await books.earn(500, `${year}-01-20`);
-    await books.earn(100, `${year}-01-21`);
+    await books.earn(500, thisYear('01-20'));
+    await books.earn(100, thisYear('01-21'));
     await books.misdate('0024-02-20');
 
     expect((await books.reserve()).total).toBeGreaterThan(0);
@@ -144,7 +153,7 @@ describe('Tax reserve carries the years before (e2e)', () => {
     const books = await setUp('settled');
     await books.earn(1000, `${year - 1}-03-10`);
     await books.pay(300, `${year - 1}-11-15`);
-    await books.earn(500, `${year}-01-20`);
+    await books.earn(500, thisYear('01-20'));
 
     expect(await books.reserve()).toMatchObject({ carriedOver: 0, total: 150 });
   });
@@ -153,7 +162,7 @@ describe('Tax reserve carries the years before (e2e)', () => {
     const books = await setUp('overpaid');
     await books.earn(1000, `${year - 1}-03-10`);
     await books.pay(500, `${year - 1}-11-15`);
-    await books.earn(500, `${year}-01-20`);
+    await books.earn(500, thisYear('01-20'));
 
     expect(await books.reserve()).toMatchObject({ carriedOver: 0, total: 150 });
   });
