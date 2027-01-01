@@ -193,6 +193,20 @@ describe('InvoiceWizard', () => {
     expect(payload.lineItems[0]).toMatchObject({ quantity: 1.05, unitPrice: 90.05 });
   });
 
+  it('drops the starting zero when a price is typed after it, as before', async () => {
+    renderWithQuery(<Harness startAtReview={false} onSave={vi.fn()} />);
+    await pickClient();
+    fireEvent.click(next());
+    const price = screen.getByLabelText('detail.unitPrice') as HTMLInputElement;
+
+    fireEvent.change(price, { target: { value: '0100' } });
+    expect(price.value).toBe('100');
+    fireEvent.change(price, { target: { value: '090.05' } });
+    expect(price.value).toBe('90.05');
+    fireEvent.change(price, { target: { value: '0.05' } });
+    expect(price.value).toBe('0.05');
+  });
+
   it('saves what the steps collected, with one tax rate on every line', async () => {
     const onSave = vi.fn();
     renderWithQuery(<Harness onSave={onSave} />);
