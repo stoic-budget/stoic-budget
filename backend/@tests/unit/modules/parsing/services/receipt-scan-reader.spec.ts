@@ -127,10 +127,7 @@ describe('receipts read from photos and scans', () => {
     const parsed = await readPhoto(
       page(...ITEMS, ['TOTAL EUR', '50.00'], ['TOTAL PLN', '215.00'], ['CARD PLN', '215.00']),
     );
-    expect([
-      [50, 'EUR'],
-      [215, 'PLN'],
-    ]).toContainEqual([parsed.totalAmount, parsed.currency]);
+    expect(parsed).toMatchObject({ totalAmount: 50, currency: 'EUR' });
   });
 
   it('takes a receipt for an expense also when its words look like a bank statement', async () => {

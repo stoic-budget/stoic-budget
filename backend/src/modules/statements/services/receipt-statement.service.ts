@@ -36,7 +36,7 @@ import { WorkspaceCurrencyService } from '../../workspaces/workspace-currency.se
 import { normalizePositiveAmount, receiptIssuesOf } from './receipt-amount.util';
 import { bankOfVendor } from './receipt-bank.util';
 import { receiptScanFailure } from './receipt-scan-failure';
-import { isUnread, unreadReceiptOf } from './unread-scan.util';
+import { isUnread, isUntouched, unreadReceiptOf } from './unread-scan.util';
 
 @Injectable()
 export class ReceiptStatementService {
@@ -214,7 +214,8 @@ export class ReceiptStatementService {
         return filed;
       }
       // Read this time: the unread document goes to the trash, and this one takes its place.
-      await this.receiptsService.delete(unread.id, workspaceId, user.id);
+      // Filled in meanwhile, it stays, and `saveUnlessFiled` drops this one.
+      await this.receiptsService.delete(unread.id, workspaceId, user.id, { onlyIf: isUntouched });
     }
 
     const parsed = receipt.parsedData ?? {};

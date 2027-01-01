@@ -1,7 +1,7 @@
 import { settledList } from '@/modules/parsing/helpers/settled-receipt-list.helper';
 import type { ReceiptLines } from '@/modules/parsing/receipt-lines/receipt-lines';
 
-const currencyIn = (text: string) => /EUR|USD|PLN|JPY|KRW|KZT|KWD/.exec(text)?.[0];
+const currencyIn = (text: string) => /EUR|USD|PLN|JPY|KRW|KZT|KWD|IDR/.exec(text)?.[0];
 const list = (total: number | null, outcome: ReceiptLines['outcome'] = 'checked'): ReceiptLines => ({
   outcome,
   total,
@@ -46,6 +46,9 @@ describe('settledList', () => {
     ['3.600', 'KWD', 3600, undefined, undefined, undefined],
     ['3.600', 'KWD', 3600, 9.5, undefined, undefined],
     ['5,000', '', 5, 5000, undefined, undefined],
+    // Both readings take it for cents.
+    ['45.500', 'IDR', 45.5, 45.5, undefined, undefined],
+    ['1.250', 'KWD', 1.25, 1.25, 1.25, 1.25],
   ])('reads %s %s, taken for %s in the list and %s in the words', (printed, currency, inList, words, total, line) => {
     const text = `Wireless Buds ${printed}\nTOTAL ${currency} ${printed}`;
     expect(settle(list(inList), text, words)).toEqual({
@@ -57,6 +60,13 @@ describe('settledList', () => {
 
   it('resizes no lines that do not add up: each may be read at its own size', () => {
     expect(settle(list(5, 'draft'), 'TOTAL JPY 5,000', 5000)).toMatchObject({ total: 5000, items: [] });
+  });
+
+  it('stores no total when the receipt says more was charged than the goods come to', () => {
+    const text = 'TOTAL USD 50.00\nTip 10.00\nAmount charged USD 60.00';
+    expect(settle(list(50), text, 60, 'USD')).toEqual({ currency: 'USD', items: goods(50) });
+    // A larger figure that is no total says nothing.
+    expect(settle(list(50), 'TOTAL USD 50.00\nCash 60.00', 60, 'USD')?.total).toBe(50);
   });
 
   it.each([

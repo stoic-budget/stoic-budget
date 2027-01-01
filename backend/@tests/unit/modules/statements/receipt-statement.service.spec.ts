@@ -14,6 +14,7 @@ import { WorkspaceMember, WorkspaceRole } from '@/entities/workspace-member.enti
 import { AuditService } from '@/modules/audit/audit.service';
 import { ReceiptsService } from '@/modules/receipts/receipts.service';
 import { ReceiptStatementService } from '@/modules/statements/services/receipt-statement.service';
+import { isUntouched } from '@/modules/statements/services/unread-scan.util';
 import { BadRequestException } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -36,6 +37,7 @@ describe('ReceiptStatementService', () => {
   let receiptsService: ReceiptsService;
   /** The receipt of the document already filed from the same file. */
   const filedReceipt = vi.fn();
+  const rowsByHand = vi.fn();
 
   const mockUser: Partial<User> = {
     id: '1',
@@ -57,7 +59,7 @@ describe('ReceiptStatementService', () => {
             save: vi.fn(),
             update: vi.fn(),
             findOne: vi.fn(),
-            manager: { transaction: vi.fn(), getRepository: () => ({ findOne: filedReceipt }) },
+            manager: { transaction: vi.fn(), getRepository: () => ({ findOne: filedReceipt, existsBy: rowsByHand }) },
           },
         },
         {
@@ -149,6 +151,7 @@ describe('ReceiptStatementService', () => {
 
     vi.spyOn(statementRepository, 'findOne').mockResolvedValue(null);
     filedReceipt.mockResolvedValue(null);
+    rowsByHand.mockResolvedValue(false);
     (statementRepository.manager.transaction as Mock).mockImplementation(
       async (work: (manager: unknown) => unknown) =>
         work({ query: vi.fn(), getRepository: () => statementRepository }),
@@ -565,6 +568,8 @@ describe('ReceiptStatementService', () => {
     describe('when its photo could not be read before', () => {
       const unread = {
         id: 'receipt-unread',
+        statementId: 'stmt-filed',
+        workspaceId: 'ws-1',
         parsedData: { validationIssues: ['scan_not_read'] },
         transactionId: null,
       };
@@ -599,7 +604,9 @@ describe('ReceiptStatementService', () => {
 
         expect(result).toEqual([expect.objectContaining({ id: 'stmt-read' })]);
         expect(receiptsService.delete).toHaveBeenCalledTimes(1);
-        expect(receiptsService.delete).toHaveBeenCalledWith('receipt-unread', 'ws-1', '1');
+        expect(receiptsService.delete).toHaveBeenCalledWith('receipt-unread', 'ws-1', '1', {
+          onlyIf: isUntouched,
+        });
       });
 
       it('keeps the one document when it cannot be read this time either', async () => {
@@ -616,9 +623,12 @@ describe('ReceiptStatementService', () => {
 
       it.each([
         ['filled in by hand', { parsedData: { ...unread.parsedData, amount: 5 } }],
+        ['given a shop name', { parsedData: { ...unread.parsedData, vendor: 'ACME Store' } }],
         ['attached to a bank row', { transactionId: 'row-1' }],
+        ['given a row of its own', 'row'],
       ])('leaves it alone once it was %s', async (_case, since) => {
-        filedReceipt.mockResolvedValue({ ...unread, ...since });
+        rowsByHand.mockResolvedValue(since === 'row');
+        filedReceipt.mockResolvedValue({ ...unread, ...(typeof since === 'string' ? {} : since) });
 
         expect(await again({ amount: 5 })).toEqual([filed]);
         expect(receiptsService.createFromScan).not.toHaveBeenCalled();

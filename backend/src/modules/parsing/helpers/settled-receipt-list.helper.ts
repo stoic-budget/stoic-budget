@@ -1,3 +1,4 @@
+import { isTotalLine } from '../../../common/utils/receipt-figures.util';
 import { minorUnitsOf } from '../../../contracts/common/currency-minor-units';
 import type { LineItem } from '../interfaces/parsed-document.interface';
 import type { ReceiptLines } from '../receipt-lines/receipt-lines';
@@ -30,6 +31,10 @@ export function settledList(
   const total = lines.total ?? undefined;
   const words = inWords?.amount;
   if (total !== undefined && total === words) {
+    // "45.500" rupiah read as 45.50 by both: nothing printed says it is that small.
+    if (minorUnitsOf(currency) < 3 && printsThousands(text, total)) {
+      return { currency, items: [] };
+    }
     return { total, currency, items: itemsOf(lines) };
   }
   const resized =
@@ -46,7 +51,13 @@ export function settledList(
     return { currency, items: [] };
   }
   const own = printed && lines.outcome === 'checked' && currencyOfTotal(printed, text, currencyIn);
-  return own
+  // "Total 50.00, tip 10.00, amount charged 60.00": the goods come to less than what was paid.
+  const charged =
+    total !== undefined &&
+    words !== undefined &&
+    words > total &&
+    rowsWithCents(text, words).some(isTotalLine);
+  return own && !(charged && own.currency === currency)
     ? { total, currency: own.currency, items: itemsOf(lines) }
     : { currency, items: itemsOf(lines) };
 }
@@ -82,6 +93,13 @@ function rowsWithCents(text: string, amount: number): string[] {
   // A digit and a space before it may be its thousands.
   const figure = new RegExp(`(?<![\\d.,'’]|\\d )${grouped}\\s?[.,]\\s?${cents}(?![.,]?\\d)`);
   return text.split('\n').filter(row => figure.test(row));
+}
+
+/** Whether the amount is printed only as a whole figure in thousands that ends in a zero. */
+function printsThousands(text: string, amount: number): boolean {
+  const [whole, cents] = Math.abs(amount).toFixed(2).split('.');
+  const figure = new RegExp(`(?<![\\d.,'’])${whole}[.,]${cents}0(?![.,]?\\d)`);
+  return figure.test(text) && rowsWithCents(text, amount).length === 0;
 }
 
 /** The currency of the total's own rows, or the receipt's when it names only one. */

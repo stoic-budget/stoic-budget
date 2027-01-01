@@ -65,12 +65,13 @@ A receipt's photo, and a receipt PDF without a text layer, is read by PP-OCR
   - Arabic, Hebrew, Hindi and Korean receipts, formats such as BMP, and photos with no text found go to Tesseract
   - A read that was killed, timed out or crashed, or a file neither reader finds text in, leaves the receipt in
     Review with the `scan_not_read` note, to be filled in by hand. Uploading the same file again reads it again:
-    the unread document goes to the trash once the new read succeeds
+    the unread document goes to the trash once the new read succeeds, unless someone has filled it in
 - **Without the models** (`RECEIPT_OCR_MODELS_PATH`), or where `onnxruntime-node` does not load, Tesseract reads
   every receipt and the backend logs one warning. The combined image (root `Dockerfile`) always does: the library
   has no build for Alpine Linux
 - **The total** is stored when the list and the words of the receipt agree on it, or when the goods add up to it, it
-  is printed with cents and its currency is plain. Otherwise it stays empty: a wrong total is worse than none
+  is printed with cents, its currency is plain and the receipt names no larger total. Otherwise it stays empty: a
+  wrong total is worse than none
 - **Item lines are a draft.** `parsing/receipt-lines` rebuilds the lines from the places of the words. They are
   stored in `parsedData.draftLineItems`, also when they add up to the total; `parsedData.lineItems` is never filled
   from a photo or a scan. Splitting, exports and the MCP tools use `lineItems` only
