@@ -185,6 +185,11 @@ export class Receipt {
       /** Set by the line-item split; the category this line was booked under. */
       categoryId?: string | null;
     }>;
+    /**
+     * Lines read off a photo or a scan, kept until a person confirms them (into `lineItems`).
+     * Only the reading writes them: no split, export or MCP answer takes them for facts.
+     */
+    draftLineItems?: Array<{ description: string; amount: number }>;
     transactionType?: 'income' | 'expense' | 'transfer' | 'unknown';
     confidence?: number;
     validationIssues?: string[];

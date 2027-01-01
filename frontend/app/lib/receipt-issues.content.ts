@@ -3,7 +3,7 @@ import { type Dictionary, t } from 'intlayer';
 /**
  * Labels for a receipt's issue codes, wherever the app lists them (Review, the receipt page,
  * the statement's warnings). `{{param}}` placeholders are filled from the code's parameters:
- * `scan_pages_not_read:<read>:<total>`, `scan_page_unreadable:<page>`.
+ * `scan_pages_not_read:<read>:<total>`, `scan_page_unreadable:<page>`, `scan_not_read`.
  */
 const content = {
   key: 'receiptIssues',
@@ -192,6 +192,43 @@ const content = {
       be: 'Старонку {{page}} не ўдалося прачытаць, таму старонак пачынаючы з {{page}} няма',
       bs: 'Stranica {{page}} se nije mogla pročitati, pa nedostaju stranice od {{page}} nadalje',
       hsb: 'Strona {{page}} njeda so přečitać, tohodla strony wot {{page}} faluja',
+    }),
+    notRead: t({
+      ru: 'Чек не удалось прочитать; заполните его вручную или загрузите фото ещё раз',
+      en: 'This receipt could not be read; fill it in by hand or upload the photo again',
+      kk: 'Чекті оқу мүмкін болмады; оны қолмен толтырыңыз немесе фотоны қайта жүктеңіз',
+      de: 'Dieser Beleg ließ sich nicht lesen; fülle ihn von Hand aus oder lade das Foto noch einmal hoch',
+      fr: "Ce reçu n'a pas pu être lu ; remplissez-le à la main ou importez la photo à nouveau",
+      es: 'No se pudo leer este recibo; rellénalo a mano o vuelve a subir la foto',
+      pt: 'Não foi possível ler este recibo; preencha-o à mão ou envie a foto novamente',
+      tr: 'Bu fiş okunamadı; elle doldurun veya fotoğrafı yeniden yükleyin',
+      uk: 'Чек не вдалося прочитати; заповніть його вручну або завантажте фото ще раз',
+      zh: '无法读取此收据，请手动填写或重新上传照片',
+      pl: 'Nie udało się odczytać tego paragonu; wypełnij go ręcznie lub prześlij zdjęcie ponownie',
+      it: 'Non è stato possibile leggere questa ricevuta; compilala a mano o carica di nuovo la foto',
+      sk: 'Túto účtenku sa nepodarilo prečítať; vyplňte ju ručne alebo nahrajte fotku znova',
+      ja: 'このレシートを読み取れませんでした。手で入力するか、写真をもう一度アップロードしてください',
+      ko: '이 영수증을 읽을 수 없습니다. 직접 입력하거나 사진을 다시 업로드하세요',
+      hi: 'यह रसीद पढ़ी नहीं जा सकी; इसे हाथ से भरें या फ़ोटो फिर से अपलोड करें',
+      nl: 'Deze bon kon niet worden gelezen; vul hem met de hand in of upload de foto opnieuw',
+      sv: 'Kvittot gick inte att läsa; fyll i det för hand eller ladda upp fotot igen',
+      vi: 'Không đọc được biên lai này; hãy điền bằng tay hoặc tải ảnh lên lại',
+      id: 'Struk ini tidak dapat dibaca; isi secara manual atau unggah fotonya lagi',
+      da: 'Kvitteringen kunne ikke læses; udfyld den i hånden, eller upload billedet igen',
+      nb: 'Kvitteringen kunne ikke leses; fyll den ut for hånd eller last opp bildet på nytt',
+      nn: 'Kvitteringa kunne ikkje lesast; fyll ho ut for hand eller last opp biletet på nytt',
+      fi: 'Kuittia ei voitu lukea; täytä se käsin tai lataa kuva uudelleen',
+      is: 'Ekki tókst að lesa kvittunina; fylltu hana út handvirkt eða hladdu myndinni upp aftur',
+      fo: 'Kvittanin kundi ikki lesast; fyll hana út við hond ella send myndina inn aftur',
+      cs: 'Tuto účtenku se nepodařilo přečíst; vyplňte ji ručně nebo nahrajte fotku znovu',
+      bg: 'Тази касова бележка не можа да бъде прочетена; попълнете я ръчно или качете снимката отново',
+      hr: 'Ovaj račun nije se mogao pročitati; ispunite ga ručno ili ponovno učitajte fotografiju',
+      sr: 'Овај рачун није могао да се прочита; попуните га ручно или поново отпремите фотографију',
+      sl: 'Tega računa ni bilo mogoče prebrati; izpolnite ga ročno ali znova naložite fotografijo',
+      mk: 'Оваа сметка не можеше да се прочита; пополнете ја рачно или повторно прикачете ја фотографијата',
+      be: 'Чэк не ўдалося прачытаць; запоўніце яго ўручную або загрузіце фота яшчэ раз',
+      bs: 'Ovaj račun se nije mogao pročitati; popunite ga ručno ili ponovo učitajte fotografiju',
+      hsb: 'Tuta kwitanca njeda so přečitać; wupjelńće ju z ruku abo nahrajće foto hišće raz',
     }),
     moreThanOneReceipt: t({
       ru: 'Похоже, в этом PDF больше одного чека; прочитан только первый',

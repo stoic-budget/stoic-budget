@@ -99,6 +99,13 @@ const ReceiptParsedData = Schema.Struct({
       }),
     ),
   ),
+  /**
+   * Lines read off a photo or a scan that nobody has confirmed: no split, export or total counts
+   * them, and only the server writes them.
+   */
+  draftLineItems: Schema.optional(
+    Schema.Array(Schema.Struct({ description: Schema.String, amount: Schema.Number })),
+  ),
   transactionType: Schema.optional(Schema.Literals(['unknown', 'income', 'expense', 'transfer'])),
   confidence: Schema.optional(Schema.Number),
   validationIssues: Schema.optional(Schema.Array(Schema.String)),

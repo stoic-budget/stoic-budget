@@ -155,6 +155,64 @@ describe('ReceiptProcessorService', () => {
     expect(eventEmitter.emit).not.toHaveBeenCalledWith('receipt.needs_review', expect.anything());
   });
 
+  describe('a photo', () => {
+    const photo = () => {
+      const receipt = {
+        id: 'receipt-9',
+        source: ReceiptSource.UPLOAD,
+        status: ReceiptStatus.NEW,
+        subject: 'photo.jpg',
+        attachmentPaths: ['/tmp/photo.jpg'],
+        metadata: { attachments: [{ mimeType: 'image/jpeg' }] },
+        parsedData: null,
+      } as unknown as Receipt;
+      receiptRepository.findOne.mockResolvedValue(receipt);
+      const job = {
+        id: 'job-9',
+        userId: 'user-1',
+        receiptId: receipt.id,
+        status: ReceiptJobStatus.PENDING,
+        progress: 0,
+        payload: { integrationId: 'manual-upload', messageId: receipt.id, historyId: 'auto' },
+      } as ReceiptProcessingJob;
+      return { receipt, job };
+    };
+
+    it('keeps the lines it shows as a draft, and is never read as a bank statement', async () => {
+      const draftLineItems = [{ description: 'Wireless Buds', amount: 10 }];
+      extractor.extractFromImage.mockResolvedValue({ ...minimalParse, draftLineItems });
+      const { receipt, job } = photo();
+
+      await service.processReceipt(job);
+
+      expect(receipt.parsedData).toMatchObject({ lineItems: [], draftLineItems });
+      expect(extractor.extractFromImage.mock.calls[0][2]).toMatchObject({ scanType: 'receipt' });
+      expect(job.status).toBe(ReceiptJobStatus.COMPLETED);
+    });
+
+    it('that could not be read waits in review saying so, and its job failed', async () => {
+      extractor.extractFromImage.mockResolvedValue({
+        ...minimalParse,
+        totalAmount: undefined,
+        vendor: undefined,
+        confidence: 0,
+        draftLineItems: undefined,
+        validationIssues: ['scan_not_read'],
+      });
+      const { receipt, job } = photo();
+
+      await service.processReceipt(job);
+
+      expect(receipt.status).toBe(ReceiptStatus.NEEDS_REVIEW);
+      expect(receipt.parsedData?.validationIssues).toContain('scan_not_read');
+      expect(receipt.parsedData).not.toHaveProperty('draftLineItems');
+      expect(job).toMatchObject({
+        status: ReceiptJobStatus.FAILED,
+        error: 'The receipt could not be read',
+      });
+    });
+  });
+
   it('marks receipt as needs_review when amount is missing', async () => {
     const receipt = {
       id: 'receipt-2',

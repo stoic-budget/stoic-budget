@@ -107,6 +107,10 @@ INTEGRATIONS_ENCRYPTION_KEY=<generated>
 set it to `/opt/tessdata`, where the data ships; on the host it defaults to `backend/tessdata`,
 filled by `npm --prefix backend run ocr:data`.
 
+`RECEIPT_OCR_MODELS_PATH` is the folder with the models that read receipt photos. The backend image
+sets it to `/opt/ocr-models`, where they ship; on the host it defaults to `backend/ocr-models`, filled by
+`npm --prefix backend run ocr:models`. Without the models receipts are read by Tesseract.
+
 `backend/.env.example` lists every infrastructure setting (parsing timeouts, concurrency,
 storage paths and more), all commented out. Copy single values, not the whole file.
 

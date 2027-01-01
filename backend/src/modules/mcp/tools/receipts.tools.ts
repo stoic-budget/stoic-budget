@@ -3,9 +3,16 @@ import { Schema } from 'effect';
 import { Permission } from '../../../common/enums/permissions.enum';
 import { appError } from '../../../common/errors/app-error';
 import { ReceiptListPage, ReceiptRecord, type ReceiptsQuery } from '../../../contracts';
+import type { Receipt } from '../../../entities/receipt.entity';
 import type { ReceiptsService } from '../../receipts/receipts.service';
 import { defineTool, type McpTool } from '../mcp-tool';
 import { described, Limit, Page, Uuid } from './inputs';
+
+/** Lines read off a photo that nobody has confirmed are left out: an assistant would count them. */
+function confirmedOnly<R extends Pick<Receipt, 'parsedData'>>(receipt: R): R {
+  const { draftLineItems: _draft, ...parsedData } = receipt.parsedData ?? {};
+  return { ...receipt, parsedData: receipt.parsedData && parsedData };
+}
 
 export function receiptTools(receipts: ReceiptsService): McpTool[] {
   return [
@@ -38,8 +45,14 @@ export function receiptTools(receipts: ReceiptsService): McpTool[] {
       permissions: [Permission.STATEMENT_VIEW],
       output: ReceiptListPage,
       readOnly: true,
-      run: (ctx, args) =>
-        receipts.findAll(ctx.workspaceId, args satisfies ReceiptsQuery, ctx.memberId),
+      run: async (ctx, args) => {
+        const page = await receipts.findAll(
+          ctx.workspaceId,
+          args satisfies ReceiptsQuery,
+          ctx.memberId,
+        );
+        return { ...page, data: page.data.map(confirmedOnly) };
+      },
     }),
     defineTool({
       name: 'get_receipt',
@@ -53,7 +66,7 @@ export function receiptTools(receipts: ReceiptsService): McpTool[] {
         if (!receipt) {
           throw new BadRequestException(appError('MCP_RECEIPT_NOT_FOUND'));
         }
-        return receipt;
+        return confirmedOnly(receipt);
       },
     }),
     defineTool({

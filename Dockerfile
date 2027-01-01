@@ -20,6 +20,8 @@ COPY frontend/scripts/build-locale-packs.mjs ./frontend/scripts/
 
 # Install dependencies for both apps
 WORKDIR /app/backend
+# onnxruntime-node would fetch its CUDA build on install; the runtime image drops it anyway.
+ENV ONNXRUNTIME_NODE_INSTALL=skip
 RUN --mount=type=cache,target=/root/.bun/install/cache bun install --frozen-lockfile --network-concurrency=16
 WORKDIR /app/frontend
 RUN --mount=type=cache,target=/root/.bun/install/cache bun install --frozen-lockfile --network-concurrency=16
@@ -43,10 +45,13 @@ RUN npm run build --prefix frontend
 # Build backend
 RUN npm run build --prefix backend
 
-# Reinstall backend with production deps only for the runtime image
+# Reinstall backend with production deps only for the runtime image. onnxruntime-node (~300 MB) has
+# no build for Alpine's musl, so this image reads receipt photos with Tesseract; the backend image
+# (backend/Dockerfile) has the better reader.
 WORKDIR /app/backend
 RUN --mount=type=cache,target=/root/.bun/install/cache \
-  rm -rf node_modules && bun install --frozen-lockfile --network-concurrency=16 --production
+  rm -rf node_modules && bun install --frozen-lockfile --network-concurrency=16 --production && \
+  rm -rf node_modules/onnxruntime-node
 WORKDIR /app
 
 # Runtime image

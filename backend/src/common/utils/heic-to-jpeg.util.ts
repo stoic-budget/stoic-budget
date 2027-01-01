@@ -7,6 +7,7 @@ import { unlinkAll } from './file-validator.util';
 import { heicCanvas } from './heic-canvas.util';
 import { heicToJpeg } from './heic-decode.util';
 import { heicKindByBytes } from './heic-file.util';
+import { onePhotoAtATime } from './one-photo-at-a-time.util';
 import { resolveUploadsDir } from './uploads.util';
 
 /** The largest HEIC photo read: an iPhone's 24-megapixel default fits, a 48-megapixel "HEIF Max" does not. */
@@ -99,24 +100,21 @@ export async function jpegFromHeic(
 }
 
 /**
- * One photo at a time, from reading the file to the last byte of the JPEG, and
- * at most `MAX_HEIC_WAITING` more waiting. Each photo is turned in a process of
+ * One photo at a time (receipts being read wait in the same queue), from reading
+ * the file to the last byte of the JPEG, and at most `MAX_HEIC_WAITING` more waiting. Each photo is turned in a process of
  * its own that hands its memory back when it ends, so a queue adds no memory;
  * the cap keeps the wait short (about 10 s a photo) and refuses the rest with
  * "busy, try again in a minute" rather than holding requests for minutes.
  */
 export const MAX_HEIC_WAITING = 3;
-let heicQueue: Promise<unknown> = Promise.resolve();
 let heicJobs = 0;
 async function oneHeicAtATime<T>(source: string, job: () => Promise<T>): Promise<T> {
   if (heicJobs > MAX_HEIC_WAITING) {
     return refuse(source, new ServiceUnavailableException(appError('FILE_HEIC_BUSY')));
   }
   heicJobs += 1;
-  const run = heicQueue.then(job, job);
-  heicQueue = run.catch(() => undefined);
   try {
-    return await run;
+    return await onePhotoAtATime(job);
   } finally {
     heicJobs -= 1;
   }

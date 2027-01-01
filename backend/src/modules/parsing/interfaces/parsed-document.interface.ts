@@ -32,6 +32,8 @@ export interface ParsedDocument {
   taxRate?: number;
   subtotal?: number;
   lineItems: LineItem[];
+  /** Lines read off a photo or a scan, which a person has yet to confirm: never used as facts. */
+  draftLineItems?: LineItem[];
   categoryHint?: string;
   paymentMethod?: string;
   documentNumber?: string;

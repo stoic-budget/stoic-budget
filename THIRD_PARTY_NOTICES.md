@@ -167,6 +167,18 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## PP-OCR models
+
+The backend Docker image ships four models at `/opt/ocr-models` that read receipt photos (fetched by
+`backend/scripts/fetch-receipt-models.mjs`, which pins the revision and SHA-256 of each file):
+[PP-OCRv6_small_det](https://huggingface.co/PaddlePaddle/PP-OCRv6_small_det_onnx),
+[PP-OCRv6_small_rec](https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx),
+[eslav_PP-OCRv5_mobile_rec](https://huggingface.co/PaddlePaddle/eslav_PP-OCRv5_mobile_rec_onnx) and
+[cyrillic_PP-OCRv5_mobile_rec](https://huggingface.co/PaddlePaddle/cyrillic_PP-OCRv5_mobile_rec_onnx). They are
+the unmodified ONNX files of the [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) project, by the
+PaddlePaddle authors, under the Apache License 2.0 (its terms are quoted below, under the Tesseract language
+data). Finding and reading the text lines (`backend/src/common/utils/photo-reader`) follows PaddleOCR's own steps.
+
 ## Tesseract OCR language data
 
 The Docker images ship OCR language data at `/opt/tessdata`, and `backend/tessdata/` holds the English and

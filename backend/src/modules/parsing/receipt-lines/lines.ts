@@ -1,0 +1,151 @@
+// What each row is: its amount in the price column, quantity x unit price, its name, its keywords.
+import type { Money } from './money';
+import type { Row } from './rows';
+import * as W from './words';
+
+export type Line = {
+  row: number;
+  text: string;
+  /** The amount in the price column, in cents, signed. */
+  amount?: number;
+  /** The rightmost figure, in the column or not. */
+  last?: number;
+  /** quantity x unit price, when the row states them. */
+  product?: number;
+  name: string;
+  /** Negative amounts on the row besides its own. */
+  less: number[];
+  /** No words of its own: figures, codes, units. */
+  bare: boolean;
+  total: boolean;
+  subtotal: boolean;
+  tax: boolean;
+  discount: boolean;
+  deposit: boolean;
+  payment: boolean;
+  summary: boolean;
+  rounding: boolean;
+  ofWhich: boolean;
+  heading: boolean;
+};
+
+const N = '\\d+(?:[.,]\\d{1,3})?';
+const UNIT = '(?:kg|g|l|ml|szt|шт\\.?|st|stk|pcs|pc|יחידה|ks|db)?';
+const PRICE = '\\d+[.,]\\d{2}';
+const TIMES = '(?:[x×*@хХ]|(?<= )[a](?= ))';
+// "2 x 3,99", "0,708kg*10,99=", "3 @ 2.99"; and the other way round: "267.00*1шт", "13.90 X 2"
+const QTY_FIRST = new RegExp(
+  `(?<![\\d.,])(${N})\\s*${UNIT}\\s*${TIMES}\\s*[€£$₪]?\\s*(${PRICE})(?!\\d)`,
+  'iu',
+);
+const PRICE_FIRST = new RegExp(
+  `(?<![\\d.,])(${PRICE})\\s*${UNIT}\\s*[x×*хХ]\\s*(${N})\\s*${UNIT}(?![\\d]|[.,]\\d)`,
+  'iu',
+);
+
+const num = (s: string) => Number(s.replace(',', '.'));
+
+/** Where line amounts end: the x position most rows' last amount shares. */
+function priceColumn(rows: Row[], width: number): number {
+  const ends = rows.flatMap(r => r.money.slice(-1).map(m => m.xEnd));
+  let best = { x: 0, n: 0 };
+  for (const x of ends) {
+    const n = ends.filter(e => Math.abs(e - x) < 0.06 * width).length;
+    if (n > best.n || (n === best.n && x > best.x)) {
+      best = { x, n };
+    }
+  }
+  return best.x;
+}
+
+function nameOf(text: string, cut: Array<[number, number]>): string {
+  let out = text;
+  for (const [from, to] of [...cut].sort((a, b) => b[0] - a[0])) {
+    out = `${out.slice(0, from)} ${out.slice(to)}`;
+  }
+  return (
+    out
+      .replace(/\d{6,}/g, ' ')
+      // A VAT column between the name and the price.
+      .replace(/(?:НДС|ПДВ)\s*\d{1,2}(?:[.,]\d+)?\s*%/giu, ' ')
+      .replace(/[€£$₪¥₸₴₽=*×@%|]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+  );
+}
+
+/** Whether a name says what was bought, not only how much of it. */
+export const isRealName = (name: string): boolean => {
+  const said = name.replace(W.UNITS, ' ');
+  // Two characters name a thing in Chinese and Japanese ("牛乳"), three letters elsewhere.
+  const cjk = said.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu)?.length ?? 0;
+  return cjk >= 2 || (said.match(/\p{L}/gu)?.length ?? 0) >= 3;
+};
+
+// A Cyrillic receipt is often read with Latin look-alikes inside its words.
+const LOOKALIKE: Record<string, string> = Object.fromEntries(
+  [...'ABCEHKMOPTXYaceopxy'].map((c, i) => [c, 'АВСЕНКМОРТХУасеорху'[i]]),
+);
+const plain = (text: string, cyrillic: boolean) =>
+  cyrillic || /\p{Script=Cyrillic}/u.test(text)
+    ? text.replace(/[A-Za-z]/g, c => LOOKALIKE[c] ?? c)
+    : text;
+
+export function toLines(rows: Row[]): Line[] {
+  if (rows.length === 0) {
+    return [];
+  }
+  const width = Math.max(...rows.map(r => r.x1)) - Math.min(...rows.map(r => r.x0));
+  const column = priceColumn(rows, width);
+  // On a Cyrillic receipt a word such as СУМА may be read wholly in Latin look-alikes.
+  const all = rows.map(r => r.text).join('');
+  const cyrillic =
+    (all.match(/\p{Script=Cyrillic}/gu)?.length ?? 0) > (all.match(/\p{L}/gu)?.length ?? 0) / 2;
+  return rows.map((r, row) => {
+    const qty = QTY_FIRST.exec(r.text);
+    const rev = qty ? null : PRICE_FIRST.exec(r.text);
+    const match = qty ?? rev;
+    let product: number | undefined;
+    let unit: Money | undefined;
+    if (match) {
+      const [q, p] = qty ? [num(match[1]), num(match[2])] : [num(match[2]), num(match[1])];
+      product = Math.round(q * p * 100 + 1e-6);
+      unit = r.money.find(
+        m =>
+          m.from >= match.index &&
+          m.to <= match.index + match[0].length + 1 &&
+          m.cents === Math.round(p * 100),
+      );
+    }
+    const inColumn = r.money.filter(m => m !== unit && m.xEnd > column - 0.13 * width);
+    const last = inColumn.at(-1);
+    const cut: Array<[number, number]> = r.money.map(m => [m.from, m.to]);
+    if (match) {
+      cut.push([match.index, match.index + match[0].length]);
+    }
+    const name = nameOf(r.text, cut);
+    const said = plain(r.text, cyrillic);
+    const is = (a: RegExp, b?: RegExp) => a.test(said) || a.test(r.text) || Boolean(b?.test(said));
+    const subtotal = is(W.SUBTOTAL, W.SUBTOTAL_CJK);
+    return {
+      row,
+      text: r.text,
+      amount: last && (last.negative ? -last.cents : last.cents),
+      product,
+      last: r.money.at(-1)?.cents,
+      less: r.money.filter(m => m.negative && m !== last).map(m => m.cents),
+      name: isRealName(name) ? name : '',
+      bare: !isRealName(name),
+      total: !subtotal && is(W.TOTAL, W.TOTAL_CJK),
+      subtotal,
+      tax: is(W.TAX, W.TAX_CJK),
+      discount: is(W.DISCOUNT, W.DISCOUNT_CJK),
+      deposit: is(W.DEPOSIT),
+      payment: is(W.PAYMENT, W.PAYMENT_CJK),
+      summary: is(W.SUMMARY),
+      rounding: is(W.ROUNDING),
+      ofWhich: is(W.OF_WHICH),
+      heading: W.HEADING.test(r.text),
+    };
+  });
+}

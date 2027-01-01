@@ -1,0 +1,98 @@
+import type { TextBox } from '@/common/utils/photo-reader/photo-job';
+import { readReceiptLines } from '@/modules/parsing/receipt-lines/receipt-lines';
+import { fromBoxes } from '@/modules/parsing/receipt-lines/rows';
+
+const CHAR = 14;
+const WIDTH = 480;
+const ROW = 40;
+
+/**
+ * An invented receipt as the photo reader gives it: a box per text, the left one from the left
+ * edge and the right one ending at the right edge, turned by `tilt` radians as a hand-held photo is.
+ */
+function receipt(rows: (string | [string, string])[], tilt = 0): TextBox[] {
+  const turn = ([x, y]: number[]) => [
+    x * Math.cos(tilt) - y * Math.sin(tilt),
+    x * Math.sin(tilt) + y * Math.cos(tilt),
+  ];
+  const box = (t: string, x0: number, y0: number): TextBox => {
+    const [x1, y1] = [x0 + t.length * CHAR, y0 + 28];
+    return { q: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(turn), t, c: 0.95 };
+  };
+  return rows.flatMap((row, i) => {
+    const [left, right] = typeof row === 'string' ? [row, ''] : row;
+    return [
+      ...(left ? [box(left, 10, i * ROW)] : []),
+      ...(right ? [box(right, WIDTH - right.length * CHAR, i * ROW)] : []),
+    ];
+  });
+}
+
+const read = (rows: (string | [string, string])[], tilt?: number) =>
+  readReceiptLines(fromBoxes(receipt(rows, tilt)));
+
+describe('readReceiptLines', () => {
+  const ROWS: (string | [string, string])[] = [
+    'ACME Store',
+    '18.11.2026 14:05',
+    ['Wireless Buds', '40,00'],
+    ['Charging Case', '10,00'],
+    ['Gift Wrap', '5,50'],
+    ['TOTAL', '55,50'],
+    ['CARD', '55,50'],
+  ];
+  const ITEMS = [
+    { name: 'Wireless Buds', amount: 40 },
+    { name: 'Charging Case', amount: 10 },
+    { name: 'Gift Wrap', amount: 5.5 },
+  ];
+
+  it.each([0, 0.05, -0.05])('reads a list that adds up, tilted by %s', tilt => {
+    expect(read(ROWS, tilt)).toEqual({ outcome: 'checked', total: 55.5, items: ITEMS });
+  });
+
+  it('takes a discount into the list', () => {
+    const rows = [...ROWS];
+    rows.splice(5, 2, ['Discount', '-5,50'], ['TOTAL', '50,00']);
+    const { outcome, total, items } = read(rows);
+
+    expect({ outcome, total }).toEqual({ outcome: 'checked', total: 50 });
+    expect(items.reduce((sum, item) => sum + item.amount, 0)).toBeCloseTo(50);
+  });
+
+  it('gives a list that does not add up as a draft, and by how much', () => {
+    const rows = ROWS.filter(row => row[0] !== 'Charging Case');
+
+    expect(read(rows)).toEqual({
+      outcome: 'draft',
+      total: 55.5,
+      items: [ITEMS[0], ITEMS[2]],
+      difference: 10,
+    });
+  });
+
+  it('gives no total when no line states one and nothing adds up', () => {
+    const { outcome, total } = read(['ACME Store', ['Wireless Buds', '40,00'], ['Charging Case', '10,00']]);
+
+    expect(outcome).not.toBe('checked');
+    expect(total).toBeNull();
+  });
+
+  it('finds nothing where there are no amounts', () => {
+    expect(read(['ACME Store', 'Thank you'])).toEqual({ outcome: 'none', total: null, items: [] });
+    expect(readReceiptLines(fromBoxes([]))).toEqual({ outcome: 'none', total: null, items: [] });
+  });
+
+  it('gives up on a long list that never adds up without holding the server', () => {
+    const many = Array.from({ length: 300 }, (_, i): [string, string] => [
+      // Every sum and tax row is one more place where the list may end.
+      i % 3 ? `Item ${i} Buds` : `VAT ${i}`,
+      `${1 + ((i * 7) % 40)},${10 + ((i * 13) % 90)}`,
+    ]);
+    const started = performance.now();
+    const { outcome } = read([...many, ['TOTAL', '99999,99']]);
+
+    expect(outcome).toBe('draft');
+    expect(performance.now() - started).toBeLessThan(5_000);
+  });
+});

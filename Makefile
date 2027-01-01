@@ -50,7 +50,7 @@ setup: ## Initial setup - copy env files and generate secrets
 
 install: ## Install dependencies (local development)
 	@echo "📦 Installing dependencies..."
-	@cd backend && npm install
+	@cd backend && ONNXRUNTIME_NODE_INSTALL=skip npm install
 	@cd frontend && npm install
 	@echo "✅ Dependencies installed!"
 

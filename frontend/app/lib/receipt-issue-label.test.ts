@@ -13,6 +13,7 @@ const inLanguage = (locale: string): ReceiptIssueLabels => {
     potentialDuplicate: pick(c.potentialDuplicate),
     pagesNotRead: pick(c.pagesNotRead),
     pageUnreadable: pick(c.pageUnreadable),
+    notRead: pick(c.notRead),
     moreThanOneReceipt: pick(c.moreThanOneReceipt),
   };
 };
@@ -27,6 +28,12 @@ describe('receiptIssueLabel', () => {
   it('says which page could not be read and that the rest are missing', () => {
     expect(receiptIssueLabel('scan_page_unreadable:3', en)).toBe(
       'Page 3 could not be read, so pages from 3 on are missing',
+    );
+  });
+
+  it('says that nothing could be read, and what to do about it', () => {
+    expect(receiptIssueLabel('scan_not_read', en)).toBe(
+      'This receipt could not be read; fill it in by hand or upload the photo again',
     );
   });
 

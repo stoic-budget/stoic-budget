@@ -5,7 +5,7 @@ description: What works on a server with no internet access, what needs it, and 
 
 Stoic Budget runs on a server with no route to the internet. Statements are read on your server,
 categories come from your rules and history, and the Docker images carry everything the app needs,
-including the OCR language data for photos and scans.
+including the OCR language data and the models that read photos and scans.
 
 ## Works offline
 
@@ -43,7 +43,8 @@ These were checked on a stack with no route out:
 
 If you run the backend on the host instead of Docker, it has English and Hebrew OCR data. OCR never
 downloads a language: a scan in any other language is read with the languages that are there (English
-when none is) and the backend logs a warning. Fetch every language once with `npm --prefix backend run ocr:data`.
+when none is) and the backend logs a warning. Fetch every language once with `npm --prefix backend run ocr:data`,
+and the models that read receipt photos with `npm --prefix backend run ocr:models`.
 
 ## Setting exchange rates by hand
 

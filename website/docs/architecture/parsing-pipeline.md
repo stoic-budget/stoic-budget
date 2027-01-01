@@ -50,6 +50,27 @@ be previewed, audited, or reprocessed.
    - Pairing counts are recorded in the statement's parsing details when transfers are paired; a pairing failure
      is logged without failing the import
 
+## Receipt photos
+
+A receipt's photo, and a receipt PDF without a text layer, is read by PP-OCR
+(`backend/src/common/utils/photo-reader`), not by Tesseract. Statements are not: their scans keep `OcrService`.
+
+- **One process per photo.** The backend starts a child process, the only place that loads `onnxruntime-node`,
+  and it gives its memory back when it ends. The kernel stops the child first when memory runs out, and a read
+  stops after 120 seconds
+- **One photo at a time** in the whole backend: PP-OCR and Tesseract reads of receipts and HEIC conversion share
+  one queue
+- **The answer is one of four**: the text with its places, a script the models do not know, no text, or not read
+  - Arabic, Hebrew, Hindi and Korean receipts, and photos with no text found, go to Tesseract
+  - A read that was killed, timed out or crashed, or a file neither reader finds text in, leaves the receipt in Review with the `scan_not_read` note, to be
+    filled in by hand
+- **Without the models** (`RECEIPT_OCR_MODELS_PATH`), Tesseract reads every receipt and the backend logs one
+  warning. The combined image (root `Dockerfile`) always does: `onnxruntime-node` has no build for Alpine Linux
+- **Item lines are a draft.** `parsing/receipt-lines` rebuilds the lines from the places of the words. They are
+  stored in `parsedData.draftLineItems`, also when they add up to the total; `parsedData.lineItems` is never filled
+  from a photo or a scan. Splitting, exports and the MCP tools use `lineItems` only
+- Receipts from e-mails and PDFs with a text layer are read from their text and fill `lineItems` as before
+
 ## Error handling
 
 - Parsing errors are captured on the statement and its import session
@@ -60,6 +81,7 @@ be previewed, audited, or reprocessed.
 ## Related code
 
 - `backend/src/modules/parsing`
+- `backend/src/common/utils/photo-reader`
 - `backend/src/modules/import`
 - `backend/src/modules/classification`
 
