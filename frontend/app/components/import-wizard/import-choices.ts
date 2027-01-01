@@ -14,6 +14,8 @@ export interface ImportFrom {
   replaces?: string;
   /** The rows that statement holds now. */
   replacesRows?: number;
+  /** `id` is an investment account a trades file goes into, creating the holdings it names. */
+  investment?: boolean;
 }
 
 /** What the person chose for the sheet besides the column roles. */
@@ -45,11 +47,11 @@ export const initialImportChoices = (
 ): ImportChoices => ({
   currency: account?.currency ?? workspaceCurrency,
   categorize: true,
-  walletId: account?.id ?? '',
+  walletId: account?.investment ? '' : (account?.id ?? ''),
   period: account?.period ?? null,
   heldToPeriod: Boolean(account?.period),
-  investmentAccountId: '',
-  createMissingHoldings: false,
+  investmentAccountId: (account?.investment && account.id) || '',
+  createMissingHoldings: Boolean(account?.investment),
   replacesStatementId: account?.replaces ?? '',
   replacesRows: account?.replacesRows ?? 0,
   confirmedRows: null,
