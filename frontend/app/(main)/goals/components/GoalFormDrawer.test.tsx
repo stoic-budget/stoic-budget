@@ -56,6 +56,38 @@ describe('GoalFormDrawer', () => {
     );
   });
 
+  it.each([
+    ['keeps the stored photo while the cover is untouched', undefined, '/uploads/goal-covers/old.jpg'],
+    ['drops the stored photo once the cover is removed', null, null],
+  ])('%s', (_title, cover, src) => {
+    render(
+      <GoalFormDrawer
+        open
+        title="Edit goal"
+        form={{ name: 'Lisbon trip', targetAmount: 900, targetDate: '', walletId: null, cover }}
+        saving={false}
+        currentCover={{
+          kind: 'photo',
+          url: '/uploads/goal-covers/old.jpg',
+          attribution: null,
+          sourceUrl: null,
+        }}
+        accounts={[]}
+        labels={labels}
+        onChange={vi.fn()}
+        onClose={vi.fn()}
+        onSave={vi.fn()}
+      />,
+    );
+
+    const shown = screen.getByRole('img', { name: 'Cover' }).getAttribute('src');
+    if (src) {
+      expect(shown).toMatch(new RegExp(`${src}$`));
+    } else {
+      expect(shown).toBeNull();
+    }
+  });
+
   it('gives the cover picker the name typed in the form', () => {
     render(
       <GoalFormDrawer
