@@ -248,7 +248,7 @@ docker compose up -d
 
 - **Recommended**: 2 GB RAM, 1–2 vCPU. Idle, the whole stack (backend, frontend, PostgreSQL, Redis) uses about 0.6 GB.
 - **1 GB RAM**: only with `STATEMENT_PARSING_CONCURRENCY=1` in `.env`, and add swap: the OS needs room too. Parsing is slower but does not crash. Test: ten PDFs uploaded at once (four of them scans), backend container capped at 1 GB. The whole stack peaked at 791 MiB at concurrency 1 (178 s) and 930 MiB at 2 (113 s). At 5 the backend ran out of memory and was killed.
-- **Receipt photos**: reading one takes up to about 600 MB for a few seconds, so photos are read one at a time and the last of ten waits about a minute. Test: ten 12-megapixel photos uploaded at once, backend container capped at 1 GB without swap. The container peaked at 831 MiB and did not restart. When memory does run out, only that photo is not read: its receipt says so and waits to be filled in by hand.
+- **Receipt photos**: reading one takes up to about 600 MB (a very large picture up to 800 MB) for a few seconds, so photos are read one at a time and the last of ten waits about a minute. Test: ten 12-megapixel photos uploaded at once, backend container capped at 1 GB without swap. The container peaked at 831 MiB and did not restart. When memory does run out, only that photo is not read: its receipt says so and waits to be filled in by hand.
 - **Disk**: about 2.6 GB for images (backend ~1.6 GB, frontend ~0.6 GB, PostgreSQL and Redis ~0.5 GB), plus the database and uploaded files.
 - **Receipt maps** (optional): several GB of extra disk, and the first start imports map data: minutes for a small country, hours for a large one. See [receipt maps](https://stoic-budget.github.io/stoic-budget/docs/deployment/docker#optional-receipt-maps).
 

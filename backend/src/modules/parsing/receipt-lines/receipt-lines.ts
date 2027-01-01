@@ -110,7 +110,7 @@ type Stretches = {
   spend: (steps: number) => boolean;
 };
 
-// The longest receipt tried (75 rows) took 0.2 million steps; this many take about a second.
+// The receipts tried took 23 thousand steps at most; this many take about half a second.
 const MAX_STEPS = 20_000_000;
 
 /**
