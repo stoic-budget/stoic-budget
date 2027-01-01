@@ -23,14 +23,13 @@ export function InvestmentsTab({ currency, locale, onMetalAdded }: InvestmentsTa
 
   return (
     <>
+      {/* Metals alone have a mix too; the card is nothing while nothing is held. */}
+      <AllocationMixCard locale={locale} excluded={[]} />
       {/* A failed read is not "no accounts": the card stays, and says what it did before. */}
       {accounts.length === 0 && !error ? (
         <HoldingsStart currency={currency} onStatement={setStatement} onMetalAdded={onMetalAdded} />
       ) : (
-        <>
-          <AllocationMixCard locale={locale} excluded={[]} />
-          <InvestmentsCard currency={currency} locale={locale} />
-        </>
+        <InvestmentsCard currency={currency} locale={locale} />
       )}
       {/* Outside the switch: making the account turns the tiles into the list mid-import. */}
       {statement && (

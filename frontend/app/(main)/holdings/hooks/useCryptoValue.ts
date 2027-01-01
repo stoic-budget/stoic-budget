@@ -15,5 +15,10 @@ export function useCryptoValue() {
     enabled: Boolean(workspaceId),
   });
 
-  return { isPending: query.isPending, value: query.data?.portfolioValue ?? null };
+  return {
+    isPending: query.isPending,
+    value: query.data?.portfolioValue ?? null,
+    /** Coins held but outside `value`, having no price. */
+    unpriced: query.data?.unpriced.map(item => item.asset) ?? [],
+  };
 }

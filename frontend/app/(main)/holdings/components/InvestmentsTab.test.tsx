@@ -20,12 +20,19 @@ vi.mock('@/app/(main)/net-worth/hooks/useMetals', () => ({
   useMetals: () => ({ saving: false, addLot: vi.fn() }),
 }));
 vi.mock('@/app/(main)/net-worth/components/AllocationMixCard', () => ({
-  AllocationMixCard: () => null,
+  AllocationMixCard: () => <div data-testid="mix" />,
 }));
 vi.mock('@/app/(main)/net-worth/components/InvestmentsCard', () => ({
   InvestmentsCard: () => <div data-testid="investments" />,
 }));
-vi.mock('@/app/(main)/net-worth/components/AddLotDialog', () => ({ AddLotDialog: () => null }));
+vi.mock('@/app/(main)/net-worth/components/AddLotDialog', () => ({
+  AddLotDialog: ({ open, onAdd }: { open: boolean; onAdd: (input: unknown) => unknown }) =>
+    open ? (
+      <button type="button" onClick={() => onAdd({})}>
+        save lot
+      </button>
+    ) : null,
+}));
 vi.mock('@/app/(main)/net-worth/components/AddAccountDialog', () => ({
   AddAccountDialog: ({
     open,
@@ -74,6 +81,16 @@ describe('InvestmentsTab', () => {
     show();
     expect(screen.getByTestId('holdings-start')).toBeInTheDocument();
     expect(screen.queryByTestId('investments')).toBeNull();
+    // Metals held without an account keep their mix.
+    expect(screen.getByTestId('mix')).toBeInTheDocument();
+  });
+
+  it('goes to the metals once a lot is added from its card', async () => {
+    const onMetalAdded = vi.fn();
+    render(<InvestmentsTab currency="USD" locale="en" onMetalAdded={onMetalAdded} />);
+    fireEvent.click(screen.getByRole('button', { name: /metals/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'save lot' }));
+    await waitFor(() => expect(onMetalAdded).toHaveBeenCalled());
   });
 
   it('shows the accounts once there is one, and on a failed read', () => {
