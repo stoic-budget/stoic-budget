@@ -105,6 +105,7 @@
     "backend": {
       "entry": [
         "src/data-source.ts",
+        "src/common/utils/photo-reader/photo-reader.child.ts",
         "scripts/**/*.{ts,js}",
         "@tests/**/*.ts",
         "vitest.config.mts"
