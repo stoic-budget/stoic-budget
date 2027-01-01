@@ -33,6 +33,30 @@ export function budgetOutcome(
 }
 
 /**
+ * What a row of the budgets import does, the same decision in a dry run and in the import:
+ * created when the category has no budget for that period yet, skipped as unchanged at the same
+ * limit and currency, else updated. `categoryKey` is the category's id, or in a dry run a key for a
+ * category the file would create.
+ */
+export function budgetPreview(
+  byKey: Map<string, Pick<Budget, 'id' | 'limitAmount' | 'currency'>>,
+  categoryKey: string,
+  periodType: BudgetPeriodType,
+  limit: number,
+  stated: string | null | undefined,
+): Pick<RowResult, 'status' | 'reason' | 'id'> {
+  const current = byKey.get(`${categoryKey}|${periodType}`);
+  if (!current) {
+    return { status: 'created' };
+  }
+  const id = current.id ? { id: current.id } : {};
+  const recurrency = !!stated && stated !== current.currency.toUpperCase();
+  return Number(current.limitAmount) === limit && !recurrency
+    ? { status: 'skipped', reason: 'unchanged', ...id }
+    : { status: 'updated', ...id };
+}
+
+/**
  * One budget per category and period: an existing one gets its limit replaced
  * (the old limit kept for undo), an equal one is left alone, else one is created.
  */
@@ -52,11 +76,18 @@ export async function upsertBudget(
   const repo = ctx.manager.getRepository(Budget);
   const key = `${input.categoryId}|${input.periodType}`;
   const current = byKey.get(key);
+  const outcome = budgetPreview(
+    byKey,
+    input.categoryId,
+    input.periodType,
+    input.limit,
+    input.stated,
+  );
   if (current) {
     const recurrency =
       input.stated && input.stated !== current.currency.toUpperCase() ? input.stated : undefined;
-    if (Number(current.limitAmount) === input.limit && !recurrency) {
-      return { status: 'skipped', reason: 'unchanged', id: current.id };
+    if (outcome.status === 'skipped') {
+      return outcome;
     }
     ctx.updated.push({
       kind: 'budget',
