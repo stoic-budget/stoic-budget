@@ -64,7 +64,7 @@ it('does the specific behaviour', () => {
 
 **Step 2: Run test to verify it fails**
 
-Run: `.claude/skills/check/check.sh <checkout> run frontend vitest --run --configLoader runner --fsModuleCache=false <test name>`
+Run: the frontend test `<test name>` with the `check` skill
 Expected: FAIL with "subject is not defined"
 
 **Step 3: Write minimal implementation**

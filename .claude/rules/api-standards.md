@@ -15,7 +15,7 @@ paths:
   - `DELETE`: Remove resource.
 
 ## 2. Response Format
-A success answer is the shape its contract declares (`@SchemaResponse`, see `effect.md`). Some older endpoints still wrap it in `{ success, data }`; new ones follow the contract.
+A success answer is the shape its contract declares (`@SchemaResponse`, see `effect.md`). Some older endpoints wrap it in `{ data }` or add `success`; new ones follow the contract.
 
 Error responses (`HttpExceptionFilter`):
 ```json
@@ -24,7 +24,7 @@ Error responses (`HttpExceptionFilter`):
     "code": "ERROR_CODE_STRING",
     "message": "Human readable message",
     "params": { ... },
-    "details": [ ... ]
+    "details": { ... }
   },
   "requestId": "...",
   "traceId": "...",
@@ -32,6 +32,8 @@ Error responses (`HttpExceptionFilter`):
   "path": "/api/v1/..."
 }
 ```
+
+The OAuth endpoints are the exception: they answer `{ error, error_description }` as the OAuth standard requires (`mcp-oauth/oauth-error.ts`).
 
 ## 3. Documentation (OpenAPI)
 - The contracts in `packages/contracts` describe request and response shapes.

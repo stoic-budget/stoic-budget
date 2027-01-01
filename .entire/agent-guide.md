@@ -5,6 +5,9 @@ orientation with:
 
     entire brain brief "<task>" --json
 
+Run it before deciding the task does not need it: what the brief adds is the part
+you do not already know about.
+
 Questions about why something is the way it is, what was decided, or what was
 tried before are answered by durable memories. Retrieve them directly; the brief's
 memories section is a sample, not the search:
