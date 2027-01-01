@@ -2,6 +2,7 @@
 
 import { Alert, InputAdornment } from '@mui/material';
 import type React from 'react';
+import { useState } from 'react';
 import { Input } from '@/app/components/ui/input';
 import { Select } from '@/app/components/ui/select';
 import { useIntlayer } from '@/app/i18n';
@@ -47,6 +48,11 @@ export function UnitSelect({
   );
 }
 
+/** A typed adjustment in percent; empty, zero or unreadable is none. */
+function readAdjustment(text: string): number | undefined {
+  return text === '' ? undefined : Number(text) || undefined;
+}
+
 /**
  * A line's discount (negative) or surcharge (positive), in percent of quantity
  * × unit price. Empty is neither.
@@ -64,6 +70,10 @@ export function LineAdjustmentInput({
   onChange: (adjustmentPercent: number | undefined) => void;
 }): React.ReactElement {
   const t = useIntlayer('einvoiceFields');
+  // What was typed stays while it means the value: "-0" on the way to -0.5 reads as
+  // none, and showing the value instead would empty the field and drop the minus.
+  const [typed, setTyped] = useState('');
+  const shown = readAdjustment(typed) === value ? typed : value ? String(value) : '';
   return (
     <Input
       type="number"
@@ -74,14 +84,15 @@ export function LineAdjustmentInput({
       endAdornment={<InputAdornment position="end">%</InputAdornment>}
       aria-label={t.lineAdjustment.value}
       title={t.lineAdjustment.value}
-      value={value ? String(value) : ''}
+      value={shown}
       disabled={disabled}
       error={Boolean(errorId)}
       aria-invalid={errorId ? true : undefined}
       aria-describedby={errorId}
-      onChange={event =>
-        onChange(event.target.value === '' ? undefined : Number(event.target.value) || undefined)
-      }
+      onChange={event => {
+        setTyped(event.target.value);
+        onChange(readAdjustment(event.target.value));
+      }}
       style={{ marginTop: 4 }}
     />
   );
