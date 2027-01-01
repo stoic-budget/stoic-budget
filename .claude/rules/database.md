@@ -12,10 +12,11 @@ paths:
 ## 2. Data Integrity
 - **Foreign Keys**: Always use foreign key constraints. Do not rely on application-level integrity only.
 - **Transactions**: State-changing operations involving multiple tables must be wrapped in a database transaction.
-- **Audit Logs**: Any change to a ledger balance or critical setting must be logged in an immutable `audit_logs` table.
+- **Audit Logs**: Any change to a ledger balance or critical setting must be logged in the immutable `audit_events` table.
 
 ## 3. Financial Record Rules (Ledger)
-- **Immutability**: Once a transaction is confirmed, it should be immutable. Corrections must be handled via reversal/adjustment entries, not by editing the original record.
+- **Posted journal entries are immutable**: correct one with a reversal (`ledger-entries.service.ts`), never by editing or deleting it.
+- **Confirmed transactions can be edited**: `TransactionsService.update` checks `assertEditAllowed` and `assertTaxEditable` and writes an undoable before/after audit event. A new write path applies the same checks and writes the same event.
 - **Concurrency Control**: Use **Optimistic Locking** (version column) or **Pessimistic Locking** (`SELECT FOR UPDATE`) for balance updates to prevent race conditions.
 - **Double-Entry Consistency**: Ensure that every debit has a corresponding credit across accounts.
 
