@@ -11,8 +11,8 @@ import { GoalMonthNote } from './GoalMonthNote';
 import { useIsWideSection } from './section-span';
 import { CardEmpty, CardLink, DashboardCard } from './ui';
 
-/** A goal is about three rows tall: three of them match the five-row cards beside. */
-const HALF_GOALS = 3;
+/** A goal is a tall block: two of them are about as tall as a five-row card beside. */
+const HALF_GOALS = 2;
 
 interface GoalsProgressCardProps {
   /** The month the dashboard is showing, `YYYY-MM`. */

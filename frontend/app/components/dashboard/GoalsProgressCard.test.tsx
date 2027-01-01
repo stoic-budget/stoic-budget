@@ -172,7 +172,7 @@ describe('GoalsProgressCard', () => {
   });
 
   it.each([
-    [6, 3],
+    [6, 2],
     [12, 4],
   ])('at %i columns draws %i of four goals', async (span, shown) => {
     apiGet.mockResolvedValue({
