@@ -17,6 +17,8 @@ const PAGE_TEXT: Record<number, string> = {
   1: 'ACME Store\n18.11.2026\nWireless Buds 40.00\nCharging Case 10.00',
   2: 'Gift wrap 5.00\nTOTAL 55.00 USD',
 };
+/** Which of the pages OCR makes out; none of them is a scan that could not be read. */
+let readable = true;
 const PAGE_COUNT = 8;
 const NOTE = `scan_pages_not_read:${OcrService.MAX_SCANNED_PDF_PAGES}:${PAGE_COUNT}`;
 
@@ -40,7 +42,7 @@ describe('a long scanned receipt says which pages were read', () => {
     vi.spyOn(moduleFixture.get(OcrService), 'extractTextFromImage').mockImplementation(
       async image => {
         const page = Number(/^page-(\d+)$/.exec(image.toString())?.[1]);
-        const text = PAGE_TEXT[page] ?? '';
+        const text = (readable && PAGE_TEXT[page]) || '';
         return { text, confidence: text ? 0.9 : 0, language: 'eng', preprocessed: true };
       },
     );
@@ -87,5 +89,47 @@ describe('a long scanned receipt says which pages were read', () => {
     await auth(api().post(`/statements/${statementId}/recheck`)).expect(200);
     const rechecked = await auth(api().get(`/statements/${statementId}`)).expect(200);
     expect((rechecked.body.data ?? rechecked.body).parsingDetails.warnings).toContain(NOTE);
+  });
+
+  it('reads a scan that could not be read again when its file is uploaded again', async () => {
+    const pdf = await PDFDocument.create();
+    pdf.addPage([300, 400]).drawRectangle({ x: 20, y: 20, width: 50, height: 50 });
+    const bytes = Buffer.from(await pdf.save());
+    const upload = async () => {
+      const answer = await auth(api().post('/statements/upload-receipt'))
+        .attach('files', bytes, { filename: 'again.pdf', contentType: 'application/pdf' })
+        .expect(201);
+      const id: string = answer.body.data[0].id;
+      const receipts = await dataSource.query(
+        'SELECT parsed_data, deleted_at FROM receipts WHERE statement_id = $1',
+        [id],
+      );
+      expect(receipts).toHaveLength(1);
+      return { id, receipt: receipts[0] };
+    };
+
+    readable = false;
+    const unread = await upload();
+    expect(unread.receipt.parsed_data.validationIssues).toContain('scan_not_read');
+    expect((await upload()).id).toBe(unread.id);
+
+    readable = true;
+    PAGE_TEXT[1] += '\nTOTAL 50.00 USD';
+    const read = await upload();
+    expect(read.id).not.toBe(unread.id);
+    expect(read.receipt.parsed_data).toMatchObject({ amount: 50, currency: 'USD' });
+    expect((await upload()).id).toBe(read.id);
+
+    // The unread document waits in the trash, and only the read one is live.
+    const live = await dataSource.query(
+      'SELECT id FROM statements WHERE workspace_id = $1 AND file_name = $2 AND deleted_at IS NULL',
+      [workspaceId, 'again.pdf'],
+    );
+    expect(live).toEqual([{ id: read.id }]);
+    const [old] = await dataSource.query(
+      'SELECT deleted_at FROM receipts WHERE statement_id = $1',
+      [unread.id],
+    );
+    expect(old.deleted_at).not.toBeNull();
   });
 });

@@ -10,10 +10,12 @@ import type { PhotoAnswer, PhotoJob, PhotoResult } from './photo-job';
 
 /**
  * What reading one photo gave: its lines of text with their places; a script the models do not
- * know, or nothing read surely; (next to) no text at all; or a read that did not finish (killed,
- * timed out, crashed), which says nothing about the photo.
+ * know, nothing read surely or a picture format it cannot open; (next to) no text at all; a reader
+ * that cannot run on this system; or a read that did not finish (killed, timed out, crashed),
+ * which says nothing about the photo.
  */
-export type PhotoReading = Exclude<PhotoResult, { kind: 'failed' }> | { kind: 'failed' };
+export type PhotoReading =
+  Exclude<PhotoResult, { reason: string }> | { kind: 'unavailable' | 'failed' };
 
 // A stuck read would hold the queue; the slowest receipt measured took 14 s on a busy machine.
 const READ_TIMEOUT_MS = 120_000;
@@ -37,6 +39,7 @@ export function photoModelsDir(env: NodeJS.ProcessEnv = process.env): string {
 }
 
 let warned = false;
+let warnedUnavailable = false;
 
 /** Whether the models are there. Without them receipts are read by Tesseract, said once in the log. */
 export function photoReaderReady(): boolean {
@@ -109,7 +112,15 @@ function readInChild(image: Buffer): Promise<PhotoReading> {
     // Answered once the child has gone, so its memory is back before the next photo.
     child.once('close', (code, signal) => {
       const answer = parseAnswer(Buffer.concat(chunks));
-      if (answer?.kind === 'failed') {
+      if (answer?.kind === 'unavailable') {
+        if (!warnedUnavailable) {
+          warnedUnavailable = true;
+          logger.warn(
+            `The reader of receipt photos does not run on this system, it failed ${answer.reason}; reading them with Tesseract, which misses most item lines`,
+          );
+        }
+        settle({ kind: 'unavailable' }, 'left to Tesseract', answer.peakMemoryKb);
+      } else if (answer?.kind === 'failed') {
         const outcome = `not read: the reader failed ${answer.reason}`;
         settle({ kind: 'failed' }, outcome, answer.peakMemoryKb);
       } else if (answer) {

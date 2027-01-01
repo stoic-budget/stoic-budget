@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const Module = require('node:module');
 
-const { then, texts = [], sure = 0.95, log } = JSON.parse(process.env.FAKE_ORT);
+const { then, missing, texts = [], sure = 0.95, log } = JSON.parse(process.env.FAKE_ORT);
 const CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,-';
 
 const detect = ({ data, dims: [, , h, w] }) => {
@@ -56,8 +56,12 @@ const fake = {
 const load = Module._load;
 Module._load = function (name, ...rest) {
   if (name !== 'onnxruntime-node') return load.call(this, name, ...rest);
+  if (missing) throw Object.assign(new Error('no such build'), { code: 'ERR_DLOPEN_FAILED' });
   // What the real library would find when it loads.
-  if (log) fs.writeFileSync(log, JSON.stringify(process.env));
+  const oomScoreAdj = fs.existsSync('/proc/self/oom_score_adj')
+    ? fs.readFileSync('/proc/self/oom_score_adj', 'utf8').trim()
+    : undefined;
+  if (log) fs.writeFileSync(log, JSON.stringify({ ...process.env, oomScoreAdj }));
   return fake;
 };
 module.exports = { CHARS };

@@ -4,6 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { Logger } from '@nestjs/common';
 import sharp from 'sharp';
+import { onePhotoAtATime } from '@/common/utils/one-photo-at-a-time.util';
 import { MODEL_FILES } from '@/common/utils/photo-reader/models';
 import { photoReaderReady, readPhoto } from '@/common/utils/photo-reader/read-photo';
 
@@ -39,13 +40,13 @@ const CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,-
 const TEXTS = ['Wireless Buds', '40.00', 'Charging Case', '10.00', 'TOTAL', '50.00'];
 
 /** White paper with a dark bar where each text is; its grey says which one. */
-function picture(): Promise<Buffer> {
+function picture(extra = ''): Promise<Buffer> {
   const bars = TEXTS.map((_, i) => {
     const grey = 10 + 20 * i;
     const [x, width] = i % 2 ? [300, 80] : [20, 200];
     return `<rect x="${x}" y="${20 + 80 * Math.floor(i / 2)}" width="${width}" height="32" fill="rgb(${grey},${grey},${grey})"/>`;
   });
-  const svg = `<svg width="416" height="256"><rect width="416" height="256" fill="#fff"/>${bars.join('')}</svg>`;
+  const svg = `<svg width="416" height="256"><rect width="416" height="256" fill="#fff"/>${bars.join('')}${extra}</svg>`;
   return sharp(Buffer.from(svg)).png().toBuffer();
 }
 
@@ -89,6 +90,14 @@ describe('reading a photo in a process of its own', () => {
     const [x, y] = boxes.find(box => box.t === 'TOTAL')?.q[0] ?? [];
     expect(x).toBeLessThan(20);
     expect(y).toBeGreaterThan(140);
+  }, 60_000);
+
+  it('reads past a stamp set at 45 degrees', async () => {
+    const stamp = '<rect x="236" y="90" width="36" height="36" fill="rgb(150,150,150)" transform="rotate(-45 254 108)"/>';
+    const reading = await readPhoto(await picture(stamp));
+
+    const boxes = reading.kind === 'read' ? reading.boxes : [];
+    expect(boxes.map(box => box.t)).toEqual(expect.arrayContaining(TEXTS));
   }, 60_000);
 
   it('turns telemetry off before the library loads, and hands over none of the settings', async () => {
@@ -138,8 +147,40 @@ describe('reading a photo in a process of its own', () => {
     expect(() => process.kill(child.pid as number, 0)).toThrow();
   }, 60_000);
 
-  it('is not read when the file is no picture', async () => {
-    expect(await readPhoto(Buffer.from('not a picture'))).toEqual({ kind: 'failed' });
+  it('leaves a picture format it cannot open to Tesseract, and a broken picture unread', async () => {
+    expect(await readPhoto(Buffer.from('BM, a bitmap say'))).toEqual({ kind: 'unsupported' });
+    expect(await readPhoto(image.subarray(0, 200))).toEqual({ kind: 'failed' });
+  }, 60_000);
+
+  it('leaves photos to Tesseract where the library does not load, said once', async () => {
+    child.fake = { missing: true };
+    expect(await readPhoto(image)).toEqual({ kind: 'unavailable' });
+    expect(await readPhoto(image)).toEqual({ kind: 'unavailable' });
+    expect(logged().filter(line => line.includes('ERR_DLOPEN_FAILED'))).toHaveLength(1);
+  }, 60_000);
+
+  it('reads one photo at a time, and waits for whatever else holds a photo', async () => {
+    let done = () => {};
+    const other = onePhotoAtATime(() => new Promise<void>(resolve => (done = resolve)));
+    child.pid = undefined;
+    const first = readPhoto(image);
+    const second = readPhoto(image);
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(child.pid).toBeUndefined();
+
+    done();
+    await other;
+    await vi.waitFor(() => expect(child.pid).toBeDefined());
+    const reading = child.pid;
+    await first;
+    expect(child.pid).toBe(reading);
+    await second;
+    expect(child.pid).not.toBe(reading);
+  }, 60_000);
+
+  it.runIf(process.platform === 'linux')('is the first process to go when memory runs out', async () => {
+    await readPhoto(image);
+    expect(JSON.parse(fs.readFileSync(`${path.join(dir, 'env.json')}`, 'utf8')).oomScoreAdj).toBe('1000');
   }, 60_000);
 
   it('says once that the models are missing', () => {

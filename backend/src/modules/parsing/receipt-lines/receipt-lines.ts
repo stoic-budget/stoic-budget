@@ -101,29 +101,49 @@ function targets(lines: Line[], total: number): Target[] {
 
 const sum = (items: Entry[]) => items.reduce((s, i) => s + i.cents, 0);
 
-type Reading = { items: Entry[]; cents: number; priced: boolean };
-type ReadStretch = (start: number, end: number, option: number) => Reading;
+type Reading = { cents: number; priced: boolean };
+type Stretches = {
+  /** What a stretch of rows comes to. */
+  sumOf: (start: number, end: number, option: number) => Reading;
+  itemsOf: (start: number, end: number, option: number) => Entry[];
+  /** Counts work against the limit; false once it is used up. */
+  spend: (steps: number) => boolean;
+};
+
+// The longest receipt tried (75 rows) took 0.2 million steps; this many take about a second.
+const MAX_STEPS = 20_000_000;
 
 /**
- * Every total is tried on the same stretches of rows, so each is read once: a long list would
- * otherwise hold the server for minutes.
+ * Every total is tried on the same stretches of rows, so each is summed once. The search runs in
+ * the backend itself and grows with the cube of the rows: without the limit a crafted scan of a few
+ * pages would hold the server, or use up its memory. Past the limit nothing adds up.
  */
-function stretches(lines: Line[]): ReadStretch {
+function stretches(lines: Line[]): Stretches {
   const known = new Map<number, Reading>();
-  return (start, end, option) => {
+  let left = MAX_STEPS;
+  const spend = (steps: number) => {
+    left -= steps;
+    return left > 0;
+  };
+  const itemsOf = (start: number, end: number, option: number) => {
+    spend(end - start);
+    return entries(lines, start, end, OPTIONS[option]);
+  };
+  const sumOf = (start: number, end: number, option: number) => {
     const key = (start * (lines.length + 1) + end) * OPTIONS.length + option;
     let reading = known.get(key);
     if (!reading) {
-      const items = entries(lines, start, end, OPTIONS[option]);
-      reading = { items, cents: sum(items), priced: items.some(i => i.cents > 0) };
+      const items = itemsOf(start, end, option);
+      reading = { cents: sum(items), priced: items.some(i => i.cents > 0) };
       known.set(key, reading);
     }
     return reading;
   };
+  return { sumOf, itemsOf, spend };
 }
 
 /** A sum before tax counts only when it is printed on a row of its own, not as one of the goods. */
-const reaches = (lines: Line[], { items, cents }: Reading, wanted: Target[]) =>
+const reaches = (lines: Line[], items: Entry[], cents: number, wanted: Target[]) =>
   wanted.some(
     w =>
       w.cents === cents &&
@@ -136,8 +156,10 @@ const headerOnly = (lines: Line[], start: number) =>
     .length <= 1;
 
 /** The first reading that adds up. `named`: every line must say what it is. */
-function search(lines: Line[], read: ReadStretch, total: Total, named: boolean): Entry[] | null {
+function search(lines: Line[], read: Stretches, total: Total, named: boolean): Entry[] | null {
   const wanted = targets(lines, total.cents);
+  const sums = new Set(wanted.map(w => w.cents));
+  read.spend(lines.length);
   const starts = [0];
   // Header rows that carry a number may precede the first item.
   for (let i = 0; i < lines.length && starts.length < 8; i += 1) {
@@ -154,16 +176,19 @@ function search(lines: Line[], read: ReadStretch, total: Total, named: boolean):
         continue;
       }
       for (let option = 0; option < OPTIONS.length; option += 1) {
-        const reading = read(start, end, option);
-        if (!reading.priced) {
+        if (!read.spend(1)) {
+          return null;
+        }
+        const { cents, priced } = read.sumOf(start, end, option);
+        // A reduction printed on the closing row itself ("discount 0.05-  to pay 60.50").
+        const less = lines[end].less.find(c => Math.abs(total.cents - cents) === c);
+        if (!priced || (!sums.has(cents) && less === undefined)) {
           continue;
         }
-        const { items, cents } = reading;
-        // A reduction printed on the closing row itself ("discount 0.05-  to pay 60.50").
-        const exact = reaches(lines, reading, wanted);
-        const closing = exact
-          ? undefined
-          : lines[end].less.find(c => Math.abs(total.cents - cents) === c);
+        const items = read.itemsOf(start, end, option);
+        read.spend(lines.length * wanted.length);
+        const exact = reaches(lines, items, cents, wanted);
+        const closing = exact ? undefined : less;
         if (!exact && closing === undefined) {
           continue;
         }

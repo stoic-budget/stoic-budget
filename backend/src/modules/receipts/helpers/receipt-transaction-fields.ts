@@ -8,6 +8,7 @@ import {
   TransactionType,
 } from '../../../entities/transaction.entity';
 import { bookedAmountOf } from '../../e-invoices/einvoice-summary';
+import { NOT_READ_NOTE } from '../../parsing/helpers/scan-reading-notes.helper';
 
 /**
  * The row a receipt books, from its fields as they stand. Without a date the
@@ -86,6 +87,10 @@ export function withReceiptEdits(
   const amountEdited = edits.amount !== undefined && cents(edits.amount) !== cents(parsed?.amount);
   if (amountEdited && next.einvoice) {
     next.einvoice = { ...next.einvoice, amountDue: null, prepaid: null };
+  }
+  // "Could not be read, fill it in" has been done once the amount and the date are there.
+  if (next.amount && next.date && next.validationIssues?.includes(NOT_READ_NOTE)) {
+    next.validationIssues = next.validationIssues.filter(issue => issue !== NOT_READ_NOTE);
   }
   return next;
 }

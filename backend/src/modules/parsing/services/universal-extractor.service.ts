@@ -23,7 +23,8 @@ import {
   withRegisterTotal,
 } from '../../../common/utils/receipt-figures.util';
 import { purchaseLines } from '../helpers/page-number-line.helper';
-import { documentOfScan, emptyDocument, sureTotal } from '../helpers/scanned-document.helper';
+import { documentOfScan, emptyDocument } from '../helpers/scanned-document.helper';
+import { settledList } from '../helpers/settled-receipt-list.helper';
 import type {
   DocumentType,
   LineItem,
@@ -123,23 +124,21 @@ export class UniversalExtractorService {
     const lines = purchaseLines(text);
 
     const amount = await this.extractAmountWithCurrency(lines, text);
-    const statedCurrency = amount?.currency || this.extractCurrency(text);
+    const list = settledList(context.receiptLines, text, amount, t => this.extractCurrency(t));
     // Only what the document states: without it the workspace's currency
     // applies downstream, not the installation's USD (#685).
-    const currency = statedCurrency;
+    const currency = list ? list.currency : amount?.currency || this.extractCurrency(text);
     const documentDate = findDocumentDate(text, {
       // The currency the page states, not the fallback: that says nothing about the document.
-      monthFirst: statedCurrency === 'USD' || US_DOCUMENT_PATTERN.test(text),
+      monthFirst: currency === 'USD' || US_DOCUMENT_PATTERN.test(text),
     });
     const date = documentDate?.date;
     const vendor = this.extractVendor(lines, context.sender, text);
     const merchantAddress = extractMerchantAddress(lines);
     const tax = readTaxFigure(text);
     const subtotal = readSubtotalFigure(text);
-    const totalAmount = context.receiptLines
-      ? sureTotal(context.receiptLines, amount?.amount)
-      : amount?.amount;
-    const lineItems = context.receiptLines ? [] : await this.extractLineItems(lines, totalAmount);
+    const totalAmount = list ? list.total : amount?.amount;
+    const lineItems = list ? [] : await this.extractLineItems(lines, totalAmount);
 
     const transactionType = this.typeDetector.detect({
       text,
@@ -177,6 +176,7 @@ export class UniversalExtractorService {
       taxRate,
       subtotal,
       lineItems,
+      draftLineItems: list?.items,
       confidence: this.calculateOverallConfidence(fieldConfidence),
       extractionMethod: 'regex',
       rawText: text,

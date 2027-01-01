@@ -34,6 +34,8 @@ describe('ReceiptStatementService', () => {
   let taxRateRepository: Repository<TaxRate>;
   let workspaceMemberRepository: Repository<WorkspaceMember>;
   let receiptsService: ReceiptsService;
+  /** The receipt of the document already filed from the same file. */
+  const filedReceipt = vi.fn();
 
   const mockUser: Partial<User> = {
     id: '1',
@@ -55,7 +57,7 @@ describe('ReceiptStatementService', () => {
             save: vi.fn(),
             update: vi.fn(),
             findOne: vi.fn(),
-            manager: { transaction: vi.fn() },
+            manager: { transaction: vi.fn(), getRepository: () => ({ findOne: filedReceipt }) },
           },
         },
         {
@@ -146,6 +148,7 @@ describe('ReceiptStatementService', () => {
     } as TaxRate);
 
     vi.spyOn(statementRepository, 'findOne').mockResolvedValue(null);
+    filedReceipt.mockResolvedValue(null);
     (statementRepository.manager.transaction as Mock).mockImplementation(
       async (work: (manager: unknown) => unknown) =>
         work({ query: vi.fn(), getRepository: () => statementRepository }),
@@ -557,6 +560,70 @@ describe('ReceiptStatementService', () => {
         jpeg,
         expect.objectContaining({ path: '/tmp/IMG_0001.HEIC' }),
       ]);
+    });
+
+    describe('when its photo could not be read before', () => {
+      const unread = {
+        id: 'receipt-unread',
+        parsedData: { validationIssues: ['scan_not_read'] },
+        transactionId: null,
+      };
+      const again = (parsedData: Record<string, unknown>) => {
+        // Live until it is trashed.
+        vi.spyOn(statementRepository, 'findOne').mockImplementation(async () =>
+          vi.mocked(receiptsService.delete).mock.calls.some(([id]) => id === 'receipt-unread')
+            ? null
+            : filed,
+        );
+        vi.spyOn(statementRepository, 'create').mockImplementation((input: any) => input);
+        vi.spyOn(statementRepository, 'save').mockResolvedValue({ id: 'stmt-read' } as any);
+        vi.spyOn(transactionRepository, 'create').mockImplementation((input: any) => input);
+        vi.spyOn(transactionRepository, 'save').mockImplementation(async (input: any) => input);
+        vi.spyOn(receiptsService, 'createFromScan').mockResolvedValue({
+          id: 'receipt-again',
+          status: ReceiptStatus.NEEDS_REVIEW,
+          subject: 'invoice.pdf',
+          parsedData,
+          metadata: {},
+        } as any);
+        return service.createFromReceiptScan({
+          user: mockUser as User,
+          workspaceId: 'ws-1',
+          files: [file],
+        });
+      };
+
+      it('reads it again and puts the unread document in the trash', async () => {
+        filedReceipt.mockResolvedValue(unread);
+        const result = await again({ amount: 5, currency: 'USD', vendor: 'ACME Store' });
+
+        expect(result).toEqual([expect.objectContaining({ id: 'stmt-read' })]);
+        expect(receiptsService.delete).toHaveBeenCalledTimes(1);
+        expect(receiptsService.delete).toHaveBeenCalledWith('receipt-unread', 'ws-1', '1');
+      });
+
+      it('keeps the one document when it cannot be read this time either', async () => {
+        filedReceipt.mockResolvedValue(unread);
+        const result = await again(unread.parsedData);
+
+        expect(result).toEqual([filed]);
+        expect(receiptsService.delete).toHaveBeenCalledTimes(1);
+        expect(receiptsService.delete).toHaveBeenCalledWith('receipt-again', 'ws-1', '1', {
+          permanent: true,
+        });
+        expect(statementRepository.save).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ['filled in by hand', { parsedData: { ...unread.parsedData, amount: 5 } }],
+        ['attached to a bank row', { transactionId: 'row-1' }],
+      ])('leaves it alone once it was %s', async (_case, since) => {
+        filedReceipt.mockResolvedValue({ ...unread, ...since });
+
+        expect(await again({ amount: 5 })).toEqual([filed]);
+        expect(receiptsService.createFromScan).not.toHaveBeenCalled();
+        expect(receiptsService.delete).not.toHaveBeenCalled();
+      });
     });
 
     it('drops its own copy when the same file was filed while it was being read', async () => {

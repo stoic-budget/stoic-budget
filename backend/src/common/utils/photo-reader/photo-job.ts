@@ -13,7 +13,7 @@ export type PhotoResult =
   | { kind: 'read'; height: number; boxes: TextBox[] }
   | { kind: 'unsupported' }
   | { kind: 'blank' }
-  | { kind: 'failed'; reason: string };
+  | { kind: 'unavailable' | 'failed'; reason: string };
 
 /** With the most memory the process held. */
 export type PhotoAnswer = PhotoResult & { peakMemoryKb: number };

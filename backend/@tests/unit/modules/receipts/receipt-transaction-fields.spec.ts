@@ -40,3 +40,15 @@ describe('withReceiptEdits and the lines read off a photo', () => {
     expect(withReceiptEdits({}, { draftLineItems: sent }, 'EUR').draftLineItems).toBeUndefined();
   });
 });
+
+describe('withReceiptEdits and a photo that could not be read', () => {
+  const unread = { validationIssues: ['scan_not_read', 'date_order_guessed:2026-07-08:2026-08-07'] };
+  const issuesAfter = (edits: Record<string, unknown>) =>
+    withReceiptEdits(unread, edits, 'EUR').validationIssues;
+
+  it('says so until the amount and the date are filled in', () => {
+    expect(issuesAfter({ amount: 40 })).toContain('scan_not_read');
+    expect(issuesAfter({ date: '2026-11-18' })).toContain('scan_not_read');
+    expect(issuesAfter({ amount: 40, date: '2026-11-18' })).toEqual([unread.validationIssues[1]]);
+  });
+});

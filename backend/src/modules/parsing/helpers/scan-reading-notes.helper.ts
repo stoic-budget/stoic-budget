@@ -1,8 +1,8 @@
 /**
- * What a reading of a scanned PDF left out, kept with the receipt's
+ * What a reading of a receipt's photo or scan left out, kept with the receipt's
  * validation issues as a code the app turns into words in the reader's
  * language: `scan_pages_not_read:<read>:<total>`,
- * `scan_page_unreadable:<page>` and `scan_more_than_one_receipt`.
+ * `scan_page_unreadable:<page>`, `scan_more_than_one_receipt` and `scan_not_read`.
  */
 export const pagesNotReadNote = (read: number, total: number) =>
   `scan_pages_not_read:${read}:${total}`;

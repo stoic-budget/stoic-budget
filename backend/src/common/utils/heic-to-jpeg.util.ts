@@ -100,13 +100,14 @@ export async function jpegFromHeic(
 }
 
 /**
- * One photo at a time (receipts being read wait in the same queue), from reading
- * the file to the last byte of the JPEG, and at most `MAX_HEIC_WAITING` more waiting. Each photo is turned in a process of
- * its own that hands its memory back when it ends, so a queue adds no memory;
- * the cap keeps the wait short (about 10 s a photo) and refuses the rest with
- * "busy, try again in a minute" rather than holding requests for minutes.
+ * One photo at a time, from reading the file to the last byte of the JPEG, and at
+ * most `MAX_HEIC_WAITING` more waiting. Each photo is turned in a process of its
+ * own that hands its memory back when it ends, so a queue adds no memory. Receipts
+ * being read stand in the same queue, so a wait is a minute or two at worst as a
+ * rule (about 10 s a photo); past the cap the answer is "busy, try again in a
+ * minute". Ten photos sent at once all get through.
  */
-export const MAX_HEIC_WAITING = 3;
+export const MAX_HEIC_WAITING = 9;
 let heicJobs = 0;
 async function oneHeicAtATime<T>(source: string, job: () => Promise<T>): Promise<T> {
   if (heicJobs > MAX_HEIC_WAITING) {

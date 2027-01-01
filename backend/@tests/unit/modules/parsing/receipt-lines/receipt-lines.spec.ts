@@ -83,16 +83,21 @@ describe('readReceiptLines', () => {
     expect(readReceiptLines(fromBoxes([]))).toEqual({ outcome: 'none', total: null, items: [] });
   });
 
-  it('gives up on a long list that never adds up without holding the server', () => {
-    const many = Array.from({ length: 300 }, (_, i): [string, string] => [
-      // Every sum and tax row is one more place where the list may end.
-      i % 3 ? `Item ${i} Buds` : `VAT ${i}`,
+  it.each([
+    // Every sum and tax row is one more place where the list may end, and one more sum to try.
+    ['tax rows between', (i: number) => (i % 2 ? `Item ${i} Buds` : `VAT ${i}`)],
+    ['totals between', (i: number) => (i % 2 ? `Item ${i} Buds` : `TOTAL ${i}`)],
+  ])('gives up on a long list with %s without holding the server or its memory', (_case, name) => {
+    const many = Array.from({ length: 1000 }, (_, i): [string, string] => [
+      name(i),
       `${1 + ((i * 7) % 40)},${10 + ((i * 13) % 90)}`,
     ]);
+    const before = process.memoryUsage().heapUsed;
     const started = performance.now();
     const { outcome } = read([...many, ['TOTAL', '99999,99']]);
 
     expect(outcome).toBe('draft');
     expect(performance.now() - started).toBeLessThan(5_000);
+    expect(process.memoryUsage().heapUsed - before).toBeLessThan(200_000_000);
   });
 });

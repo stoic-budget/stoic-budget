@@ -32,7 +32,7 @@ const TESSERACT_ONLY = new Set(['ara', 'heb', 'hin', 'kor']);
 
 /**
  * Reads receipts from photos and scanned PDFs, one at a time in the whole backend. PP-OCR reads
- * them; Tesseract takes the scripts it does not know, and everything where its models are missing.
+ * them; Tesseract takes the scripts it does not know, and everything where it cannot run.
  * Bank statements are not read here: they keep Tesseract.
  */
 export class ReceiptScanReader {
@@ -68,7 +68,8 @@ export class ReceiptScanReader {
 
   /**
    * The first pages, one at a time, with the same limits and notes as `OcrService.readPdfPages`.
-   * Null when the first page is in a script only Tesseract knows, or has nothing to read.
+   * Null when the first page is Tesseract's: a script only it knows, nothing to read, or a photo
+   * reader that does not run here.
    */
   private async readPages(pdf: Buffer, pageCount: number): Promise<ReceiptScan | null> {
     const pagesToRead = Math.min(Math.max(pageCount, 1), OcrService.MAX_SCANNED_PDF_PAGES);
