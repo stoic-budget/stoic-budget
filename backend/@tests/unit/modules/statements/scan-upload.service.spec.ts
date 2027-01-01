@@ -105,6 +105,22 @@ describe('ScanUploadService', () => {
     expect(removed).toEqual(['/uploads/statement-photo.heic']);
   });
 
+  it('keeps the HEIC of a photo read again after a failed reading, and calls it no repeat', async () => {
+    const photo = Object.assign(file('unread.jpg'), {
+      mimetype: 'image/jpeg',
+      heicOriginal: { path: '/uploads/unread.heic' },
+    });
+    isBankStatementScan.mockResolvedValue(false);
+    statementRepository.findOne.mockResolvedValueOnce({ id: 'unread' });
+    receiptStatementService.createFromReceiptScan.mockResolvedValueOnce([{ id: 'read' }]);
+    const onAlreadyFiled = vi.fn();
+
+    await service.upload({ user, workspaceId: 'ws-1', files: [photo], onAlreadyFiled });
+
+    expect(vi.mocked(unlinkAll).mock.calls.flatMap(([files]) => files)).toEqual([]);
+    expect(onAlreadyFiled).not.toHaveBeenCalled();
+  });
+
   it('says which receipt was filed before, and only that one', async () => {
     isBankStatementScan.mockResolvedValue(false);
     statementRepository.findOne.mockResolvedValueOnce({ id: 'old' }).mockResolvedValueOnce(null);

@@ -4,16 +4,20 @@ import type { Statement } from '../../../entities/statement.entity';
 import { Transaction } from '../../../entities/transaction.entity';
 import { NOT_READ_NOTE } from '../../parsing/helpers/scan-reading-notes.helper';
 
-// What a person may have filled in by hand; a photo that was not read has none of it. Not the
-// currency: an unread receipt gets the workspace's.
-const BY_HAND = ['amount', 'vendor', 'date', 'tax', 'categoryId'] as const;
+// What a receipt carries although its photo was not read: the currency is the workspace's.
+const WITHOUT_READING = new Set(['currency', 'confidence', 'validationIssues']);
+
+const isEmpty = (value: unknown) =>
+  value == null || value === '' || value === 'unknown' || (Array.isArray(value) && !value.length);
 
 /** A receipt whose photo could not be read, with nothing filled in and no row attached. */
 export function isUnread({ parsedData, transactionId }: Receipt): boolean {
   return (
     Boolean(parsedData?.validationIssues?.includes(NOT_READ_NOTE)) &&
     !transactionId &&
-    BY_HAND.every(field => !parsedData?.[field])
+    Object.entries(parsedData).every(
+      ([field, value]) => WITHOUT_READING.has(field) || isEmpty(value),
+    )
   );
 }
 

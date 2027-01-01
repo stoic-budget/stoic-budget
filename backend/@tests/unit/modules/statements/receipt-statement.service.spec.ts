@@ -570,7 +570,14 @@ describe('ReceiptStatementService', () => {
         id: 'receipt-unread',
         statementId: 'stmt-filed',
         workspaceId: 'ws-1',
-        parsedData: { validationIssues: ['scan_not_read'] },
+        // As a failed read leaves it.
+        parsedData: {
+          currency: 'USD',
+          lineItems: [],
+          confidence: 0,
+          transactionType: 'unknown',
+          validationIssues: ['scan_not_read'],
+        },
         transactionId: null,
       };
       const again = (parsedData: Record<string, unknown>) => {
@@ -624,6 +631,16 @@ describe('ReceiptStatementService', () => {
       it.each([
         ['filled in by hand', { parsedData: { ...unread.parsedData, amount: 5 } }],
         ['given a shop name', { parsedData: { ...unread.parsedData, vendor: 'ACME Store' } }],
+        [
+          'given its goods',
+          {
+            parsedData: {
+              ...unread.parsedData,
+              lineItems: [{ description: 'Wireless Buds', amount: 40 }],
+            },
+          },
+        ],
+        ['called an income', { parsedData: { ...unread.parsedData, transactionType: 'income' } }],
         ['attached to a bank row', { transactionId: 'row-1' }],
         ['given a row of its own', 'row'],
       ])('leaves it alone once it was %s', async (_case, since) => {
