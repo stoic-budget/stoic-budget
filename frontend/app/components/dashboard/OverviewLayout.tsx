@@ -23,8 +23,8 @@ import { GripVertical } from '@/app/components/icons';
 import { useIntlayer } from '@/app/i18n';
 import { requestSnapshotRecapture } from '@/app/lib/snapshot-skeleton/recapture';
 import { OverviewWidgetPicker } from './OverviewWidgetPicker';
+import { type Drop, type Point, zoneFor } from './overview-drop';
 import {
-  canSitBeside,
   DEFAULT_OVERVIEW_ROWS,
   type DropZone,
   hideSection,
@@ -33,7 +33,6 @@ import {
   isTile,
   moveSection,
   normalizeRows,
-  type OverviewRows,
   type OverviewSectionId,
   rowSpans,
   showSection,
@@ -44,20 +43,6 @@ import { SectionGhost } from './section-ghost';
 import { SectionSpanProvider } from './section-span';
 import { useOverviewLayoutState } from './use-overview-layout-state';
 
-interface Drop {
-  target: string;
-  zone: DropZone;
-}
-
-interface Point {
-  x: number;
-  y: number;
-}
-
-/** How far into a card, from either side, a drop counts as "next to it". */
-const SIDE_BAND_SHARE = 0.3;
-const SIDE_BAND_MAX_PX = 200;
-
 /** Page scroll follows the pointer near the top or bottom edge only, never sideways. */
 const AUTO_SCROLL = { threshold: { x: 0, y: 0.15 } };
 
@@ -66,19 +51,6 @@ const collisionDetection: CollisionDetection = args => {
   const within = pointerWithin(args);
   return within.length > 0 ? within : closestCenter(args);
 };
-
-function zoneFor(rows: OverviewRows, active: string, target: string, rect: DOMRect, point: Point) {
-  const band = Math.min(rect.width * SIDE_BAND_SHARE, SIDE_BAND_MAX_PX);
-  if (canSitBeside(rows, active, target)) {
-    if (point.x < rect.left + band) {
-      return 'left';
-    }
-    if (point.x > rect.right - band) {
-      return 'right';
-    }
-  }
-  return point.y < rect.top + rect.height / 2 ? 'above' : 'below';
-}
 
 interface OverviewSectionProps {
   id: string;
@@ -89,6 +61,8 @@ interface OverviewSectionProps {
    * over when the row's tiles pair up two by two.
    */
   unpaired: boolean;
+  /** Its row holds only tiles, which stay one height; cards take their own. */
+  level: boolean;
   /**
    * Where a narrow screen draws it: in its row's place, the lead tile ahead of
    * the rest, so the tiles beside it still pair up underneath.
@@ -106,6 +80,7 @@ function OverviewSection({
   id,
   span,
   unpaired,
+  level,
   phoneOrder,
   empty,
   drop,
@@ -153,6 +128,7 @@ function OverviewSection({
         isTile(id) && 'seneca-overview__section--tile',
         muted && 'seneca-overview__section--muted',
         unpaired && 'seneca-overview__section--unpaired',
+        level && 'seneca-overview__section--level',
         empty && 'seneca-overview__section--empty',
         drag.isDragging && 'seneca-overview__section--dragging',
         drop && `seneca-overview__section--drop-${drop}`,
@@ -315,6 +291,7 @@ export function OverviewLayout({ sections }: OverviewLayoutProps): React.JSX.Ele
                   id={id}
                   span={spans.get(id) ?? 0}
                   unpaired={id === unpaired || isLeadTile(id)}
+                  level={shown.every(isTile)}
                   phoneOrder={rowIndex * 2 + (isLeadTile(id) ? 0 : 1)}
                   empty={empty.has(id)}
                   drop={

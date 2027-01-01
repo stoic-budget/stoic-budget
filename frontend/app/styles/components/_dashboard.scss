@@ -1164,7 +1164,8 @@
     display: grid;
     grid-template-columns: repeat(12, minmax(0, 1fr));
     gap: 16px;
-    align-items: stretch;
+    // Each card as tall as what it shows: a neighbour's rows never stretch it.
+    align-items: start;
 
     @media (max-width: 640px) {
       gap: 12px;
@@ -1179,9 +1180,12 @@
     grid-column: span var(--overview-span, 12);
     container: overview-section / inline-size;
 
-    /* The sections of a row share its height. */
     > :not(.seneca-overview__handle) {
       flex: 1 1 auto;
+    }
+
+    &--level {
+      align-self: stretch;
     }
 
     /* A card with nothing to show takes no room. Set from the same state the

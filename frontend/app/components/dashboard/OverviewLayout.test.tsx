@@ -60,6 +60,20 @@ describe('OverviewLayout', () => {
     api.put.mockReset().mockResolvedValue({ data: {} });
   });
 
+  it('keeps a row of tiles one height and lets cards take their own', async () => {
+    api.get.mockResolvedValue({
+      data: { state: { overviewRows: [['kpi-income', 'kpi-net'], ['goals', 'budgets']] } },
+    });
+
+    renderWithQuery(<OverviewLayout sections={sections()} />);
+
+    const level = 'seneca-overview__section--level';
+    await waitFor(() => expect(spanOf('goals card')).toBe('6'));
+    expect(sectionOf('kpi-income card').classList).toContain(level);
+    expect(sectionOf('kpi-net card').classList).toContain(level);
+    expect(sectionOf('goals card').classList).not.toContain(level);
+  });
+
   it('lays the sections out as this person left them', async () => {
     api.get.mockResolvedValue({
       data: {
