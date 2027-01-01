@@ -164,6 +164,35 @@ describe('InvoiceWizard', () => {
     expect(next()).toBeEnabled();
   });
 
+  it('keeps "90.0" while a price with cents is typed, so 90.05 is not saved as 905', async () => {
+    const onSave = vi.fn();
+    renderWithQuery(<Harness startAtReview={false} onSave={onSave} />);
+    await pickClient();
+    fireEvent.click(next());
+    fireEvent.change(screen.getByLabelText('detail.description'), {
+      target: { value: 'Support hours' },
+    });
+    const quantity = screen.getByLabelText('detail.quantity') as HTMLInputElement;
+    const price = screen.getByLabelText('detail.unitPrice') as HTMLInputElement;
+
+    fireEvent.change(price, { target: { value: '90.0' } });
+    expect(price.value).toBe('90.0');
+    fireEvent.change(price, { target: { value: '90.05' } });
+    fireEvent.change(quantity, { target: { value: '1.0' } });
+    expect(quantity.value).toBe('1.0');
+    fireEvent.change(quantity, { target: { value: '1.05' } });
+
+    expect(price.value).toBe('90.05');
+    expect(quantity.value).toBe('1.05');
+    fireEvent.click(next());
+    fireEvent.click(next());
+    fireEvent.click(next());
+    fireEvent.click(screen.getByRole('button', { name: 'skip' }));
+    fireEvent.click(screen.getByRole('button', { name: 'saveDraft' }));
+    const payload = onSave.mock.calls[0][0] as CreateInvoiceInput;
+    expect(payload.lineItems[0]).toMatchObject({ quantity: 1.05, unitPrice: 90.05 });
+  });
+
   it('saves what the steps collected, with one tax rate on every line', async () => {
     const onSave = vi.fn();
     renderWithQuery(<Harness onSave={onSave} />);
