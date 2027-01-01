@@ -378,12 +378,30 @@ describe('Tax engine: defects and user expectations (e2e)', () => {
       .send({ percent: 30, paymentsCategoryId: null })
       .expect(200);
 
-    const reserve = await auth(api().get('/tax/settings/reserve/amount')).expect(200);
-    expect(reserve.body.incomeTax).toMatchObject({ percent: 30 });
-    expect(reserve.body.vat).not.toBeNull();
-    // Only input VAT so far: nothing is owed, and the reserve never goes negative.
-    expect(reserve.body.vat.net).toBeLessThan(0);
-    expect(reserve.body.total).toBe(0);
+    // The reserve counts this year up to today: the purchase is moved to today while it is read,
+    // or from January on its 2026 date would be last year's.
+    const [{ day: booked }] = await dataSource.query(
+      `SELECT to_char(transaction_date, 'YYYY-MM-DD') AS day FROM transactions WHERE id = $1`,
+      [transactionId],
+    );
+    const today = new Date().toISOString().slice(0, 10);
+    await dataSource.query('UPDATE transactions SET transaction_date = $1 WHERE id = $2', [
+      today,
+      transactionId,
+    ]);
+    try {
+      const reserve = await auth(api().get('/tax/settings/reserve/amount')).expect(200);
+      expect(reserve.body.incomeTax).toMatchObject({ percent: 30 });
+      expect(reserve.body.vat).not.toBeNull();
+      // Only input VAT so far: nothing is owed, and the reserve never goes negative.
+      expect(reserve.body.vat.net).toBeLessThan(0);
+      expect(reserve.body.total).toBe(0);
+    } finally {
+      await dataSource.query('UPDATE transactions SET transaction_date = $1 WHERE id = $2', [
+        booked,
+        transactionId,
+      ]);
+    }
   });
 
   describe('a filed return', () => {
