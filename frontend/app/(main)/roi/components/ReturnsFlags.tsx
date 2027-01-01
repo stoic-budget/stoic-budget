@@ -74,21 +74,20 @@ export function ReturnsFlags({ flags, missing, sources, sourceName }: ReturnsFla
     >
       {ordered.map(flag => (
         <li key={`${flag.code}-${flag.sourceId ?? ''}-${flag.detail ?? ''}`}>
-          <NoticeLine
-            tone={BLOCKING.has(flag.code) ? 'warning' : 'info'}
-            action={
-              FIXED_ON_HOLDINGS.has(flag.code) ? (
-                <Link href="/holdings" style={{ whiteSpace: 'nowrap', fontSize: 14 }}>
-                  {t.openHoldings}
-                </Link>
-              ) : undefined
-            }
-          >
+          <NoticeLine tone={BLOCKING.has(flag.code) ? 'warning' : 'info'}>
             {texts[flag.code].replace('{{detail}}', flagSubject(flag, sources, sourceName))}
             {flag.code === 'missing_fx' && (
               <>
                 {' '}
                 <SetRateLink day={dayFor(flag, missing)} gaps={missing} />
+              </>
+            )}
+            {FIXED_ON_HOLDINGS.has(flag.code) && (
+              <>
+                {' '}
+                <Link href="/holdings" style={{ color: 'var(--link)', whiteSpace: 'nowrap' }}>
+                  {t.openHoldings}
+                </Link>
               </>
             )}
           </NoticeLine>

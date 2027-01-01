@@ -22,7 +22,7 @@ import {
   rangeLabel,
 } from '../returns-display';
 import { ReturnsFlags } from './ReturnsFlags';
-import { Figure, Figures, Section } from './ReturnsLayout';
+import { Figures, ReturnFigure, Section } from './ReturnsLayout';
 import { SourcesTable } from './SourcesTable';
 
 /** An annual rate is only stated for a window that is at least a year long. */
@@ -69,10 +69,10 @@ function PerformanceSkeleton() {
   return (
     <>
       <Figures>
-        <Figure label={t.netInvested.value} value={bar} caption={caption} plain />
-        <Figure label={t.valueNow.value} value={bar} plain />
-        <Figure label={t.gainPeriod.value} value={bar} plain />
-        <Figure label={t.returnLabel.value} value={bar} caption={caption} plain />
+        <ReturnFigure label={t.netInvested.value} value={bar} caption={caption} />
+        <ReturnFigure label={t.valueNow.value} value={bar} />
+        <ReturnFigure label={t.gainPeriod.value} value={bar} />
+        <ReturnFigure label={t.returnLabel.value} value={bar} caption={caption} />
       </Figures>
       <Section title={t.chartTitle}>
         <div className="seneca-chart__box">
@@ -144,6 +144,8 @@ function PerformanceBody({ data }: { data: ReturnsData }) {
 
   const { summary } = data;
   const positive = (summary.gain ?? 0) >= 0;
+  // A zero, like a missing figure, is neither up nor down.
+  const tone = (value: number | null) => (!value ? 'neutral' : positive ? 'positive' : 'negative');
   const annual =
     data.days >= YEAR_DAYS && summary.annualizedPercent !== null
       ? t.annualizedCaption.value.replace(
@@ -155,29 +157,32 @@ function PerformanceBody({ data }: { data: ReturnsData }) {
   return (
     <>
       <Figures>
-        <Figure
+        <ReturnFigure
           label={t.netInvested.value}
           value={money(summary.netInvested)}
           // All time, unlike the period columns below: what is in the account now.
           caption={`${t.netInvestedCaption.value} · ${t.allTime.value}`}
         />
-        <Figure label={t.valueNow.value} value={money(summary.endValue)} caption={valueCaption} />
-        <Figure
+        <ReturnFigure
+          label={t.valueNow.value}
+          value={money(summary.endValue)}
+          caption={valueCaption}
+        />
+        <ReturnFigure
           label={t.gainPeriod.value}
           value={money(summary.gain)}
-          tone={summary.gain === null ? 'neutral' : positive ? 'positive' : 'negative'}
+          tone={tone(summary.gain)}
           caption={
             summary.income !== null && summary.income > 0
               ? t.gainIncomeCaption.value.replace('{{income}}', money(summary.income))
               : undefined
           }
         />
-        <Figure
+        <ReturnFigure
           label={t.returnLabel.value}
           value={formatSignedPercent(summary.returnPercent, locale)}
-          tone={summary.returnPercent === null ? 'neutral' : positive ? 'positive' : 'negative'}
+          tone={tone(summary.returnPercent)}
           caption={annual ? `${t.methodCaption.value} · ${annual}` : t.methodCaption}
-          plain
         />
       </Figures>
 

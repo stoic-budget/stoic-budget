@@ -37,7 +37,16 @@ export function NoticeLine({
           flexShrink: 0,
         }}
       />
-      <Box sx={{ flex: '1 1 240px', minWidth: 0, fontSize: 14, color: 'var(--foreground)' }}>
+      <Box
+        sx={{
+          flex: '1 1 240px',
+          minWidth: 0,
+          fontSize: 14,
+          color: 'var(--foreground)',
+          // A long ticker or account name breaks instead of widening a phone.
+          overflowWrap: 'anywhere',
+        }}
+      >
         {children}
       </Box>
       {action}
