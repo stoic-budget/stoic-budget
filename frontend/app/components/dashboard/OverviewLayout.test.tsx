@@ -62,7 +62,16 @@ describe('OverviewLayout', () => {
 
   it('keeps a row of tiles one height and lets cards take their own', async () => {
     api.get.mockResolvedValue({
-      data: { state: { overviewRows: [['kpi-income', 'kpi-net'], ['goals', 'budgets']] } },
+      data: {
+        state: {
+          overviewRows: [
+            ['kpi-income', 'kpi-net'],
+            ['goals', 'budgets'],
+            // A tile beside a card takes its own height, like the card.
+            ['safe-to-spend', 'recent-transactions'],
+          ],
+        },
+      },
     });
 
     renderWithQuery(<OverviewLayout sections={sections()} />);
@@ -72,6 +81,7 @@ describe('OverviewLayout', () => {
     expect(sectionOf('kpi-income card').classList).toContain(level);
     expect(sectionOf('kpi-net card').classList).toContain(level);
     expect(sectionOf('goals card').classList).not.toContain(level);
+    expect(sectionOf('safe-to-spend card').classList).not.toContain(level);
   });
 
   it('lays the sections out as this person left them', async () => {

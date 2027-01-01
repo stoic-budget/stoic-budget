@@ -18,7 +18,7 @@
     }
   }
 
-  // A column, so that a tile stretched to the height of a taller card beside
+  // A column, so that a tile stretched to the height of a taller tile beside
   // it gives the extra height to its sparkline instead of leaving it empty.
   &__stat {
     position: relative;
@@ -1164,8 +1164,7 @@
     display: grid;
     grid-template-columns: repeat(12, minmax(0, 1fr));
     gap: 16px;
-    // Each card as tall as what it shows: a neighbour's rows never stretch it.
-    align-items: start;
+    align-items: stretch;
 
     @media (max-width: 640px) {
       gap: 12px;
@@ -1180,12 +1179,15 @@
     grid-column: span var(--overview-span, 12);
     container: overview-section / inline-size;
 
+    /* A section is as tall as its row, so a card can be dropped anywhere in it;
+       the card inside ends with its content, never stretched by a neighbour. */
     > :not(.seneca-overview__handle) {
-      flex: 1 1 auto;
+      flex: 0 0 auto;
     }
 
-    &--level {
-      align-self: stretch;
+    /* In a row of tiles alone, they stay one height. */
+    &--level > :not(.seneca-overview__handle) {
+      flex: 1 1 auto;
     }
 
     /* A card with nothing to show takes no room. Set from the same state the
