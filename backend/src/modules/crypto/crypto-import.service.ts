@@ -1,10 +1,12 @@
-import { BadRequestException, Injectable, Optional } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
 import { CryptoWallet, CryptoWalletKind } from '../../entities/crypto-wallet.entity';
 import { Transaction } from '../../entities/transaction.entity';
+import { AuditService } from '../audit/audit.service';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import type { TransactionsImportedEvent } from '../notifications/events/notification-events';
 import type { AwaitingCoinRow } from './crypto-awaiting-coin';
@@ -14,6 +16,7 @@ import { CryptoCoinsService } from './crypto-coins.service';
 import { type ExchangeEntry, type ExchangeName, parseExchangeCsv } from './crypto-exchange-csv';
 import { pairExchangeMoves } from './crypto-exchange-moves';
 import { CryptoHoldingsService } from './crypto-holdings.service';
+import type { Correction } from './crypto-import-corrections';
 import {
   awaitingCoinEntry,
   awaitingRateEntry,
@@ -30,6 +33,8 @@ export interface ExchangeImportResult {
   /** Rows the file held that we already had, or that wait for a rate, a coin or a price. */
   skipped: number;
   walletId: string;
+  /** Rows stored before that this import read differently and changed. */
+  corrected?: number;
   missingRates?: string[];
   /** Tickers no coin is known for: the user picks which coin each one is. */
   unknownCoins?: string[];
@@ -53,6 +58,8 @@ export interface ExchangeImportResult {
  */
 @Injectable()
 export class CryptoImportService {
+  private readonly logger = new Logger(CryptoImportService.name);
+
   constructor(
     @InjectRepository(CryptoWallet)
     private readonly walletRepo: Repository<CryptoWallet>,
@@ -63,6 +70,7 @@ export class CryptoImportService {
     private readonly holdingsService: CryptoHoldingsService,
     private readonly balanceService: CryptoBalanceService,
     private readonly coins: CryptoCoinsService,
+    private readonly auditService: AuditService,
     @Optional() private readonly eventEmitter?: EventEmitter2,
   ) {}
 
@@ -82,7 +90,7 @@ export class CryptoImportService {
       parsed.entries.map(entry => entry.asset),
       { save: true },
     );
-    const { stored, waitRate, waitCoin } = await this.book(
+    const { stored, waitRate, waitCoin, corrections } = await this.book(
       wallet,
       parsed.exchange,
       parsed.entries,
@@ -108,7 +116,8 @@ export class CryptoImportService {
       }),
       waitCoin,
     );
-    await this.announce(workspaceId, userId, stored);
+    await this.recordCorrections(wallet, userId, corrections);
+    await this.announce(workspaceId, userId, stored, corrections.length > 0);
 
     const noRate = new Set(waitRate.map(row => row.currency));
     // Rows that wait for CoinGecko, not for the person: said, so the import does not look whole.
@@ -120,6 +129,7 @@ export class CryptoImportService {
       imported: stored.length,
       skipped: parsed.entries.length - stored.length,
       walletId: wallet.id,
+      ...(corrections.length > 0 ? { corrected: corrections.length } : {}),
       ...(noRate.size > 0 ? { missingRates: [...noRate].sort() } : {}),
       ...(coins.unknown.length > 0 ? { unknownCoins: [...coins.unknown].sort() } : {}),
       ...(late.length > 0 ? { pendingCoins: late.sort() } : {}),
@@ -181,32 +191,69 @@ export class CryptoImportService {
     entries: ExchangeEntry[],
     currency: string,
     pricing: ImportPricing,
-  ): Promise<{ stored: string[]; waitRate: AwaitingRow[]; waitCoin: AwaitingCoinRow[] }> {
+  ): Promise<{
+    stored: string[];
+    waitRate: AwaitingRow[];
+    waitCoin: AwaitingCoinRow[];
+    corrections: Correction[];
+  }> {
     await pricing.prime(entries);
     const deps = { transactions: this.transactionRepo, rates: this.exchangeRatesService };
     const stored: string[] = [];
     const waitRate: AwaitingRow[] = [];
     const waitCoin: AwaitingCoinRow[] = [];
+    const corrections: Correction[] = [];
     for (const entry of entries) {
       const outcome = await persistRow(deps, wallet, entry, exchange, currency, pricing);
       if ('stored' in outcome) stored.push(outcome.stored);
+      if ('repeat' in outcome && outcome.correction) corrections.push(outcome.correction);
       if ('noRate' in outcome) waitRate.push(awaitingRateEntry(exchange, entry, outcome.noRate));
       if ('waitsForCoin' in outcome) {
         waitCoin.push(awaitingCoinEntry(exchange, entry, outcome.coinId));
       }
     }
-    return { stored, waitRate, waitCoin };
+    return { stored, waitRate, waitCoin, corrections };
+  }
+
+  /** Stored rows the file was read differently for: what each was and became. */
+  private async recordCorrections(
+    wallet: CryptoWallet,
+    userId: string,
+    corrections: Correction[],
+  ): Promise<void> {
+    if (corrections.length === 0) return;
+    try {
+      await this.auditService.createEvent({
+        workspaceId: wallet.workspaceId,
+        actorType: ActorType.USER,
+        actorId: userId,
+        entityType: EntityType.CRYPTO_WALLET,
+        entityId: wallet.id,
+        action: AuditAction.UPDATE,
+        diff: {
+          before: { rows: corrections.map(correction => correction.before) },
+          after: { rows: corrections.map(correction => correction.after) },
+        },
+        meta: { correctedRows: corrections.length },
+        isUndoable: false,
+      });
+    } catch (error: unknown) {
+      this.logger.warn(`Audit event failed for corrected crypto rows: ${String(error)}`);
+    }
   }
 
   private async announce(
     workspaceId: string,
     userId: string | null,
     importedIds: string[],
+    corrected = false,
   ): Promise<void> {
     await this.balanceService.writePortfolioSnapshot(workspaceId, userId);
-    if (importedIds.length === 0) return;
     // A withdrawal to the user's own wallet is one move with its arrival there (#695).
-    await pairExchangeMoves(this.transactionRepo, workspaceId);
+    if (corrected || importedIds.length > 0) {
+      await pairExchangeMoves(this.transactionRepo, workspaceId);
+    }
+    if (importedIds.length === 0) return;
     this.eventEmitter?.emit('transactions.imported', {
       workspaceId,
       source: 'crypto_import',

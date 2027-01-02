@@ -43,13 +43,14 @@ import {
   assertWindowOrdered,
   clampToWindow,
   computePeriodRange,
+  createdDay,
   overlapsWindow,
   parseDateOnly,
   previousPeriods,
   ROLLOVER_MAX_PERIODS,
 } from './budget-period.util';
 import { periodPosition } from './budget-period-position.util';
-import { type PastPeriod, percentOf, resolveAvailable } from './budget-rollover.util';
+import { availableFor, type PastPeriod, percentOf } from './budget-rollover.util';
 import { alertForPostedRows } from './posted-rows-alerts';
 import { spendingRows } from './spending-rows';
 
@@ -275,7 +276,7 @@ export class BudgetsService {
           period.end.getMonth(),
           period.end.getDate() + 1,
         );
-        const before = budget.createdAt && dayAfter <= new Date(budget.createdAt);
+        const before = dayAfter <= (await createdDay(this.budgetRepository, budget, new Date(0)));
         if (!ended || before || seen.has(period.start.getTime())) continue;
         seen.add(period.start.getTime());
         if (!clampToWindow(period, budget)) continue;
@@ -494,13 +495,9 @@ export class BudgetsService {
         ? await this.previousPeriodsSpent(budget, categoryIds, range.start)
         : [];
     const previousMissing = previousSpent.flatMap(period => period.missing);
-    const { carriedAmount, availableAmount } = resolveAvailable(
-      limitAmount,
-      budget.rolloverMode,
-      previousSpent,
-    );
+    const { carriedAmount, availableAmount } = availableFor(budget, limitAmount, previousSpent);
     return {
-      spentAmount: spentAmount === null ? null : roundToScale(spentAmount),
+      spentAmount: spentAmount === null ? null : roundToScale(spentAmount, budget.currency),
       percentUsed: percentOf(spentAmount, availableAmount),
       availableAmount,
       carriedAmount,
@@ -544,7 +541,7 @@ export class BudgetsService {
     // Refunds can net a currency to nothing or below: such a line says nothing.
     return [...byCurrency]
       .filter(([, amount]) => amount > 0.005)
-      .map(([currency, amount]) => ({ currency, amount: roundToScale(amount) }));
+      .map(([currency, amount]) => ({ currency, amount: roundToScale(amount, currency) }));
   }
 
   /**
@@ -559,9 +556,7 @@ export class BudgetsService {
   ): Promise<Array<PastPeriod & { end: Date; missing: MissingRate[] }>> {
     const began = budget.startsOn
       ? parseDateOnly(budget.startsOn)
-      : budget.createdAt
-        ? new Date(budget.createdAt)
-        : currentStart;
+      : await createdDay(this.budgetRepository, budget, currentStart);
     const payPeriod = await this.payPeriods?.contextFor(budget.workspaceId);
     const periods = previousPeriods(budget, currentStart, began, ROLLOVER_MAX_PERIODS, payPeriod);
     if (periods.length === 0) return [];
@@ -646,7 +641,7 @@ export class BudgetsService {
       const remainingAfter =
         availableAmount === null || spentAmount === null || amount === null
           ? null
-          : roundToScale(availableAmount - spentAmount - amount);
+          : roundToScale(availableAmount - spentAmount - amount, budget.currency);
       affected.push({
         id: budget.id,
         name: budget.name,
@@ -758,7 +753,7 @@ export class BudgetsService {
     }
     const unconverted = [...missing]
       .filter(([, amount]) => amount > 0.005)
-      .map(([currency, amount]) => ({ currency, amount: roundToScale(amount) }));
+      .map(([currency, amount]) => ({ currency, amount: roundToScale(amount, currency) }));
     const gaps = missingFromRows(converted);
     // Refunds may outweigh a period's spending; nothing is spent below zero. A row with no rate
     // makes it unknown: the smaller sum would read as room that may not be there.

@@ -3,9 +3,12 @@
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import Link from '@mui/material/Link';
 import type React from 'react';
+import { Fragment } from 'react';
 import { useWorkspacePermission } from '@/app/hooks/useWorkspacePermission';
 import { useIntlayer } from '@/app/i18n';
+import { openCoinCard } from '../hooks/coin-card-store';
 import type { CryptoSummary } from '../hooks/useCrypto';
 
 /**
@@ -25,6 +28,7 @@ export function UnpricedNotice({
 }): React.JSX.Element | null {
   const t = useIntlayer('cryptoPage');
   const picker = useIntlayer('cryptoCoinPicker');
+  const card = useIntlayer('cryptoCoinCard');
   const canEdit = useWorkspacePermission('wallet.edit');
   const held = new Set(unpriced.map(item => item.asset));
   const notHeld = awaitingCoin.filter(asset => !held.has(asset));
@@ -40,8 +44,27 @@ export function UnpricedNotice({
   return (
     <Alert severity="info" variant="outlined">
       <strong>{t.unpriced}</strong>{' '}
-      {[...unpriced.map(item => `${item.amount} ${item.asset}`), ...notHeld].join(', ')} —{' '}
-      {choosable ? picker.unpricedNeedsCoin : t.unpricedHint}
+      {/* Each ticker opens its coin's card: its places, its transactions, why it has no price. */}
+      {[
+        ...unpriced.map(item => [item.amount, item.asset] as const),
+        ...notHeld.map(asset => [null, asset] as const),
+      ].map(([amount, asset], index) => (
+        <Fragment key={asset}>
+          {index > 0 && ', '}
+          {amount && `${amount} `}
+          <Link
+            component="button"
+            type="button"
+            underline="always"
+            aria-label={card.openCard.value.replace('{{ticker}}', asset)}
+            onClick={() => openCoinCard(asset)}
+            sx={{ color: 'var(--link)', font: 'inherit', verticalAlign: 'baseline' }}
+          >
+            {asset}
+          </Link>
+        </Fragment>
+      ))}{' '}
+      — {choosable ? picker.unpricedNeedsCoin : t.unpricedHint}
       {choosable && (
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1 }}>
           {toChoose.map(asset => (

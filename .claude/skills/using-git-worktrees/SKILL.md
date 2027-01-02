@@ -21,11 +21,12 @@ Follow this priority order:
 
 ```bash
 # Check in priority order
+ls -d .claude/worktrees 2>/dev/null   # This repository's worktrees
 ls -d .worktrees 2>/dev/null     # Preferred (hidden)
 ls -d worktrees 2>/dev/null      # Alternative
 ```
 
-**If found:** Use that directory. If both exist, `.worktrees` wins.
+**If found:** Use the first one listed above that exists.
 
 ### 2. Check CLAUDE.md
 
@@ -50,21 +51,18 @@ Which would you prefer?
 
 ## Safety Verification
 
-### For Project-Local Directories (.worktrees or worktrees)
+### For Project-Local Directories (.claude/worktrees, .worktrees or worktrees)
 
 **MUST verify directory is ignored before creating worktree:**
 
 ```bash
 # Check if directory is ignored (respects local, global, and system gitignore)
-git check-ignore -q .worktrees 2>/dev/null || git check-ignore -q worktrees 2>/dev/null
+git check-ignore -q "$LOCATION" 2>/dev/null   # the directory chosen above
 ```
 
 **If NOT ignored:**
 
-Per Jesse's rule "Fix broken things immediately":
-1. Add appropriate line to .gitignore
-2. Commit the change
-3. Proceed with worktree creation
+Add the directory to `.gitignore`, tell the user, then create the worktree. Commit that change only if the user asks.
 
 **Why critical:** Prevents accidentally committing worktree contents to repository.
 
@@ -85,7 +83,7 @@ project=$(basename "$(git rev-parse --show-toplevel)")
 ```bash
 # Determine full path
 case $LOCATION in
-  .worktrees|worktrees)
+  .claude/worktrees|.worktrees|worktrees)
     path="$LOCATION/$BRANCH_NAME"
     ;;
   ~/.config/superpowers/worktrees/*)
@@ -145,11 +143,10 @@ Ready to implement <feature-name>
 
 | Situation | Action |
 |-----------|--------|
-| `.worktrees/` exists | Use it (verify ignored) |
-| `worktrees/` exists | Use it (verify ignored) |
-| Both exist | Use `.worktrees/` |
-| Neither exists | Check CLAUDE.md → Ask user |
-| Directory not ignored | Add to .gitignore + commit |
+| `.claude/worktrees/` exists | Use it (verify ignored) |
+| `.worktrees/` or `worktrees/` exists | Use it (verify ignored) |
+| None exists | Check CLAUDE.md → Ask user |
+| Directory not ignored | Add to .gitignore + tell the user |
 | Tests fail during baseline | Report failures + ask |
 | No package.json/Cargo.toml | Skip dependency install |
 
@@ -213,5 +210,4 @@ Ready to implement auth feature
 - Any skill needing isolated workspace
 
 **Pairs with:**
-- **finishing-a-development-branch** - REQUIRED for cleanup after work complete
 - **executing-plans** or **subagent-driven-development** - Work happens in this worktree

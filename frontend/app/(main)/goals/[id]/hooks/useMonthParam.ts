@@ -2,11 +2,14 @@
 
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useMemo } from 'react';
+import { usePresentPeriod } from '@/app/components/dashboard/use-period-label';
 import { AS_OF_PARAM } from '@/app/lib/as-of-month';
 import { formatMonthParam, parseMonthParam } from '../../../dashboard/helpers/dashboard-url-state';
 
 export interface MonthParamState {
   month: Date;
+  /** The workspace month today falls in (`YYYY-MM`): the month opened without one in the URL, and the newest to pick. */
+  present: string;
   changeMonth: (year: number, monthIndex: number) => void;
 }
 
@@ -20,9 +23,11 @@ export function useMonthParam(): MonthParamState {
   const searchParams = useSearchParams();
   const query = searchParams?.toString() ?? '';
 
+  const present = usePresentPeriod().current;
+  // The flow reads the month as the workspace's: with months from the 20th, 23 December is January's.
   const month = useMemo(
-    () => parseMonthParam(searchParams?.get('month')) ?? new Date(),
-    [searchParams],
+    () => parseMonthParam(searchParams?.get('month')) ?? parseMonthParam(present) ?? new Date(),
+    [searchParams, present],
   );
 
   const changeMonth = useCallback(
@@ -36,5 +41,5 @@ export function useMonthParam(): MonthParamState {
     [router, pathname, query],
   );
 
-  return { month, changeMonth };
+  return { month, present, changeMonth };
 }

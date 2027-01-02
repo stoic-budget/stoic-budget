@@ -3,7 +3,7 @@ import { BadRequestException, Injectable, Logger, NotFoundException } from '@nes
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
-import { type EntityManager, LessThan, type Repository } from 'typeorm';
+import type { EntityManager, Repository } from 'typeorm';
 import { getAuditActor } from '../../common/audit-actor.context';
 import { appError } from '../../common/errors/app-error';
 import { normalizePagination } from '../../common/utils/pagination.util';
@@ -19,6 +19,7 @@ import {
 import { User } from '../../entities/user.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import { resolveActorLabel } from './audit-actor-label';
+import { deleteExpiredAuditEvents } from './audit-retention';
 import { announceRollback, reversedDiff } from './audit-rolled-back.event';
 import { isUndoable } from './audit-undoable';
 import {
@@ -31,6 +32,7 @@ import type {
   RollbackResult,
 } from './interfaces/audit-event.interface';
 import { RollbackService } from './rollback/rollback.service';
+import { rollbackFailed } from './rollback/undo-transaction-delete';
 import { rollbackDeleteWithin } from './rollback-delete-within';
 import { queryWorkspaceActivity, type WorkspaceActivityEntry } from './workspace-activity';
 
@@ -292,15 +294,12 @@ export class AuditService {
     return qb.getMany();
   }
 
-  async rollback(eventId: string, userId: string, workspaceId?: string): Promise<RollbackResult> {
-    const event = await this.auditEventRepository.findOne({ where: { id: eventId } });
+  async rollback(eventId: string, userId: string, workspaceId: string): Promise<RollbackResult> {
+    // Another workspace's entry, or one outside any workspace, is not found here.
+    const event = await this.auditEventRepository.findOne({ where: { id: eventId, workspaceId } });
 
     if (!event) {
       throw new NotFoundException(appError('AUDIT_EVENT_NOT_FOUND'));
-    }
-
-    if (workspaceId && event.workspaceId && event.workspaceId !== workspaceId) {
-      throw new BadRequestException(appError('AUDIT_EVENT_OUT_OF_SCOPE'));
     }
 
     if (!event.isUndoable) {
@@ -310,7 +309,8 @@ export class AuditService {
     const rollbackResult = await this.rollbackService.rollback(event, userId);
 
     if (!rollbackResult.success) {
-      return rollbackResult;
+      // Nothing to put back from (no snapshot, an unknown kind): plain words, logged.
+      throw rollbackFailed(this.logger, new Error(rollbackResult.message));
     }
 
     // Listeners bring derived state up to date (a table's formulas and cache).
@@ -368,7 +368,7 @@ export class AuditService {
     const cutoff = new Date();
     cutoff.setFullYear(cutoff.getFullYear() - AUDIT_RETENTION_YEARS);
 
-    const result = await this.auditEventRepository.delete({ createdAt: LessThan(cutoff) });
+    const result = await deleteExpiredAuditEvents(this.auditEventRepository, cutoff);
 
     if ((result.affected ?? 0) > 0) {
       this.logger.log(`Deleted ${result.affected} audit events older than ${cutoff.toISOString()}`);

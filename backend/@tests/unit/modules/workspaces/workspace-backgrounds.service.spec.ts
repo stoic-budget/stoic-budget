@@ -67,7 +67,7 @@ function createService(role: WorkspaceRole | null = WorkspaceRole.OWNER) {
   } as Workspace;
   const workspaceRepository = {
     findOne: vi.fn(async () => stored),
-    save: vi.fn(async (data: Workspace) => data),
+    update: vi.fn(async () => undefined),
   } as any;
   const workspaceMemberRepository = {
     findOne: vi.fn(async () => (role ? { workspaceId: WORKSPACE_ID, userId: USER_ID, role } : null)),
@@ -202,7 +202,7 @@ describe('WorkspaceBackgroundsService', () => {
         ForbiddenException,
       );
       expect(fetchSpy).not.toHaveBeenCalled();
-      expect(workspaceRepository.save).not.toHaveBeenCalled();
+      expect(workspaceRepository.update).not.toHaveBeenCalled();
     });
 
     it('refuses someone outside the workspace', async () => {
@@ -229,7 +229,7 @@ describe('WorkspaceBackgroundsService', () => {
         expect.stringContaining('workspace-backgrounds'),
         Buffer.from('encoded:original'),
       );
-      expect(workspaceRepository.save).toHaveBeenCalled();
+      expect(workspaceRepository.update).toHaveBeenCalled();
       expect(auditService.createEvent).toHaveBeenCalledWith(
         expect.objectContaining({
           diff: expect.objectContaining({
@@ -265,7 +265,7 @@ describe('WorkspaceBackgroundsService', () => {
         NotFoundException,
       );
       expect(mockedFs.writeFile).not.toHaveBeenCalled();
-      expect(workspaceRepository.save).not.toHaveBeenCalled();
+      expect(workspaceRepository.update).not.toHaveBeenCalled();
     });
   });
 });

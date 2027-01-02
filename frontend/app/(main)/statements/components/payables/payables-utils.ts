@@ -90,6 +90,18 @@ export const outstandingOf = (
   payable: Pick<Payable, 'amount' | 'paidAmount'> & { currency?: string },
 ): number => toBillScale(toNumber(payable.amount) - toNumber(payable.paidAmount), payable.currency);
 
+/**
+ * What a bill brought in. A paid bill counts its payments, or its amount when
+ * marked paid without them: a credit note lowers the amount after the money
+ * came in, and the money stays what it was (#1749). An open bill counts its
+ * payments, up to its amount.
+ */
+export const receivedOf = (payable: Pick<Payable, 'status' | 'amount' | 'paidAmount'>): number => {
+  const amount = toNumber(payable.amount);
+  const paid = toNumber(payable.paidAmount);
+  return payable.status === 'paid' ? Math.max(amount, paid) : Math.min(paid, amount);
+};
+
 export const isPayableOverdue = (payable: Pick<Payable, 'status' | 'dueDate'>): boolean => {
   if (!payable.dueDate) {
     return false;
@@ -184,6 +196,19 @@ export function toneOf(payable: Payable, overdue: boolean): StatusTone {
     return 'done';
   }
   return payable.status === 'partially_paid' ? 'partial' : 'neutral';
+}
+
+/**
+ * How a row reads: overdue past its due date, whatever was stored. A bill stored as overdue whose
+ * day has not come (its date moved later, or it has none) reads as open again, part paid if money
+ * came in, as the Status filter files it (#1753).
+ */
+export function statusOf(payable: Payable): { overdue: boolean; tone: StatusTone; key: string } {
+  const overdue = isPayableOverdue(payable);
+  const reopened = toNumber(payable.paidAmount) > 0 ? 'partially_paid' : 'to_pay';
+  const status = payable.status === 'overdue' ? reopened : payable.status;
+  const key = overdue ? 'overdue' : payable.skippedAt ? 'skipped' : status;
+  return { overdue, key, tone: toneOf({ ...payable, status }, overdue) };
 }
 
 const PAYABLE_STATUSES = ['to_pay', 'scheduled', 'partially_paid', 'paid', 'overdue', 'archived'];

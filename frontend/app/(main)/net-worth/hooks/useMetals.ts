@@ -164,6 +164,7 @@ export function useMetals() {
   return {
     summary: query.data ?? null,
     isPending: query.isPending,
+    error: query.isError,
     saving: mutation.isPending,
     addLot,
     deleteLot,

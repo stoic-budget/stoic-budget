@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import type { Repository } from 'typeorm';
+import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { FileStorageService } from '../../common/services/file-storage.service';
 import { visibleTagSql } from '../../common/utils/tag-privacy.util';
@@ -10,6 +10,7 @@ import type { StatementsQuery } from '../../contracts';
 import { Category } from '../../entities';
 import { Statement } from '../../entities/statement.entity';
 import { Transaction } from '../../entities/transaction.entity';
+import { categoryWithDescendants } from '../categories/category-descendants';
 import { hiddenRowParams, readableStatementIds, withholdDescriptors } from './document-visibility';
 import { hideTotals } from './helpers/mixed-totals';
 import {
@@ -19,6 +20,7 @@ import {
 } from './statement-list-query';
 import {
   EMPTY_TRANSACTION_SUMMARY,
+  loadOneRowCategoryIds,
   loadTransactionSummaries,
   type StatementTransactionSummary,
 } from './statement-transaction-summary';
@@ -98,7 +100,7 @@ export class StatementListService {
     applyStatementFilters(qb, filters, await clockDate(this.statementRepository, workspaceId));
     const categoryIds =
       filters.categoryId && !['uncategorized', 'none'].includes(filters.categoryId)
-        ? await this.categoryWithDescendants(workspaceId, filters.categoryId)
+        ? await categoryWithDescendants(this.categoryRepository, workspaceId, filters.categoryId)
         : null;
     applyStatementRowFilters(qb, filters, this.transactionRepository, workspaceId, categoryIds);
     orderStatementList(qb, filters.groupBy);
@@ -110,6 +112,7 @@ export class StatementListService {
       dataRaw.map(statement => statement.id),
       viewerMemberId,
     );
+    await this.showOneRowCategories(workspaceId, dataRaw, viewerMemberId);
     const data = await Promise.all(
       dataRaw.map(async st => {
         const availability = await this.fileStorageService.getFileAvailability(st);
@@ -134,22 +137,29 @@ export class StatementListService {
     };
   }
 
-  /** The category and every category below it, within the workspace. */
-  private async categoryWithDescendants(
+  /** A statement of one row shows that row's category, not the one stored on it when it was made. */
+  private async showOneRowCategories(
     workspaceId: string,
-    categoryId: string,
-  ): Promise<string[]> {
-    const categories = await this.categoryRepository.find({
-      where: { workspaceId },
-      select: { id: true, parentId: true },
-    });
-    const ids = [categoryId];
-    for (let index = 0; index < ids.length; index++) {
-      for (const category of categories) {
-        if (category.parentId === ids[index] && !ids.includes(category.id)) ids.push(category.id);
-      }
+    statements: Statement[],
+    viewerMemberId: string | null,
+  ): Promise<void> {
+    const rowCategoryIds = await loadOneRowCategoryIds(
+      this.transactionRepository,
+      workspaceId,
+      statements.map(statement => statement.id),
+      viewerMemberId,
+    );
+    const ids = [...new Set([...rowCategoryIds.values()].filter((id): id is string => !!id))];
+    const found = ids.length
+      ? await this.categoryRepository.find({ where: { workspaceId, id: In(ids) } })
+      : [];
+    const byId = new Map(found.map(category => [category.id, category]));
+    for (const statement of statements) {
+      if (!rowCategoryIds.has(statement.id)) continue;
+      const category = byId.get(rowCategoryIds.get(statement.id) ?? '') ?? null;
+      statement.categoryId = category?.id ?? null;
+      statement.category = category;
     }
-    return ids;
   }
 
   async findOne(id: string, workspaceId: string): Promise<Statement> {

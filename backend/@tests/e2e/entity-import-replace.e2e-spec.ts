@@ -198,6 +198,21 @@ describe('Import in place of an unreadable statement (e2e)', () => {
     expect(await live()).toEqual([{ id: old, rows: 0 }]);
   });
 
+  /**
+   * After a refused replacement: the repayment still pays back `expense`, under the
+   * category the link gave it.
+   */
+  const keepsItsLink = async (repayment: string, expense: string) => {
+    const linked = async () =>
+      dataSource.query(
+        'SELECT category_id, reimbursement_of_id FROM transactions WHERE id = $1',
+        [repayment],
+      );
+    const [before] = await linked();
+    expect(before.reimbursement_of_id).toBe(expense);
+    return async () => expect(await linked()).toEqual([before]);
+  };
+
   const worked: Array<[string, (rowId: string) => Promise<unknown>]> = [
     [
       'is private',
@@ -271,6 +286,49 @@ describe('Import in place of an unreadable statement (e2e)', () => {
         },
       ],
     ),
+    // A replacement never takes a repayment's expense or a repayment away: either
+    // would leave the repayment under the expense's category (#1971). Partial (2.00
+    // of 4.50), so no transfer pair forms and the link itself is what refuses.
+    [
+      'is the expense a repayment pays back',
+      async id => {
+        const other = (await runImport([['2026-03-07', 'Member One', '-2.00']]).expect(201)).body
+          .createdIds[0];
+        const [{ id: repayment }] = await dataSource.query(
+          'SELECT id FROM transactions WHERE statement_id = $1',
+          [other],
+        );
+        await dataSource.query(
+          `UPDATE transactions SET transaction_type = 'income', credit = 2, debit = NULL
+            WHERE id = $1`,
+          [repayment],
+        );
+        await as(owner, request(server()).post(`/transactions/${repayment}/link-reimbursement`))
+          .send({ expenseId: id })
+          .expect(200);
+        return keepsItsLink(repayment, id);
+      },
+    ],
+    [
+      'is a repayment of an expense',
+      async id => {
+        const other = (await runImport([['2026-03-08', 'ACME Store', '-9.00']]).expect(201)).body
+          .createdIds[0];
+        const [{ id: expense }] = await dataSource.query(
+          'SELECT id FROM transactions WHERE statement_id = $1',
+          [other],
+        );
+        await dataSource.query(
+          `UPDATE transactions SET transaction_type = 'income', credit = 4.5, debit = NULL
+            WHERE id = $1`,
+          [id],
+        );
+        await as(owner, request(server()).post(`/transactions/${id}/link-reimbursement`))
+          .send({ expenseId: expense })
+          .expect(200);
+        return keepsItsLink(id, expense);
+      },
+    ],
     [
       'got a private tag in bulk',
       async id => {
@@ -334,7 +392,7 @@ describe('Import in place of an unreadable statement (e2e)', () => {
       old,
     ]);
     await check(old).expect(200, { rows: 1 });
-    await work(id);
+    const after = await work(id);
     const held = (await live()).find((row: { id: string }) => row.id === old);
 
     for (const refusal of [
@@ -345,6 +403,9 @@ describe('Import in place of an unreadable statement (e2e)', () => {
       expect(refusal.body.error.code).toBe('STATEMENT_REPLACE_REFUSED');
     }
     expect(await live()).toContainEqual(held);
+    if (typeof after === 'function') {
+      await after();
+    }
   });
 
   it('does not count a subscription link the app made by itself', async () => {

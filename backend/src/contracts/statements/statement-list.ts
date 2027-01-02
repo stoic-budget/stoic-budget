@@ -60,6 +60,12 @@ export const StatementParsingDetails = Schema.StructWithRest(
     transactionsCreated: maybe(Schema.Number),
     errors: maybe(Strings),
     warnings: maybe(Strings),
+    /** A PDF that does not open without its password: nothing was read from it. */
+    passwordRequired: maybe(Schema.Boolean),
+    /** A file cut short, or not a PDF: nothing was read from it. */
+    fileDamaged: maybe(Schema.Boolean),
+    /** A whole PDF that nothing on the server can open: nothing was read from it. */
+    fileUnreadable: maybe(Schema.Boolean),
     /** The accounts after the first in a file that prints several; each is imported on its own. */
     otherAccounts: maybe(
       Schema.Array(

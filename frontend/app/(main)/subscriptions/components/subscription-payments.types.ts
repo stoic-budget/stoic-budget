@@ -19,6 +19,8 @@ export interface SubscriptionPaymentsProps {
   subscriptionId?: string;
   /** Prefills the amount of a payment typed in: the subscription's price. */
   defaultAmount: number | '';
+  /** The subscription's currency: how many decimals a typed amount may have. */
+  currency?: string;
   /** Rows picked in the form but not saved yet, kept out of the picker. */
   pickedTransactionIds?: string[];
   onAddManual: (date: string, amount: number) => void | Promise<void>;

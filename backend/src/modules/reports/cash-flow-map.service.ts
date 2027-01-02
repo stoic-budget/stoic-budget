@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { type Repository } from 'typeorm';
 import { flowAmountSql, onlyFlows } from '../../common/utils/counted-transactions.util';
+import { currencyCodeOrDefault, currencyOrOwn } from '../../common/utils/currency.util';
 import { roundConvertedRow } from '../../common/utils/money.util';
 import {
   applyOwnerFilter,
@@ -124,7 +125,7 @@ export class CashFlowMapService {
         },
       }),
     ]);
-    const currency = normalizeCurrency(workspace?.currency);
+    const currency = currencyCodeOrDefault(workspace?.currency);
     const nodes: CategoryNode[] = categories.map(category => ({
       id: category.id,
       name: category.name,
@@ -140,15 +141,16 @@ export class CashFlowMapService {
 
     const owner = parseOwnerFilter(query.owner, selfMemberId);
     const load = (window: { from: string; to: string }) =>
-      this.loadRows(workspaceId, window, includeTransfers, owner, selfMemberId).then(rows =>
-        rows.filter(row => {
-          const spending =
-            row.type === 'expense' ||
-            Boolean(netRefunds && row.repaysExpense) ||
-            Boolean(row.categoryId && spendingCategories?.has(row.categoryId));
-          if (row.isTransfer || !allowed || !spending) return true;
-          return Boolean(row.categoryId && allowed.has(row.categoryId));
-        }),
+      this.loadRows(workspaceId, window, includeTransfers, owner, selfMemberId, currency).then(
+        rows =>
+          rows.filter(row => {
+            const spending =
+              row.type === 'expense' ||
+              Boolean(netRefunds && row.repaysExpense) ||
+              Boolean(row.categoryId && spendingCategories?.has(row.categoryId));
+            if (row.isTransfer || !allowed || !spending) return true;
+            return Boolean(row.categoryId && allowed.has(row.categoryId));
+          }),
       );
     const rawRows = await load({ from, to });
     const rawPrevious = previous ? await load(previous) : null;
@@ -233,6 +235,7 @@ export class CashFlowMapService {
     includeTransfers: boolean,
     owner: OwnerFilter,
     selfMemberId: string | null,
+    own: string,
   ): Promise<RawCashFlowRow[]> {
     const qb = this.transactionRepository
       .createQueryBuilder('t')
@@ -257,8 +260,6 @@ export class CashFlowMapService {
     if (!includeTransfers) {
       qb.andWhere('t.transferPairId IS NULL');
     }
-    // A balance adjustment moved no money anywhere, transfers shown or not.
-    qb.andWhere("COALESCE(t.transferPairKind, '') <> 'adjustment'");
     const raw = await qb.getRawMany<{
       type: TransactionType;
       currency: string;
@@ -280,7 +281,8 @@ export class CashFlowMapService {
         counterpartyName: row.counterpartyName,
         isTransfer: row.transferPairId !== null,
         repaysExpense: Boolean(row.reimbursementOfId),
-        currency: normalizeCurrency(row.currency),
+        // A row with no currency is in the workspace's, as every other figure counts it.
+        currency: currencyOrOwn(row.currency, own),
         date: toDateOnly(row.transactionDate),
       });
     }
@@ -294,13 +296,6 @@ function toDateOnly(value: Date | string): string {
     return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
   }
   return String(value).slice(0, 10);
-}
-
-function normalizeCurrency(currency: string | null | undefined): string {
-  const normalized = String(currency || '')
-    .trim()
-    .toUpperCase();
-  return /^[A-Z]{3}$/.test(normalized) ? normalized : 'KZT';
 }
 
 function shiftDays(date: string, days: number): string {

@@ -11,7 +11,9 @@ import type React from 'react';
 import { formatDayLabel } from '@/app/components/charts/chart-format';
 import { Plus } from '@/app/components/icons';
 import { PRIVATE_CLASS, PrivateAmount } from '@/app/components/ui/private-amount';
+import { RowButton } from '@/app/components/ui/row-button';
 import { useIntlayer } from '@/app/i18n';
+import { openCoinCard } from '../hooks/coin-card-store';
 import type { CryptoHolding } from '../hooks/useCrypto';
 import { formatCoinPrice } from './coin-price';
 import { TokenIcon } from './TokenIcon';
@@ -50,7 +52,7 @@ const numberCell = { fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' } 
  * Profit not taken yet, against what the coins cost. An asset with no purchase on
  * record shows nothing rather than a gain measured from zero.
  */
-function GainCell({
+export function GainCell({
   holding,
   money,
 }: {
@@ -121,6 +123,7 @@ export function HoldingsTable({
 }: HoldingsTableProps): React.JSX.Element {
   // "Price from {{date}}": a stand-in price when CoinGecko gave none today (#696).
   const priceFrom = useIntlayer('cryptoPage').priceFrom.value;
+  const openCard = useIntlayer('cryptoCoinCard').openCard.value;
   // On-chain amounts carry up to 18 decimals; six is enough to read a balance.
   const amountFormat = new Intl.NumberFormat(locale, { maximumFractionDigits: 6 });
   // A holding with no value leaves the whole unknown: shares of the rest would not be shares.
@@ -185,12 +188,26 @@ export function HoldingsTable({
             </TableHead>
             <TableBody>
               {holdings.map(holding => (
-                <TableRow key={holding.asset} sx={{ '&:last-child td': { borderBottom: 0 } }}>
+                <TableRow
+                  key={holding.asset}
+                  hover
+                  // A button or link of its own inside the row does its own thing, not the card.
+                  onClick={event => {
+                    const target = event.target as HTMLElement;
+                    if (!target.closest('a, button:not(.seneca-row-button)')) {
+                      openCoinCard(holding.asset);
+                    }
+                  }}
+                  sx={{ cursor: 'pointer', '&:last-child td': { borderBottom: 0 } }}
+                >
                   <TableCell>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
                       <TokenIcon asset={holding.asset} coinId={holding.coinId} />
+                      {/* The keyboard's way in; its click reaches the row's. */}
                       <Typography
+                        component={RowButton}
                         variant="inherit"
+                        aria-label={openCard.replace('{{ticker}}', holding.asset)}
                         sx={{
                           fontWeight: 500,
                         }}

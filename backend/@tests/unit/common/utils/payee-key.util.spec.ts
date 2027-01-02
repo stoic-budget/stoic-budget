@@ -1,4 +1,4 @@
-import { payeeKeyOf } from '@/common/utils/payee-key.util';
+import { comparableWords, payeeKeyOf } from '@/common/utils/payee-key.util';
 
 /**
  * The payee key is the only thing the history layer keys on, so its single
@@ -124,4 +124,42 @@ describe('payeeKeyOf', () => {
 
     expect(keys.size).toBe(1);
   });
+});
+
+describe('comparableWords', () => {
+  it('reads a placeholder payee with the name in the purpose as that name (#1775)', () => {
+    const description = 'ACME Store purchase';
+    expect(comparableWords({ counterpartyName: 'Unknown', paymentPurpose: description })).toEqual(
+      comparableWords({ counterpartyName: description, paymentPurpose: '' }),
+    );
+  });
+
+  it('keeps a named payee and its purpose as they are', () => {
+    expect(comparableWords({ counterpartyName: 'ACME Store', paymentPurpose: 'Card payment' })).toEqual({
+      name: 'ACME Store',
+      rest: 'Card payment',
+    });
+  });
+
+  // The old row and the re-read one must agree on descriptions that name nobody too.
+  it.each(['ATM withdrawal', 'Monthly service fee', 'Transfer 48213', ''])(
+    'reads a placeholder or missing payee with the purpose "%s" as that purpose',
+    description => {
+      const reread = comparableWords({ counterpartyName: description, paymentPurpose: '' });
+      for (const counterpartyName of ['Unknown', ' n/a ', ' ', null]) {
+        expect(comparableWords({ counterpartyName, paymentPurpose: description })).toEqual(reread);
+      }
+    },
+  );
+
+  it.each(['Direct Debit', 'Card payment', 'DE00111122223333444455'])(
+    'keeps the payee "%s", which has no key but is no placeholder',
+    name => {
+      const purpose = 'ACME Store order';
+      expect(comparableWords({ counterpartyName: name, paymentPurpose: purpose })).toEqual({
+        name,
+        rest: purpose,
+      });
+    },
+  );
 });

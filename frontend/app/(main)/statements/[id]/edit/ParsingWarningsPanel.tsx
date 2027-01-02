@@ -5,6 +5,7 @@ import { useMemo } from 'react';
 import { CurrencyDrawer } from '@/app/components/receipts/components/CurrencyDrawer';
 import { useIntlayer } from '@/app/i18n';
 import type { StatementParsingDetails } from '@/app/lib/contracts';
+import { useReceiptIssueLabel } from '@/app/lib/receipt-issue-label';
 import { DroppedSampleForm } from './DroppedSampleForm';
 import {
   extractTxKey,
@@ -178,6 +179,7 @@ export function ParsingWarningsPanel({
   helperText,
 }: ParsingWarningsPanelProps): React.JSX.Element | null {
   const t = useIntlayer('statementDroppedSampleForm');
+  const issueLabel = useReceiptIssueLabel();
   const editableEntries = useMemo(
     () => buildEditableEntries({ droppedSamples, warnings }),
     [droppedSamples, warnings],
@@ -200,7 +202,8 @@ export function ParsingWarningsPanel({
         <h3 className="seneca-parse-warnings__title">{title ?? t.panelTitle}</h3>
         {helperText ? <p className="seneca-parse-warnings__helper">{helperText}</p> : null}
         <WarningsList
-          warnings={warnings}
+          // A scan's reading notes come as codes; other warnings stay as they are.
+          warnings={warnings.map(issueLabel)}
           editableEntryByReason={panel.editableEntryByReason}
           editableEntryByTxKey={panel.editableEntryByTxKey}
           fixTooltipLabel={fixTooltipLabel ?? t.panelFix.value}

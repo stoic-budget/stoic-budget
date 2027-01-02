@@ -1,11 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
-import {
-  flowsSql,
-  netFlowAmountSql,
-  spendingSideSql,
-} from '../../../common/utils/counted-transactions.util';
+import { netFlowAmountSql } from '../../../common/utils/counted-transactions.util';
 import { roundOrNull } from '../../../common/utils/money.util';
 import { clockDate } from '../../../common/utils/workspace-clock.util';
 import { Budget } from '../../../entities/budget.entity';
@@ -34,6 +30,7 @@ import {
   overlapsWindow,
   toMonthKey,
 } from '../budget-period.util';
+import { countsInBudgetSql } from '../spending-rows';
 import { suggestHelpsOthers, suggestStoicClass } from './stoic-classifier';
 
 export const STOIC_CLASSES: readonly StoicClass[] = [
@@ -171,14 +168,17 @@ export class StoicLedgerService {
     const classOf = this.resolveClasses(categories);
     const budgetedIds = new Set(budgets.map(budget => budget.categoryId));
     const currentKey = monthRanges[0].key;
+    // `createdAt` is an instant: in UTC, 01:00 on 1 November in Tokyo is still 31 October.
+    const dayOf = (at: Date) => clockDate(this.categoryRepository, workspaceId, new Date(at));
+    const createdOn = await Promise.all(budgets.map(({ createdAt }) => dayOf(createdAt)));
 
     const result: StoicMonth<Figure>[] = monthRanges.map(({ monthsAgo, key, range }) => {
       const intended = emptyTotals();
       const limitByCategory = new Map<string, Figure>();
       const nextMonthStart = new Date(range.start.getFullYear(), range.start.getMonth() + 1, 1);
-      for (const budget of budgets) {
+      for (const [index, budget] of budgets.entries()) {
         // A limit set in October says nothing about what was meant in August.
-        const existedThatMonth = new Date(budget.createdAt).getTime() < nextMonthStart.getTime();
+        const existedThatMonth = createdOn[index].getTime() < nextMonthStart.getTime();
         if (!(existedThatMonth && overlapsWindow(range, budget))) {
           continue;
         }
@@ -329,13 +329,10 @@ export class StoicLedgerService {
       .addSelect(netFlowAmountSql('t'), 'total')
       .addSelect('COUNT(*)', 'count')
       .where('t.workspace_id = :workspaceId', { workspaceId })
-      .andWhere(spendingSideSql('t'))
+      .andWhere(countsInBudgetSql('t'))
       .andWhere('t.category_id IS NOT NULL')
       .andWhere('t.transaction_date >= :start', { start })
       .andWhere('t.transaction_date <= :end', { end })
-      .andWhere('t.is_duplicate = false')
-      .andWhere('t.transfer_pair_id IS NULL')
-      .andWhere(flowsSql('t'))
       .groupBy('t.category_id')
       .addGroupBy("to_char(t.transaction_date, 'YYYY-MM')")
       .addGroupBy('t.currency')

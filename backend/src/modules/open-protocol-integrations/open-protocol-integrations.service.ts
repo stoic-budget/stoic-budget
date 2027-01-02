@@ -700,7 +700,8 @@ export class OpenProtocolIntegrationsService {
       return await this.statementsService.create(user, workspaceId, upload);
     } catch (error) {
       // Refused (wrong type, already imported): nothing else will ever remove it.
-      await fs.promises.unlink(filePath).catch(() => undefined);
+      // `upload.path`, not `filePath`: a photo stored as .heic that is a JPEG was renamed.
+      await fs.promises.unlink(upload.path).catch(() => undefined);
       throw error;
     }
   }

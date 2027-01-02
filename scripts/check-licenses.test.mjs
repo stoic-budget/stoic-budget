@@ -4,7 +4,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { isAllowed, licenseOf, scan } from './check-licenses.mjs';
+import { isAllowed, isAllowedFor, licenseOf, scan } from './check-licenses.mjs';
 
 test('allows a listed license, also when the checker guessed it', () => {
   assert.equal(isAllowed('MIT'), true);
@@ -82,8 +82,43 @@ test('exits 1 on a refused license and, in CI, on an empty tree', t => {
   const empty = run(t, null, 'true');
   assert.equal(empty.status, 1);
   // the other trees are missing here, so look for the root's own line
-  assert.match(String(empty.stderr), /^  \.: /m);
+  assert.match(String(empty.stderr), /^ {2}\.: /m);
   assert.equal(run(t, null).status, 0);
   assert.equal(run(t, acme('MIT')).status, 0);
   assert.equal(run(t, `\uFEFF${acme('MIT')}`).status, 0);
+});
+
+test('allows LGPL-3.0 to libheif-js in the backend only, never to another package', () => {
+  assert.equal(isAllowedFor('backend', 'libheif-js@1.23.7', 'LGPL-3.0'), true);
+  assert.equal(isAllowedFor('backend', 'libheif-js@2.0.0', 'LGPL-3.0'), true);
+  assert.equal(isAllowedFor('backend', 'acme@1.0.0', 'LGPL-3.0'), false);
+  assert.equal(isAllowedFor('frontend', 'libheif-js@1.23.7', 'LGPL-3.0'), false);
+  assert.equal(isAllowedFor('backend', 'libheif-js@1.23.7', 'GPL-3.0-only'), false);
+  assert.equal(isAllowed('LGPL-3.0'), false);
+});
+
+test('fails on a planted LGPL-3.0 package and passes libheif-js in the backend tree', t => {
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'licenses-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(path.join(root, 'scripts'));
+  const script = path.join(root, 'scripts', 'check-licenses.mjs');
+  copyFileSync(new URL('./check-licenses.mjs', import.meta.url), script);
+  const plant = (tree, name) => {
+    const dir = path.join(root, tree, 'node_modules', name);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      path.join(dir, 'package.json'),
+      JSON.stringify({ name, version: '1.0.0', license: 'LGPL-3.0' }),
+    );
+  };
+  const check = () => spawnSync(process.execPath, [script], { env: { ...process.env, CI: '' } });
+
+  plant('backend', 'libheif-js');
+  assert.equal(check().status, 0);
+
+  plant('backend', 'acme-lgpl');
+  const refused = check();
+  assert.equal(refused.status, 1);
+  assert.match(String(refused.stderr), /backend: acme-lgpl@1\.0\.0 \(LGPL-3\.0\)/);
+  assert.doesNotMatch(String(refused.stderr), /libheif-js/);
 });

@@ -23,15 +23,23 @@ These were checked on a stack with no route out:
 |---|---|
 | Exchange rates | Totals in another currency stay unknown until you set a rate by hand (below) |
 | Stock and fund prices (Yahoo Finance) | Enter prices by hand on the Holdings page |
-| Crypto prices (CoinGecko) and wallet sync (block explorers) | Wallets do not sync; enter holdings by hand |
+| Crypto prices and coin logos (CoinGecko) and wallet sync (block explorers) | Wallets do not sync; enter holdings by hand; coins show without a logo |
 | VAT number checks (VIES) and EU VAT rates | The check cannot run |
 | Peppol e-invoices | Not sent or received |
 | Bank sync (SimpleFIN, Enable Banking) | Import statement files instead |
 | Telegram bot | Does not answer |
+| Webhooks | Not delivered |
+| Remote copies of statements (S3, WebDAV) and backups to WebDAV | Not copied; keep backups on the server |
+| Push notifications | Not delivered |
+| Sign-in with an OpenID Connect provider | Sign in with a password or passkey |
 | E-mail: SMTP (invitations, password resets, reports) and IMAP (receipts by mail) | Nothing is sent or fetched |
-| Checking for a newer release (Settings → Versions) | The check cannot run |
+| Checking for a newer release (Settings → Advanced, administrators only) | The check cannot run |
 | Photo search for goal covers and workspace backgrounds (Openverse) | Upload your own picture |
 | Receipt maps | Work only with your own tile and geocoding servers ([Receipt maps](receipt-maps)) |
+| Website icons for payees and subscriptions (DuckDuckGo, sees each company's domain). Off unless `WEBSITE_ICONS_ENABLED=true` | Payees show their brand mark or first letter |
+| Picture search for what a transaction or bill bought (Wikidata, Wikimedia Commons) | The search finds nothing |
+| Public holidays for tax deadlines (OpenHolidays). `REFERENCE_DATA_OFFLINE=true` stops it | Deadlines move past weekends only, not past holidays |
+| Sharing a taught statement layout with the project ("Help the project" after Teach). `PARSER_SUBMISSIONS_ENABLED=false` hides it | Not sent |
 
 If you run the backend on the host instead of Docker, it has English and Hebrew OCR data. OCR never
 downloads a language: a scan in any other language is read with the languages that are there (English

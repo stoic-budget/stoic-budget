@@ -10,7 +10,6 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { type EntityManager, In, IsNull, Repository } from 'typeorm';
 import { toEnum } from '../../common/effect/to-enum';
-import { withoutNulls } from '../../common/effect/without-nulls';
 import { appError } from '../../common/errors/app-error';
 import { countedSql } from '../../common/utils/counted-transactions.util';
 import { currencyCodeOrDefault, currencyOrOwn } from '../../common/utils/currency.util';
@@ -57,6 +56,7 @@ import {
   halfUnit,
   outstandingOf,
   paidOf,
+  receivedOf,
   roundFor,
   startOfDay,
   toDateString,
@@ -64,7 +64,7 @@ import {
 } from './payable-money';
 import { notifyMarkedPaid } from './payable-notifications';
 import { assertOneSource, exactSubset, isClosed, notRejectedSql } from './payable-payments.util';
-import { applyPayableFilters, dueDateEdit, parsePayableDate } from './payable-query.util';
+import { filteredPayables, parsePayableDate, updatePatchOf } from './payable-query.util';
 import { PayableRecurrenceService } from './payable-recurrence.service';
 import { findDueSoon, findOverdue } from './payable-sweep';
 import { PayablesExportService } from './payables-export.service';
@@ -223,9 +223,8 @@ export class PayablesService {
 
   async findAll(workspaceId: string, filters: FilterPayablesBody) {
     const { page, limit, skip } = normalizePagination(filters);
-    const queryBuilder = this.applySorting(this.buildFilteredQuery(workspaceId, filters), filters)
-      .skip(skip)
-      .take(limit);
+    const filtered = await this.buildFilteredQuery(workspaceId, filters);
+    const queryBuilder = this.applySorting(filtered, filters).skip(skip).take(limit);
 
     const [data, total] = await queryBuilder.getManyAndCount();
     await stampUnbooked(this.unbookedPayments, workspaceId, data);
@@ -280,7 +279,8 @@ export class PayablesService {
       dto.statementId === undefined ? undefined : (dto.statementId ?? null),
     );
     const amountBefore = Number(payable.amount);
-    Object.assign(payable, this.normalizeUpdateDto(dto, payable));
+    const today = await clockToday(this.payableRepository, workspaceId);
+    Object.assign(payable, updatePatchOf(dto, payable, today));
     // Left out keeps the tags; a list (empty or not) is the whole new set.
     if (dto.tagIds !== undefined) {
       payable.tags = await this.workspaceTags(workspaceId, dto.tagIds ?? []);
@@ -1062,15 +1062,13 @@ export class PayablesService {
       }
       const isPaid = row.status === PayableStatus.PAID;
       const isOpen = !isPaid && row.status !== PayableStatus.ARCHIVED;
-      const fullAmount = Number(row.amount || 0);
-      // A paid bill is received in full; any other counts what its payments brought in.
-      const received = isPaid ? fullAmount : Math.min(Number(row.paidAmount || 0), fullAmount);
+      const received = receivedOf(row);
       const dueDate = parsePayableDate(row.dueDate);
       const paidAt = parsePayableDate(row.paidAt ?? row.updatedAt);
 
       // What is still open is what is still owed: a partly paid bill counts its remainder.
       if (isOpen) {
-        const outstanding = await convert(Math.max(fullAmount - received, 0), row.currency);
+        const outstanding = await convert(Math.max(outstandingOf(row), 0), row.currency);
         if (dueDate !== null && dueDate < startOfToday) {
           overdue.add(outstanding);
           overdueCount += 1;
@@ -1089,7 +1087,7 @@ export class PayablesService {
       }
 
       if (isPaid && paidAt && paidAt >= startOfMonth && paidAt <= endOfMonth) {
-        paidThisMonth.add(await convert(fullAmount, row.currency, paidAt ?? undefined));
+        paidThisMonth.add(await convert(received, row.currency, paidAt ?? undefined));
       }
     }
 
@@ -1108,11 +1106,12 @@ export class PayablesService {
   }
 
   async getExportData(workspaceId: string, filters: FilterPayablesBody): Promise<Payable[]> {
-    return this.applySorting(this.buildFilteredQuery(workspaceId, filters), filters).getMany();
+    const filtered = await this.buildFilteredQuery(workspaceId, filters);
+    return this.applySorting(filtered, filters).getMany();
   }
 
   private applySorting(
-    queryBuilder: ReturnType<PayablesService['buildFilteredQuery']>,
+    queryBuilder: Awaited<ReturnType<typeof filteredPayables>>,
     filters: FilterPayablesBody,
   ) {
     switch (filters.sort) {
@@ -1204,39 +1203,7 @@ export class PayablesService {
   }
 
   private buildFilteredQuery(workspaceId: string, filters: FilterPayablesBody) {
-    const queryBuilder = this.payableRepository
-      .createQueryBuilder('payable')
-      .where('payable.workspaceId = :workspaceId', { workspaceId })
-      .andWhere('payable.deletedAt IS NULL')
-      .andWhere('payable.direction = :direction', {
-        direction: filters.direction || PayableDirection.PAYABLE,
-      });
-
-    return applyPayableFilters(queryBuilder, filters);
-  }
-
-  private normalizeUpdateDto(dto: UpdatePayableBody, current: Payable): Partial<Payable> {
-    const nextStatus = toEnum(PayableStatus, dto.status) ?? current.status;
-    const willBePaid = nextStatus === PayableStatus.PAID;
-
-    const { tagIds: _tagIds, recurrence: _rule, dueDate: _dueDate, ...columns } = dto;
-    const patch: Partial<Payable> = {
-      ...withoutNulls(columns),
-      direction: toEnum(PayableDirection, dto.direction) ?? undefined,
-      status: toEnum(PayableStatus, dto.status) ?? undefined,
-      source: toEnum(PayableSource, dto.source) ?? undefined,
-      ...dueDateEdit(dto.dueDate, current.dueDate),
-      linkedTransactionId:
-        dto.linkedTransactionId === undefined ? undefined : dto.linkedTransactionId,
-      comment: dto.comment === undefined ? undefined : dto.comment,
-      statementId: dto.statementId === undefined ? undefined : dto.statementId,
-      paidAt: willBePaid ? current.paidAt || new Date() : null,
-    };
-    // Left out, not set to undefined: `Object.assign` would blank the field on
-    // the entity, and the saved payable answered without its direction or status.
-    return Object.fromEntries(
-      Object.entries(patch).filter(([, value]) => value !== undefined),
-    ) as Partial<Payable>;
+    return filteredPayables(this.payableRepository, workspaceId, filters);
   }
 
   /**

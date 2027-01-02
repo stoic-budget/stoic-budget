@@ -13,6 +13,7 @@ describe('CryptoImportService when pairing exchange moves fails', () => {
   it('still answers the import it saved', async () => {
     let inserted = 0;
     const transactionRepo = {
+      findOne: vi.fn(async () => null),
       createQueryBuilder: vi.fn(() => ({
         insert: vi.fn().mockReturnThis(),
         into: vi.fn().mockReturnThis(),
@@ -21,7 +22,7 @@ describe('CryptoImportService when pairing exchange moves fails', () => {
         execute: vi.fn(async () => ({ raw: [{ id: `row-${++inserted}` }] })),
       })),
       query: vi.fn(async (sql: string) => {
-        if (sql.includes('crypto_leg')) {
+        if (sql.includes('crypto_wallets w')) {
           throw new Error('connection lost');
         }
         return [];
@@ -43,6 +44,7 @@ describe('CryptoImportService when pairing exchange moves fails', () => {
       { getWorkspaceCurrency: vi.fn(async () => 'USD') } as never,
       { writePortfolioSnapshot: vi.fn() } as never,
       builtInCoins() as never,
+      { createEvent: vi.fn() } as never,
     );
 
     await expect(service.importCsv('ws-1', 'user-1', KRAKEN_CSV)).resolves.toMatchObject({
@@ -50,7 +52,7 @@ describe('CryptoImportService when pairing exchange moves fails', () => {
       imported: 2,
     });
     expect(transactionRepo.query).toHaveBeenCalledWith(
-      expect.stringContaining('crypto_leg'),
+      expect.stringContaining('crypto_wallets w'),
       ['ws-1'],
     );
   });
@@ -62,7 +64,7 @@ describe('CryptoImportService with no rate to the workspace currency', () => {
       findOne: vi.fn(async () => ({ id: 'kraken-1', workspaceId: 'ws-1', label: 'Kraken' })),
       update: vi.fn(),
     };
-    const transactionRepo = { query: vi.fn(async () => []) };
+    const transactionRepo = { findOne: vi.fn(async () => null), query: vi.fn(async () => []) };
     const service = new CryptoImportService(
       withLockedWallet(walletRepo, transactionRepo) as never,
       transactionRepo as never,
@@ -75,6 +77,7 @@ describe('CryptoImportService with no rate to the workspace currency', () => {
       { getWorkspaceCurrency: vi.fn(async () => 'XTS') } as never,
       { writePortfolioSnapshot: vi.fn() } as never,
       builtInCoins() as never,
+      { createEvent: vi.fn() } as never,
     );
 
     await expect(service.importCsv('ws-1', 'user-1', KRAKEN_CSV)).resolves.toMatchObject({

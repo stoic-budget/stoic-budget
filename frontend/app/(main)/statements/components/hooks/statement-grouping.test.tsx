@@ -120,7 +120,7 @@ beforeEach(() => {
 describe('Group by on the documents list', () => {
   it.each<[string, unknown[], unknown[], string[], string[]]>([
     [
-      // By the day a row prints: a receipt's is when it came in, not the one on the paper.
+      // By the day a row prints: a receipt's is the one on the paper, not when it came in.
       'date',
       [
         statement('st-nov-late', 14),
@@ -133,8 +133,8 @@ describe('Group by on the documents list', () => {
           parsedData: { amount: 10, currency: 'EUR', vendor: 'ACME New', date: '2026-01-05' },
         }),
       ],
-      ['rc-new', 'rc-old', 'st-nov-late', 'st-nov-early', 'st-oct'],
-      ['st-oct', 'st-nov-early', 'st-nov-late', 'rc-old', 'rc-new'],
+      ['rc-old', 'st-nov-late', 'st-nov-early', 'st-oct', 'rc-new'],
+      ['rc-new', 'st-oct', 'st-nov-early', 'st-nov-late', 'rc-old'],
     ],
     [
       // By what a row says: parsed and validated are "Completed" too, a failed receipt is
@@ -154,26 +154,27 @@ describe('Group by on the documents list', () => {
         receipt('rc-draft', 13, { status: 'draft' }),
         receipt('rc-reading', 7, { status: 'new' }),
       ],
+      // Inside a group by the date each row prints: receipts December 1, statements November 30.
       [
+        'rc-parsed',
         'st-validated',
         'st-completed',
-        'rc-parsed',
-        'st-error',
         'rc-failed',
+        'st-error',
         'rc-draft',
-        'st-review',
         'rc-review',
+        'st-review',
         'rc-reading',
         'st-reading',
       ],
       [
-        'rc-parsed',
         'st-completed',
         'st-validated',
-        'rc-failed',
+        'rc-parsed',
         'st-error',
-        'rc-review',
+        'rc-failed',
         'st-review',
+        'rc-review',
         'rc-draft',
         'st-reading',
         'rc-reading',
@@ -248,8 +249,8 @@ describe('Group by on the documents list', () => {
         receipt('rc-10', 11),
         receipt('rc-9', 10, { parsedData: { amount: 9, currency: 'EUR', vendor: 'ACME Nine' } }),
       ],
-      ['rc-9', 'st-10', 'rc-10', 'st-90', 'st-mixed-new', 'st-mixed-old'],
-      ['rc-9', 'rc-10', 'st-10', 'st-90', 'st-mixed-old', 'st-mixed-new'],
+      ['rc-9', 'rc-10', 'st-10', 'st-90', 'st-mixed-new', 'st-mixed-old'],
+      ['rc-9', 'st-10', 'rc-10', 'st-90', 'st-mixed-old', 'st-mixed-new'],
     ],
   ])('%s keeps equal rows together, by date inside a group', async (groupBy, statements, receipts, newestFirst, oldestFirst) => {
     serve(statements, receipts);
@@ -318,9 +319,11 @@ describe('Group by on the documents list', () => {
       [receipt('rc-new', 13), receipt('rc-old', 2)],
     );
     const list = await openList({});
-    expect(list.ids()).toEqual(['st-csv', 'rc-new', 'st-pdf', 'rc-old']);
+    // By the date each row prints: the receipts December 1, the statements November 30;
+    // on one day the later upload is the newer.
+    expect(list.ids()).toEqual(['rc-new', 'rc-old', 'st-csv', 'st-pdf']);
     list.sort('asc');
-    expect(list.ids()).toEqual(['rc-old', 'st-pdf', 'rc-new', 'st-csv']);
+    expect(list.ids()).toEqual(['st-pdf', 'st-csv', 'rc-old', 'rc-new']);
   });
 
   it('groups the whole list, not one page of it', async () => {

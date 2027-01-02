@@ -18,7 +18,7 @@ import { apiQueryDecoded, type ContractInput, checkContract } from '@/app/lib/qu
 import { getApiErrorMessage, isReadOnlyError } from './api-error';
 import { CSRF_HEADER, clearCsrfCookie, getCsrfHeaders, getCsrfToken } from './csrf';
 import { withMultipartBody } from './multipart-request';
-import { clearOpenWorkspaceId, readOpenWorkspaceId } from './open-workspace';
+import { clearOpenWorkspaceId, markOpenWorkspaceLost, readOpenWorkspaceId } from './open-workspace';
 
 export { tabWorkspace } from './open-workspace';
 
@@ -84,6 +84,8 @@ rawClient.interceptors.request.use(
 
 async function handleForbiddenError(error: unknown): Promise<never> {
   clearOpenWorkspaceId();
+  // The workspaces page says why the person landed there (#1786).
+  markOpenWorkspaceLost();
   window.location.href = '/workspaces';
   return Promise.reject(error);
 }
@@ -260,16 +262,9 @@ rawClient.interceptors.response.use(
 
 // Receipt documents API: receipts of every source as the statements list shows them.
 export const receiptDocumentsApi = {
-  listReceipts: (params?: {
-    status?: string;
-    limit?: number;
-    offset?: number;
-    includeInvalid?: boolean;
-    includeLinkedScans?: boolean;
-    hasAmount?: boolean;
-    categoryId?: string;
-    subscription?: boolean;
-  }): Promise<AxiosResponse> => apiClient.get('/receipts/documents', { params }),
+  listReceipts: (
+    params?: Omit<ContractInput<'ReceiptDocumentsQuery'>, 'status'> & { status?: string },
+  ): Promise<AxiosResponse> => apiClient.get('/receipts/documents', { params }),
 };
 
 export type ReceiptLocationSource = ContractReceiptLocationSource;

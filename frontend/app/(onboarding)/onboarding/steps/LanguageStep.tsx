@@ -137,7 +137,7 @@ export function LanguageStep({
         subtitle={text(['language', 'subtitle'])}
       />
 
-      <OnboardingInvite locale={locale} timeZone={timeZone} />
+      <OnboardingInvite answers={{ locale, timeZone, dateFormat, firstDayOfWeek }} />
 
       <LocaleField
         label={text(['language', 'localeLabel'])}

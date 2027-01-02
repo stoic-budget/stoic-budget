@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { selectOption } from '@/app/test/select';
 
@@ -50,5 +51,34 @@ describe('LineAdjustmentInput', () => {
     rerender(<LineAdjustmentInput value={-10} onChange={onChange} />);
     fireEvent.change(input, { target: { value: '' } });
     expect(onChange).toHaveBeenLastCalledWith(undefined);
+  });
+
+  it('keeps "-0" while a discount below one percent is typed, so -0.5 stays a discount', () => {
+    const onChange = vi.fn();
+    // As the invoice form holds it: every change makes a new line, so the field re-renders.
+    function Line(): React.ReactElement {
+      const [line, setLine] = useState<{ adjustmentPercent?: number }>({});
+      return (
+        <LineAdjustmentInput
+          value={line.adjustmentPercent}
+          onChange={adjustmentPercent => {
+            onChange(adjustmentPercent);
+            setLine({ adjustmentPercent });
+          }}
+        />
+      );
+    }
+    render(<Line />);
+    const input = screen.getByLabelText('lineAdjustment') as HTMLInputElement;
+
+    fireEvent.change(input, { target: { value: '-0' } });
+    expect(input.value).toBe('-0');
+    fireEvent.change(input, { target: { value: '-0.5' } });
+
+    expect(onChange).toHaveBeenLastCalledWith(-0.5);
+    expect(input.value).toBe('-0.5');
+
+    fireEvent.change(input, { target: { value: '1.0' } });
+    expect(input.value).toBe('1.0');
   });
 });

@@ -278,6 +278,18 @@ describe('BankSyncService.switchFeed', () => {
     });
   });
 
+  it('starts the new feed after the last booked row, so a hold can book on its own day (#1920)', async () => {
+    const store = twoConnections();
+    const findOne = vi.fn(async () => ({ transactionDate: new Date('2026-09-28T00:00:00Z') }));
+    const service = build(store, fakeTokenProvider(), { transactionRepository: { findOne } });
+
+    await service.switchFeed(workspaceId, { walletId: 'wallet-1', toConnectionId: 'c2', toAccountId: 'ACT-B' });
+
+    expect(findOne).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { workspaceId, walletId: 'wallet-1', isPending: false } }),
+    );
+  });
+
   it('leaves the floor open when the wallet has no history yet', async () => {
     const store = twoConnections();
     const service = build(store, fakeTokenProvider());

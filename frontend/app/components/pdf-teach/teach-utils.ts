@@ -1,4 +1,5 @@
 import type { ContractType } from '@/app/lib/query-fn-schema';
+import { unreadFile } from '@/app/lib/unread-file';
 
 /**
  * Marking a statement the parser could not read: areas drawn on its pages,
@@ -268,7 +269,12 @@ type Teachable = {
   status: string;
   fileType: string;
   source?: string;
-  parsingDetails?: { validation?: { reasonCodes?: readonly string[] | null } | null } | null;
+  parsingDetails?: {
+    validation?: { reasonCodes?: readonly string[] | null } | null;
+    passwordRequired?: boolean | null;
+    fileDamaged?: boolean | null;
+    fileUnreadable?: boolean | null;
+  } | null;
 };
 
 /** Codes a changed layout leaves behind (statement-validation.helper on the server). */
@@ -290,11 +296,14 @@ const heldFor = ({ status, parsingDetails }: Teachable, codes: readonly string[]
 
 /**
  * Whether the statement is one to teach rather than show a sum for: a PDF the
- * parser failed on, read nothing from, or read wrongly by its own checks.
+ * parser failed on, read nothing from, or read wrongly by its own checks. Not
+ * one locked with a password or damaged: there is no page to mark in it.
  */
 export function canTeach(statement: Teachable): boolean {
   return (
-    isTaughtFile(statement) && (statement.status === 'error' || heldFor(statement, LAYOUT_REASONS))
+    isTaughtFile(statement) &&
+    !unreadFile(statement.parsingDetails) &&
+    (statement.status === 'error' || heldFor(statement, LAYOUT_REASONS))
   );
 }
 

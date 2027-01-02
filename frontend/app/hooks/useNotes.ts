@@ -8,12 +8,7 @@ import { useWorkspaceId } from './useWorkspaceId';
 
 /** Whatever a household argues about; the server keeps the same closed list. */
 export type NoteEntityType =
-  | 'statement'
-  | 'receipt'
-  | 'transaction'
-  | 'budget'
-  | 'goal'
-  | 'invoice';
+  'statement' | 'receipt' | 'transaction' | 'budget' | 'goal' | 'invoice';
 
 export interface Note {
   id: string;

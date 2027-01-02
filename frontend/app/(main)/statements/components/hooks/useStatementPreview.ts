@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { StatementParsingDetails } from '@/app/lib/contracts';
+import { unreadFile } from '@/app/lib/unread-file';
 
 type PreviewSource = 'statement' | 'receipt';
 
@@ -11,6 +12,8 @@ export interface StatementPreviewState {
   allowAttachFile: boolean;
   /** Marking mode: teach the parser a layout it could not read. */
   teach: boolean;
+  /** A PDF locked with a password or damaged: nothing to teach on. */
+  unread: boolean;
 }
 
 export interface PreviewParams {
@@ -19,6 +22,7 @@ export interface PreviewParams {
   source: PreviewSource;
   allowAttachFile?: boolean;
   teach?: boolean;
+  unread?: boolean;
   /** The file is not this viewer's to open: there is nothing to show. */
   withheld?: boolean;
 }
@@ -36,6 +40,7 @@ const INITIAL_STATE: StatementPreviewState = {
   source: 'statement',
   allowAttachFile: false,
   teach: false,
+  unread: false,
 };
 
 export interface PreviewableStatement {
@@ -68,6 +73,7 @@ export function previewOf(statement: PreviewableStatement, mode?: 'teach'): Prev
     source: 'statement',
     allowAttachFile: isManual && attachCount === 0,
     teach: mode === 'teach',
+    unread: unreadFile(statement.parsingDetails) !== null,
     withheld: statement.fileAvailable === false,
   };
 }
@@ -86,6 +92,7 @@ export function useStatementPreview(): UseStatementPreviewResult {
       source: params.source,
       allowAttachFile: params.allowAttachFile ?? false,
       teach: params.teach ?? false,
+      unread: params.unread ?? false,
     });
   };
 

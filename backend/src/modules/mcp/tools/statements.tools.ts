@@ -3,10 +3,11 @@ import { Permission } from '../../../common/enums/permissions.enum';
 import { writeBase64Upload } from '../../../common/utils/disk-upload.util';
 import {
   assertReceiptFileSupported,
-  removeUploadedFile,
+  unlinkAll,
   validateFile,
   validateFiles,
 } from '../../../common/utils/file-validator.util';
+import { jpegFromHeic, withHeicOriginals } from '../../../common/utils/heic-to-jpeg.util';
 import { redactPrivateRows } from '../../../common/utils/transaction-privacy.util';
 import { StatementDetail, StatementListPage, type StatementsQuery } from '../../../contracts';
 import type { ReceiptStatementService } from '../../statements/services/receipt-statement.service';
@@ -33,7 +34,7 @@ async function withUpload<T>(
   try {
     return await create(file);
   } catch (error) {
-    await removeUploadedFile(file);
+    await unlinkAll(withHeicOriginals([file]));
     throw error;
   }
 }
@@ -118,10 +119,11 @@ export function statementTools(
       run: async (ctx, args) => {
         const file = await writeBase64Upload(args.fileBase64, args.fileName, MAX_UPLOAD_BYTES);
         try {
-          validateFile(file, { allowEInvoiceXml: true });
+          validateFile(file, { allowEInvoiceXml: true, allowHeic: true });
+          await jpegFromHeic(file);
           assertReceiptFileSupported(file);
         } catch (error) {
-          await removeUploadedFile(file);
+          await unlinkAll(withHeicOriginals([file]));
           throw error;
         }
         const created = await withUpload(file, written =>

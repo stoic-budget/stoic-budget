@@ -3,8 +3,10 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { BadRequestException } from '@nestjs/common';
+import { jpegFromHeic } from '@/common/utils/heic-to-jpeg.util';
 import { resolveUploadsDir } from '@/common/utils/uploads.util';
 import {
+  assertReceiptFileSupported,
   getFileTypeFromMime,
   isEInvoiceXml,
   resolveFileType,
@@ -78,6 +80,126 @@ describe('validateFile', () => {
   it('rejects a disallowed mimetype', () => {
     const file = makeFile({ mimetype: 'application/x-msdownload' });
     expect(() => validateFile(file)).toThrow(BadRequestException);
+  });
+
+  describe('a HEIC photo', () => {
+    const heicCode = expect.objectContaining({
+      response: expect.objectContaining({ code: 'FILE_HEIC_UNSUPPORTED' }),
+    });
+    const heicBytes = () =>
+      fs.readFileSync(path.join(__dirname, '../../../fixtures/images/acme-receipt.heic'));
+
+    it('is let through on a receipt route, found by its bytes whatever type it came with', () => {
+      const heicPath = writeFile('photo.heic', heicBytes());
+      for (const [mimetype, originalname] of [
+        ['image/heic', 'IMG_0001.HEIC'],
+        ['application/octet-stream', 'IMG_0001'],
+        ['', 'photo'],
+      ]) {
+        const file = makeFile({ mimetype, originalname, path: heicPath });
+        expect(() => validateFile(file, { allowHeic: true })).not.toThrow();
+      }
+    });
+
+    it('meets the type check on a route that does not read one, not "could not be read"', () => {
+      const file = makeFile({
+        mimetype: 'image/heic',
+        originalname: 'IMG_0001.HEIC',
+        path: writeFile('photo.heic', heicBytes()),
+      });
+      expect(() => validateFile(file)).toThrow(
+        expect.objectContaining({
+          response: expect.objectContaining({ code: 'FILE_TYPE_NOT_ALLOWED_LIST' }),
+        }),
+      );
+    });
+
+    it('is not what a JPEG named .HEIC and sent as image/jpeg is: that is accepted as the JPEG', async () => {
+      const jpegPath = writeFile('IMG_0001.HEIC', Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10]));
+      const file = makeFile({ mimetype: 'image/jpeg', originalname: 'IMG_0001.HEIC', path: jpegPath });
+      expect(() => validateFile(file)).not.toThrow();
+      // The receipt routes' whole sequence: checked, left as it is, taken as a receipt.
+      expect(() => validateFile(file, { allowEInvoiceXml: true, allowHeic: true })).not.toThrow();
+      await jpegFromHeic(file);
+      expect(() => assertReceiptFileSupported(file)).not.toThrow();
+      expect([file.path, file.mimetype]).toEqual([jpegPath, 'image/jpeg']);
+    });
+
+    it('is a JPEG, PNG or WebP whenever its bytes are one, whatever type or name it came with', async () => {
+      const images = {
+        'image/jpeg': Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1]),
+        'image/png': Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d]),
+        'image/webp': Buffer.from('RIFF\x10\x00\x00\x00WEBPVP8 ', 'latin1'),
+      };
+      for (const [actual, bytes] of Object.entries(images)) {
+        // A browser types a renamed file by its extension; some send no type at all.
+        for (const mimetype of ['image/heic', 'image/heif', '', 'application/octet-stream']) {
+          const file = makeFile({
+            mimetype,
+            originalname: 'IMG_0001.HEIC',
+            // Multer stores an untyped or octet-stream upload as .bin.
+            path: writeFile(`${randomUUID()}${mimetype.startsWith('image/') ? '.heic' : '.bin'}`, bytes),
+          });
+          expect(() => validateFile(file, { allowEInvoiceXml: true, allowHeic: true })).not.toThrow();
+          expect(file.mimetype, `${actual} sent as "${mimetype}"`).toBe(actual);
+          // Stored and named as what it is: OCR and copies go by the extension.
+          const extension = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' }[actual];
+          expect(path.extname(file.path)).toBe(extension);
+          expect(fs.existsSync(file.path)).toBe(true);
+          expect(file.originalname).toBe(`IMG_0001${extension}`);
+          await jpegFromHeic(file);
+          expect(() => assertReceiptFileSupported(file)).not.toThrow();
+        }
+      }
+    });
+
+    it('replaces an image extension already in the name, not adds to it', () => {
+      const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1]);
+      const file = makeFile({
+        mimetype: 'image/heic',
+        originalname: 'scan.jpeg',
+        path: writeFile(`${randomUUID()}-scan.jpeg`, jpeg),
+      });
+
+      validateFile(file, { allowEInvoiceXml: true, allowHeic: true });
+
+      expect(file.originalname).toBe('scan.jpg');
+      expect(path.basename(file.path)).toMatch(/-scan\.jpg$/);
+      expect(fs.existsSync(file.path)).toBe(true);
+    });
+
+    it('never moves a retyped file over another file', () => {
+      const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1]);
+      const name = `${randomUUID()}-receipt`;
+      const other = writeFile(`${name}.jpg`, 'another member\'s receipt');
+      const file = makeFile({
+        mimetype: 'image/heic',
+        originalname: 'receipt.HEIC',
+        path: writeFile(`${name}.heic`, jpeg),
+      });
+
+      validateFile(file, { allowEInvoiceXml: true, allowHeic: true });
+
+      expect(fs.readFileSync(other, 'utf8')).toBe("another member's receipt");
+      expect(path.basename(file.path)).toBe(`${name}-2.jpg`);
+      expect(fs.readFileSync(file.path)).toEqual(jpeg);
+      expect(fs.existsSync(path.join(path.dirname(other), `${name}.heic`))).toBe(false);
+    });
+
+    it('is refused when only its type or name says HEIC, not its bytes', () => {
+      const gifPath = writeFile('not-heic.heic', Buffer.from('GIF89a\x01\x00\x01\x00', 'latin1'));
+      expect(() =>
+        validateFile(makeFile({ mimetype: 'image/heic', originalname: 'a.HEIC', path: gifPath }), {
+          allowHeic: true,
+        }),
+      ).toThrow(heicCode);
+      // Some browsers send no type for one: the name tells.
+      expect(() =>
+        validateFile(makeFile({ mimetype: 'application/octet-stream', originalname: 'IMG_0002.heif' }), {
+          allowHeic: true,
+        }),
+      ).toThrow(heicCode);
+    });
   });
 
   it('accepts a real PDF whose content matches its declared mimetype', () => {

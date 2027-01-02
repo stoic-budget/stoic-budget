@@ -31,6 +31,7 @@ import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
 import {
   type Direction,
   directionOf,
+  documentHrefOf,
   type ListedRow,
   rowSides,
   signedAmount,
@@ -67,7 +68,6 @@ export function AllTransactionsTable({
   loading = false,
   rows,
   categories,
-  budgetByCategory,
   selected,
   onToggle,
   onToggleAll,
@@ -80,8 +80,6 @@ export function AllTransactionsTable({
   loading?: boolean;
   rows: readonly ListedRow[];
   categories: CategoryList;
-  /** The budget's name for a category id, when one has a budget. */
-  budgetByCategory: ReadonlyMap<string, string>;
   selected: ReadonlySet<string>;
   onToggle: (id: string) => void;
   onToggleAll: (checked: boolean) => void;
@@ -153,10 +151,10 @@ export function AllTransactionsTable({
               const amount = signedAmount(row);
               const { source, destination } = rowSides(row);
               const description = row.paymentPurpose?.trim() || payeeName(row.counterpartyName);
-              const budget = row.categoryId ? budgetByCategory.get(row.categoryId) : undefined;
               return (
                 <tr
                   key={row.id}
+                  data-attention={`transaction:${row.id}`}
                   className={clsx(
                     selected.has(row.id) && 'is-selected',
                     row.isPending && 'is-pending-row',
@@ -218,12 +216,14 @@ export function AllTransactionsTable({
                     </span>
                   </td>
                   <td data-label={t.budget.value}>
-                    {/* Out of every budget, whatever its category's budget is. */}
-                    {row.excludedFromBudgets ? (
+                    {/* As the server counts it: no field or null is no budget for that category and day. */}
+                    {row.excludedFromBudgets || row.budget?.state === 'out' ? (
                       <span className="seneca-all-tx__muted">{tExcluded.badge}</span>
-                    ) : (
-                      (budget ?? '')
-                    )}
+                    ) : row.budget?.state === 'later' ? (
+                      <span className="seneca-all-tx__muted">{tExcluded.badgeLater}</span>
+                    ) : row.budget?.state === 'counted' ? (
+                      row.budget.budgets.map(budget => budget.name).join(', ')
+                    ) : null}
                   </td>
                   <td className="seneca-all-tx__col-actions">
                     <DropdownMenu>
@@ -240,9 +240,9 @@ export function AllTransactionsTable({
                             {t.duplicate}
                           </DropdownMenuItem>
                         ) : null}
-                        {row.statementId ? (
+                        {documentHrefOf(row) ? (
                           <DropdownMenuItem
-                            onClick={() => router.push(`/statements/${row.statementId}/edit`)}
+                            onClick={() => router.push(documentHrefOf(row) as string)}
                           >
                             {t.openDocument}
                           </DropdownMenuItem>
@@ -254,7 +254,10 @@ export function AllTransactionsTable({
                     <Checkbox
                       checked={selected.has(row.id)}
                       onCheckedChange={() => onToggle(row.id)}
-                      aria-label={tTable.selectTransaction.value}
+                      aria-label={tTable.selectTransaction.value.replace(
+                        '{name}',
+                        description || row.counterpartyName,
+                      )}
                     />
                   </td>
                 </tr>

@@ -88,6 +88,13 @@ describe('ReconcileView', () => {
     expect(hookMock.confirm).toHaveBeenCalledWith('p1', 't1');
   });
 
+  it('says under the ageing table which currency it converted into the workspace one, and at what rate', () => {
+    const convertedRates = [{ currency: 'GBP', rate: 1.25, rateDate: '2026-06-28' }];
+    hookMock.state = { ...hookMock.state, data: { ...data, convertedRates } };
+    render(<ReconcileView />);
+    expect(screen.getByText(/^In USD; converted: GBP at 1\.25 \(.*2026\)$/)).toBeInTheDocument();
+  });
+
   it('says so when nothing pairs', () => {
     hookMock.state = { ...hookMock.state, data: { ...data, matches: [] } };
     render(<ReconcileView />);

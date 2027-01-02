@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DashboardData } from '@/app/hooks/useDashboard';
 import { renderWithQuery } from '@/app/test/query-wrapper';
 import { RecentTransactionsCard } from './RecentTransactionsCard';
+import { SectionSpanProvider } from './section-span';
 
 vi.mock('@/app/i18n', async () => {
   const { autoDictionary, value } = await import('./__tests__/intlayer-mock');
@@ -22,7 +23,8 @@ const ROW: DashboardData['recentTransactions'][number] = {
   description: 'ACME Store - Wireless Buds',
   amount: null,
   date: '2026-03-04',
-  account: 'Bank',
+  account: null,
+  origin: 'manual',
   categoryId: null,
   categoryName: null,
   categoryColor: '',
@@ -39,5 +41,20 @@ describe('RecentTransactionsCard', () => {
 
     expect(screen.getByText('—').textContent).toBe('—');
     expect(formatAmount).not.toHaveBeenCalled();
+  });
+
+  it('lists five rows at half width', () => {
+    const rows = Array.from({ length: 7 }, (_, index) => ({
+      ...ROW,
+      id: `tx-${index}`,
+      description: `Row ${index}`,
+    }));
+    renderWithQuery(
+      <SectionSpanProvider value={6}>
+        <RecentTransactionsCard transactions={rows} formatAmount={() => '0'} viewAllHref="/x" />
+      </SectionSpanProvider>,
+    );
+
+    expect(screen.getAllByText(/^Row \d$/)).toHaveLength(5);
   });
 });

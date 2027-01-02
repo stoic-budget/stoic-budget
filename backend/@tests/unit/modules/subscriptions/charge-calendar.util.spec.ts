@@ -133,11 +133,18 @@ describe('splitMonthCharges', () => {
     ).toEqual({ paid: 0, unpaid: 1 });
   });
 
-  it('counts a charge due today as paid', () => {
+  it('counts a charge due today as still to come until the day is over (#2104)', () => {
     expect(splitMonthCharges(TODAY, SubscriptionFrequency.MONTHLY, TODAY)).toEqual({
-      paid: 1,
-      unpaid: 0,
+      paid: 0,
+      unpaid: 1,
     });
+  });
+
+  it('counts a charge from the day before as paid at its price (#1693)', () => {
+    // Charged on the 14th, nothing linked: the sweep moved the next charge to 14 Nov.
+    expect(
+      splitMonthCharges(new Date(2026, 10, 14), SubscriptionFrequency.MONTHLY, TODAY),
+    ).toEqual({ paid: 1, unpaid: 0 });
   });
 
   it('splits weekly charges around today', () => {
@@ -174,6 +181,33 @@ describe('splitMonthCharges', () => {
     expect(splitMonthCharges(new Date(2027, 3, 30), plan, new Date(2027, 3, 10), month)).toEqual({
       paid: 1,
       unpaid: 0,
+    });
+  });
+
+  describe('less the charges payments settled', () => {
+    // Fridays in Oct 2026: 2, 9 gone by; 16, 23, 30 still to come.
+    const weekly = (settled: string[]) =>
+      splitMonthCharges(new Date(2026, 9, 16), SubscriptionFrequency.WEEKLY, TODAY, undefined, settled);
+
+    it('leaves out the settled charge itself, gone by or ahead', () => {
+      expect(weekly(['2026-10-09'])).toEqual({ paid: 1, unpaid: 3 });
+      expect(weekly(['2026-10-16'])).toEqual({ paid: 2, unpaid: 2 });
+    });
+
+    it("another month's charge settles none of this month's", () => {
+      expect(weekly(['2026-09-25', '2026-11-06'])).toEqual({ paid: 2, unpaid: 3 });
+    });
+
+    it('a settled day off the schedule settles the nearest charge left', () => {
+      // Paid on Saturday the 10th before the plan moved to Fridays; the 9th has its own payment too.
+      expect(weekly(['2026-10-10'])).toEqual({ paid: 1, unpaid: 3 });
+      expect(weekly(['2026-10-10', '2026-10-09'])).toEqual({ paid: 1, unpaid: 2 });
+    });
+
+    it('more settled days than charges leave nothing', () => {
+      expect(
+        splitMonthCharges(TODAY, SubscriptionFrequency.MONTHLY, TODAY, undefined, ['2026-10-15', '2026-10-12']),
+      ).toEqual({ paid: 0, unpaid: 0 });
     });
   });
 });

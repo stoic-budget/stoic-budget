@@ -7,12 +7,12 @@ import { AppPagination } from '@/app/components/ui/pagination';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { toggleSelectAllVisible, toggleStatementSelection } from '@/app/lib/statement-selection';
 import { resolveLocaleTag } from '@/app/lib/user-format';
-import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
 import { useTrashFiles } from '../hooks/useTrashFiles';
 import { useTrashShortcuts } from '../hooks/useTrashShortcuts';
 import { StatementsSearchPopover } from './filters/StatementsSearchPopover';
 import { TrashEmptyState } from './receipt-trash/TrashEmptyState';
 import { TrashFilesHeading, useHideFilesToolbar } from './receipt-trash/TrashFilesToolbar';
+import { formatTrashTime } from './receipt-trash/trash-time';
 import { TrashActionsRow } from './TrashActionsRow';
 import { TrashListHead } from './TrashListHead';
 import { TrashListItem } from './TrashListItem';
@@ -53,7 +53,7 @@ export default function TrashListView() {
   const list = useTrashFilter(files, search, setSelectedIds);
   const hideFilesToolbar = useHideFilesToolbar(files.length);
   useTrashShortcuts({
-    enabled: !hideFilesToolbar && !trash.loading,
+    enabled: !(hideFilesToolbar || trash.loading),
     selectedCount: selectedIds.length,
     onSelectAll: () => setSelectedIds(prev => toggleSelectAllVisible(prev, list.visibleIds, true)),
     onClearSelection: () => setSelectedIds([]),
@@ -71,17 +71,7 @@ export default function TrashListView() {
     workspace: labels.entityTypeWorkspace,
   };
 
-  const formatDateTime = (value?: string | Date | null) => {
-    const date = value ? new Date(value) : null;
-    if (!date || Number.isNaN(date.getTime())) {
-      return '—';
-    }
-    return formatStoredDateWithOptions(
-      date,
-      { year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' },
-      localeCode,
-    );
-  };
+  const formatDateTime = (value?: string | Date | null) => formatTrashTime(value, localeCode);
 
   const warning = (message: string) => (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>

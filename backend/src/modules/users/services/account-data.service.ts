@@ -151,20 +151,25 @@ export class AccountDataService {
 
     await this.assertNotSoleOwner(userId);
 
-    // Written before the deletion, while the account can still be resolved as
-    // the actor. The home workspace survives: accounts are soft-deleted.
+    // Sessions, passkeys and sign-on identities go with it: no way back in.
+    // Again under the deletion's lock: a handover to this person may have landed since (#1877).
+    const placeholder = await forgetDeletedAccount(this.userRepository.manager, userId, tx =>
+      this.assertNotSoleOwner(userId, tx.getRepository(WorkspaceMember)),
+    );
+
+    // Only once the deletion has committed, so a refused one is never logged as done
+    // (#1877). Signed and labelled with the placeholder the rest of the trail now
+    // carries; not the address, which the deletion just took out of the trail.
     await recordSecurityEvent(this.auditService, this.logger, {
       workspaceId: user.workspaceId,
       actorId: user.id,
+      actorLabel: placeholder,
       entityType: EntityType.USER,
       entityId: user.id,
       action: AuditAction.DELETE,
       severity: Severity.CRITICAL,
-      meta: { email: user.email, reason: 'self-service' },
+      meta: { reason: 'self-service' },
     });
-
-    // Sessions, passkeys and sign-on identities go with it: no way back in.
-    await forgetDeletedAccount(this.userRepository.manager, userId);
 
     this.logger.log(`Account ${userId} deleted on the owner's request`);
   }
@@ -174,21 +179,24 @@ export class AccountDataService {
    * and everything in it unmanageable, so the user has to hand it over first, or
    * delete it when nobody else is in it.
    */
-  private async assertNotSoleOwner(userId: string): Promise<void> {
-    const ownedWorkspaces = await this.memberRepository.find({
+  private async assertNotSoleOwner(
+    userId: string,
+    members: Repository<WorkspaceMember> = this.memberRepository,
+  ): Promise<void> {
+    const ownedWorkspaces = await members.find({
       where: { userId, role: WorkspaceRole.OWNER },
       relations: { workspace: true },
     });
 
     for (const membership of ownedWorkspaces) {
-      const ownerCount = await this.memberRepository.count({
+      const ownerCount = await members.count({
         where: { workspaceId: membership.workspaceId, role: WorkspaceRole.OWNER },
       });
 
       if (ownerCount <= 1) {
         // Alone in it, there is nobody to transfer ownership to: say so (#1783).
         // A row can outlive its account (a half-done handover), with no one behind it.
-        const memberCount = await this.memberRepository
+        const memberCount = await members
           .createQueryBuilder('member')
           .innerJoin('member.user', 'user', 'user.deletedAt IS NULL')
           .where('member.workspaceId = :workspaceId', { workspaceId: membership.workspaceId })

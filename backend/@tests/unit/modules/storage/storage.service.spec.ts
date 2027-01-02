@@ -19,6 +19,7 @@ import {
 } from '@/entities';
 import { MetricsService } from '@/modules/observability/metrics.service';
 import { StatementsService } from '@/modules/statements/statements.service';
+import { TransactionsService } from '@/modules/transactions/transactions.service';
 import { StorageAccessService } from '@/modules/storage/storage-access.service';
 import { StorageFileActionsService } from '@/modules/storage/storage-file-actions.service';
 import { StorageFilesQueryService } from '@/modules/storage/storage-files-query.service';
@@ -205,6 +206,7 @@ describe('StorageService', () => {
             remove: vi.fn(),
           },
         },
+        { provide: TransactionsService, useValue: { update: vi.fn() } },
         {
           provide: MetricsService,
           useValue: {

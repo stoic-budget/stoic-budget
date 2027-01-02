@@ -134,5 +134,7 @@ describe('daily export without a rate', () => {
 
     expect(csv).toContain('No exchange rate for ZZQ');
     expect(sheet).toContain('No exchange rate for ZZQ');
+    // The CSV opens with the UTF-8 BOM, so Excel reads translated headers right.
+    expect(csv.startsWith('\uFEFF')).toBe(true);
   });
 });

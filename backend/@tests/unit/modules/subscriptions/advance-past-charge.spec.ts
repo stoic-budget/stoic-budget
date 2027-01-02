@@ -46,7 +46,10 @@ const remove = (sub: any, ledger: PaidCharge[], charge: PaidCharge) => {
   ledger.splice(ledger.indexOf(charge), 1);
   restoreChargePaidEarly(sub, charge, ledger);
 };
-/** The 6 AM sweep on `today`; `linked` says a payee rule links the payments and none came. */
+/**
+ * The sweep on `today`, which moves a charge on the day after it (#2104); `linked` says a payee
+ * rule links the payments and none came.
+ */
 const sweep = async (sub: any, today: Date, linked = false) => {
   const charges = {
     exists: async () => false,
@@ -55,7 +58,9 @@ const sweep = async (sub: any, today: Date, linked = false) => {
   const fail = (message: string) => {
     throw new Error(message);
   };
-  await rollForward([sub], { save: async (row: unknown) => row }, charges, today, { error: fail });
+  await rollForward([sub], { save: async (row: unknown) => row }, charges, async () => day(today), {
+    error: fail,
+  });
   sub.nextChargeDate = day(sub.nextChargeDate);
   sub.lastChargeDate = day(sub.lastChargeDate);
 };
@@ -97,7 +102,7 @@ describe('advancePastCharge', () => {
   it('weekly: the sweep moved the charge on, its payment comes 0 to 4 days late', async () => {
     for (const paidOn of ['2026-12-04', '2026-12-05', '2026-12-07', '2026-12-08']) {
       const sub = subscription(SubscriptionFrequency.WEEKLY, '2026-12-04');
-      await sweep(sub, new Date(2026, 11, 4, 6));
+      await sweep(sub, new Date(2026, 11, 5, 6));
       expect(pay(sub, [], paidOn).expectedDate).toBe('2026-12-04');
       expect(day(sub.nextChargeDate)).toBe('2026-12-11');
     }
@@ -109,7 +114,7 @@ describe('advancePastCharge', () => {
     const seen: string[] = [];
     for (let date = 4; date <= 29; date++) {
       const today = `2026-12-${String(date).padStart(2, '0')}`;
-      if (day(sub.nextChargeDate) <= today) await sweep(sub, new Date(2026, 11, date, 6));
+      if (day(sub.nextChargeDate) < today) await sweep(sub, new Date(2026, 11, date, 6));
       if ([8, 15, 22, 29].includes(date)) {
         seen.push(`${pay(sub, ledger, today).expectedDate} next ${day(sub.nextChargeDate)}`);
       }
@@ -124,14 +129,14 @@ describe('advancePastCharge', () => {
 
   it('biweekly: a payment midway after the sweep settles the charge before', async () => {
     const sub = subscription(SubscriptionFrequency.BIWEEKLY, '2026-12-01');
-    await sweep(sub, new Date(2026, 11, 1, 6));
+    await sweep(sub, new Date(2026, 11, 2, 6));
     pay(sub, [], '2026-12-08');
     expect(day(sub.nextChargeDate)).toBe('2026-12-15');
   });
 
   it('billing day 31: a Feb payment nearer 31 Jan than 28 Feb pays 31 Jan', async () => {
     const sub = subscription(SubscriptionFrequency.MONTHLY, '2027-01-31', { billingDay: 31 });
-    await sweep(sub, new Date(2027, 0, 31, 6));
+    await sweep(sub, new Date(2027, 1, 1, 6));
     expect(day(sub.nextChargeDate)).toBe('2027-02-28');
     expect(pay(sub, [], '2027-02-13').expectedDate).toBe('2027-01-31');
     expect(day(sub.nextChargeDate)).toBe('2027-02-28');
@@ -193,7 +198,7 @@ describe('restoreChargePaidEarly', () => {
 
   it('leaves the schedule alone for a payment that was not early', async () => {
     const sub = subscription(SubscriptionFrequency.WEEKLY, '2026-12-13');
-    await sweep(sub, new Date(2026, 11, 13, 6));
+    await sweep(sub, new Date(2026, 11, 14, 6));
     const ledger: PaidCharge[] = [];
     const payment = pay(sub, ledger, '2026-12-13');
     remove(sub, ledger, payment);
@@ -204,7 +209,7 @@ describe('restoreChargePaidEarly', () => {
     const sub = subscription(SubscriptionFrequency.MONTHLY, '2026-12-27', { addedOn: '2026-12-01' });
     const ledger: PaidCharge[] = [];
     const payment = pay(sub, ledger, '2026-12-13');
-    await sweep(sub, new Date(2027, 0, 27, 6));
+    await sweep(sub, new Date(2027, 0, 28, 6));
     remove(sub, ledger, payment);
     expect(day(sub.nextChargeDate)).toBe('2027-02-27');
   });

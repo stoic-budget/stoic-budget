@@ -147,6 +147,35 @@ are booked without asking once their ticker has a single match:
   `CryptoTransactionDrawer`.
 - The price history loads only when the card opens.
 
+Decided by the coordinating agent for PR 3 (2026-12-24):
+
+- **A coin with no known price opens from the "no price" notice, not from a new table row.** On `main`
+  `HoldingsTable` lists only priced coins; an unpriced one appears only in `UnpricedNotice`. Each ticker
+  name there becomes a real button that opens the card (Tab, Enter, an accessible name that says it opens
+  the coin), separate from the "Choose coin" button beside it, which still opens the picker. Rows would
+  state the same fact twice and offer "Choose coin" in two places. The card of an unpriced coin shows its
+  balance, places and transactions, and in place of value, gain and chart one sentence: "No price yet", or
+  that the coin has to be chosen (with one "Choose coin" button), the same distinction the page summary
+  makes. The full name shows only when the coin is known; otherwise the ticker alone, never a guess.
+
+Found while building PR 3:
+
+- The chart converts a year of daily USD prices with `loadDayRangeConverter` (one rate curve per
+  currency) instead of `loadDayConverter` (one lookup per day, about 365 in a row). Both take the latest
+  rate on or before a day; a day before the first rate is `null` either way.
+- The 22 built-in coins carry CoinGecko's name in a constant: four of them (WBTC, WETH, MKR, MATIC) are
+  outside the top 250 the other names come from. Other coins take the name saved in `workspace_coins`,
+  then the cached top 250; no extra CoinGecko call.
+- A coin received with a known price is a lot at that price in the cost basis, so its row and card show
+  an average price. "No purchases" in the card means no lot with a cost: a manual holding without a cost,
+  or rows without a price.
+- Coins bought or received are filled dots, sold or spent are rings (a lot event does not say which), and the legend and tooltip name them: shape and words, not
+  colour alone. Gas and moves between own places are not marked.
+- Rates are read from the store (and today's from the network), as everywhere in the app: a server that
+  stored no USD rate for last year's days draws those days as gaps. The card then shows the page's
+  existing rate notice (`MissingRatesBanner`: "Not counted: no exchange rate for USD", with "Set a rate
+  for <first day>"), and the chart says nothing about CoinGecko, which did answer.
+
 ## PR 4. Staking income
 
 1. **Reading the files first.** Moving coins into Earn and back is a `move`; only interest and rewards are a
@@ -156,8 +185,36 @@ are booked without asking once their ticker has a single match:
    duplicate. On import, find the row by hash, coin and direction and correct its kind.
 3. **The flag.** A column `transactions.crypto_reward boolean default false`. The migration sets it on `csv:%`
    rows with `crypto_leg = 'value'`, income, unpaired, except moves into Earn, recognised by `payment_purpose`.
-4. **Display.** On the coin card a line "Earned this year: 0.12 ETH · €310", at the price of the day it was
-   received. No rewards, no line. No yield percentage: it needs a balance history.
+4. **Display.** On the coin card a line "Earned over the year: 0.12 ETH · €310", at the price of the day it was
+   received. If a reward has no price or rate, the coins show and the line says the money is incomplete. No
+   rewards, no line. No yield percentage: it needs a balance history.
+5. **The profit note.** The card's "some of these coins have no purchase on record" is false when a purchase is
+   recorded without a known price for its day: it says they have no known purchase price (the Reviewer on #1980).
+
+Decided by the coordinating agent for PR 4:
+
+- The year in "Earned over the year" is the last 365 days, the period of the card's chart.
+- Point 5 is part of this PR.
+- "Earned" is what arrived: a commission the exchange charged on the reward's own row, in the same coin, comes
+  off both the coins and the money, at the price of the same day. Bookkeeping does not change: the reward stays
+  income, the commission spending, and both rows stay in the card's list.
+- The import result counts the rows it corrected ("Corrected: 12 earlier rows"), as a re-import can change past
+  income and spending. Nothing is said when the count is zero.
+- Airdrops and a bare Binance "Distribution" are not rewards: an airdrop is not earned by holding the coin, and
+  the bare word does not say what it paid for. A "Launchpool Airdrop" is a Launchpool reward and counts. They
+  stay income as booked. Known limit: a real reward that
+  Binance exports as a bare "Distribution" is missing from "Earned over the year".
+
+Found while building PR 4:
+
+- Kraken says what an Earn or staking row did in `subtype` (support article "How to interpret Ledger history
+  fields"). Its codes for bonded staking (`DOT28.S`, `ETH2.S`, from the public Assets list) are read as the coin.
+- A Binance export of the Spot account states one side of a Simple Earn subscription or redemption, so a coin
+  held in Earn left the balance. These rows, read as moves, count in no balance by themselves; a redemption
+  counts only for what it returns beyond the coin's subscriptions and Simple Earn rewards seen. A file may
+  state both sides of a move, so only the Spot side is walked. An export that starts after the subscription
+  keeps the coins.
+- Staking and Savings purchases and redemptions stay trades (#1932).
 
 Rewards on chain are not detected; this is the earlier decision in
 `docs/plans/2026-10-04-crypto-feature-audit-and-plan.md`.
@@ -198,7 +255,8 @@ history is not recalculated backwards, so on the day a price appears the chart j
   BTC older than a year is stored with `amount = null`; a repeated import writes 0 rows; a GEL coin does not
   take the lari rate; a 429 refusal loses no row; a coin choice in one workspace is not visible in another.
 - PR 3: a day without a rate gives `null`; a coin without purchases opens without an average price.
-- PR 4: moving into Earn and back gives no income; re-importing an old file creates no duplicates.
+- PR 4: moving into Earn and back gives no income; re-importing an old file creates no duplicates; a Kraken
+  subtype; a corrected row keeps what the person set; the backfill; a reward without a price; isolation.
 - PR 5: 49% is silent, 50% fires, USDC is silent; the two cards never appear at once when crypto is the only risky
   asset, and both appear when another asset alone is over the risky threshold.
 

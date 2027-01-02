@@ -20,7 +20,7 @@ const SENTENCE_START_PATTERN = /^(we|your|thanks?|dear|hello|hi|please|this)\b/i
 const EMAIL_PATTERN = /[A-Z0-9._%+-]+@([A-Z0-9.-]+\.[A-Z]{2,})/i;
 
 // What the backend records as the sender of a file it was handed: how it came, not who sold it.
-const PLACEHOLDER_SENDERS = new Set(['camera-scan', 'telegram', 'manual-upload']);
+export const PLACEHOLDER_SENDERS = new Set(['camera-scan', 'telegram', 'manual-upload']);
 
 const SUPPORT_SUFFIX_PATTERN =
   /\s+(support|billing|payments?|service|team|notifications?|no[-\s]?reply)$/i;

@@ -38,6 +38,8 @@ const repositoryWithManager = () => {
       save: (row: unknown) => repository.save(row),
     }),
     transaction: async (work: (inner: unknown) => unknown) => work(repository.manager),
+    // The recount of the row's statement after a save.
+    query: vi.fn(async () => []),
   };
   return repository;
 };
@@ -367,6 +369,8 @@ describe('TransactionsService', () => {
           entityType: EntityType.TRANSACTION,
           entityId: '1',
         }),
+        // No caller's DB transaction: the history entry takes its own connection.
+        undefined,
       );
     });
 

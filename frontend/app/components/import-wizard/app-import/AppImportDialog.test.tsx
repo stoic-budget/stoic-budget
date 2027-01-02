@@ -7,6 +7,7 @@ import { walletItem } from '@/app/test/fixtures/contracts';
 import { renderWithQuery } from '@/app/test/query-wrapper';
 import { selectOption } from '@/app/test/select';
 import type { AppImportResult } from './app-import-api';
+import content from './appImport.content';
 import { AppImportDialog, hasWork } from './AppImportDialog';
 import { AppImportSummary } from './AppImportSummary';
 import { shownAccountChoices } from './useAppImport';
@@ -50,9 +51,22 @@ vi.mock('@/app/components/ui/modal-shell', () => ({
   ),
 }));
 vi.mock('@/app/i18n', async () => {
-  const { autoDictionary } = await import('@/app/components/dashboard/__tests__/intlayer-mock');
-  return { useIntlayer: () => autoDictionary(), useLocale: () => ({ locale: 'en' }) };
+  const { autoDictionary, value } = await import('@/app/components/dashboard/__tests__/intlayer-mock');
+  const { default: dictionary } = await vi.importActual<{ default: typeof content }>('./appImport.content');
+  const intro = value(englishOf(dictionary.content.intro));
+  return {
+    useIntlayer: (key: string) => (key === 'appImport' ? autoDictionary({ intro }) : autoDictionary()),
+    useLocale: () => ({ locale: 'en' }),
+  };
 });
+
+type Translations = Record<string, string>;
+function translationsOf(entry: unknown): Translations {
+  return (entry as { translation: Translations }).translation;
+}
+function englishOf(entry: unknown): string {
+  return translationsOf(entry).en;
+}
 
 const preview = (walletId: string | null): AppImportResult => ({
   batchId: null,
@@ -137,6 +151,30 @@ describe('AppImportDialog', () => {
 
     fireEvent.click(field);
     expect(await screen.findAllByRole('button', { name: /USD/ })).not.toHaveLength(0);
+  });
+});
+
+describe('the apps the dialog names', () => {
+  // Every app the importer reads (AppImportFiles' APP_NAMES), in the welcome line's order.
+  const APPS = ['YNAB', 'Monarch Money', 'Actual Budget', 'Firefly III'];
+  const order = (text: string) =>
+    APPS.map(app => ({ app, at: text.indexOf(app) }))
+      .filter(found => found.at >= 0)
+      .sort((a, b) => a.at - b.at)
+      .map(found => found.app);
+
+  it('tells the person it reads Monarch Money files too', () => {
+    renderWithQuery(<AppImportDialog isOpen onClose={vi.fn()} />);
+    expect(screen.getByText(/Monarch Money/)).toBeInTheDocument();
+  });
+
+  it('names every app in every language, in the same order as the welcome line', () => {
+    const offer = translationsOf(content.content.offer);
+    const intro = translationsOf(content.content.intro);
+    for (const locale of Object.keys(offer)) {
+      expect(order(offer[locale]), `offer ${locale}`).toEqual(APPS);
+      expect(order(intro[locale]), `intro ${locale}`).toEqual(APPS);
+    }
   });
 });
 

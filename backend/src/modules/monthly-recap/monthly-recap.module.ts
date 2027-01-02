@@ -6,6 +6,7 @@ import { WorkspaceMember } from '../../entities/workspace-member.entity';
 import { CategoriesModule } from '../categories/categories.module';
 import { DashboardModule } from '../dashboard/dashboard.module';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { PayPeriodModule } from '../pay-period/pay-period.module';
 import { MonthlyRecapScheduler } from './monthly-recap.scheduler';
 import { MonthlyRecapService } from './monthly-recap.service';
 
@@ -15,6 +16,7 @@ import { MonthlyRecapService } from './monthly-recap.service';
     CategoriesModule,
     DashboardModule,
     NotificationsModule,
+    PayPeriodModule,
   ],
   providers: [MonthlyRecapService, MonthlyRecapScheduler],
   exports: [MonthlyRecapService],

@@ -1,13 +1,19 @@
 'use client';
 
 import { useIntlayer } from '@/app/i18n';
-import type { Period } from '../all-transactions';
+import type { ListPeriod } from '../all-transactions';
 import type { TransactionFilters } from '../transaction-filters';
 import { useTransactionTotals } from '../use-transaction-totals';
 import { TransactionTotalsLine } from './TransactionTotalsLine';
 
 /** The rows a filter holds and what they add up to, above the list; only while something is filtered. */
-export function FilterTotals({ period, filters }: { period: Period; filters: TransactionFilters }) {
+export function FilterTotals({
+  period,
+  filters,
+}: {
+  period: ListPeriod;
+  filters: TransactionFilters;
+}) {
   const t = useIntlayer('transactionTotals');
   const totals = useTransactionTotals({ period, filters, enabled: true });
   return (

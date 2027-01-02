@@ -49,18 +49,29 @@ describe('how often a subscription charges', () => {
     ['twice a year', 'semiannual'],
     ['каждые полгода', 'semiannual'],
     ['bi-annual', 'semiannual'],
+    // A count of units with no "every": the plain lookup read them all as monthly or weekly.
+    ['3 months', 'quarterly'],
+    ['6 Months', 'semiannual'],
+    ['12 months', 'annual'],
+    ['2 weeks', 'biweekly'],
+    ['Half year', 'semiannual'],
+    ['1 month', 'monthly'],
+    ['1 year', 'annual'],
+    // A count inside the cell is a term, not the period: the plain word decides.
+    ['Monthly (12 months contract)', 'monthly'],
+    ['yearly, 2 years minimum', 'annual'],
   ])('reads "%s"', (cell, frequency) => {
     expect(resolveWording('subscriptionFrequency', cell)).toBe(frequency);
   });
 });
 
 describe('a billing period no plan has a value for', () => {
-  it.each(['every 2 months', 'bimonthly', 'every other month', 'semimonthly', 'twice a month', 'every 2 years', 'every 4 weeks'])(
+  it.each(['every 2 months', 'bimonthly', 'every other month', 'semimonthly', 'twice a month', 'every 2 years', 'every 4 weeks', '2 years', '4 weeks', '2 months', '12 weeks', '24 months', 'every 24 months', '1.5 years'])(
     'is unsupported: "%s"',
     cell => expect(isUnsupportedFrequency(cell)).toBe(true),
   );
 
-  it.each(['monthly', 'every month', 'every 3 months', 'every 6 months', 'every 12 months', 'every 2 weeks', 'twice a year', 'yearly', ''])(
+  it.each(['monthly', 'every month', 'every 3 months', 'every 6 months', 'every 12 months', 'every 2 weeks', 'twice a year', 'yearly', '', '3 months', '12 months', '2 weeks', '1 month', '1 year', 'Monthly (12 months contract)', 'yearly, 2 years minimum', '2 months free then monthly'])(
     'is left alone: "%s"',
     cell => expect(isUnsupportedFrequency(cell)).toBe(false),
   );
@@ -211,6 +222,24 @@ describe('what the importers save', () => {
     );
 
     expect(saved).toMatchObject({ status: 'to_pay', paidAt: null });
+  });
+
+  it('files a bill imported as overdue but not past its due date as to pay (#1753)', async () => {
+    const saved = await run(
+      new PayablesTarget(),
+      ['vendor', 'amount', 'status', 'dueDate'],
+      [
+        ['ACME Power', '40', 'overdue', '2099-01-15'],
+        ['ACME Water', '30', 'overdue', ''],
+        ['ACME Gas', '20', 'overdue', '2020-01-15'],
+      ],
+    );
+
+    expect(saved.map(row => [row.vendor, row.status])).toEqual([
+      ['ACME Power', 'to_pay'],
+      ['ACME Water', 'to_pay'],
+      ['ACME Gas', 'overdue'],
+    ]);
   });
 
   it('saves a biweekly subscription as biweekly', async () => {
