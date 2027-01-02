@@ -94,9 +94,19 @@ const plain = (text: string, cyrillic: boolean) =>
     ? text.replace(/[A-Za-z]/g, c => LOOKALIKE[c] ?? c)
     : text;
 
+const opensOrIsNoGesamt = (text: string) => !W.GESAMT.test(text) || W.GESAMT_FIRST.test(text);
+
+/** What the reductions between two rows take off. */
+const reduced = (lines: Line[], from: number, to: number) =>
+  lines
+    .slice(from + 1, to)
+    .filter(l => l.discount || (l.amount ?? 0) < 0)
+    .reduce((sum, l) => sum + Math.abs(l.amount ?? 0), 0);
+
 /**
  * "Gesamtbetrag inkl. MwSt 59,50" names the tax, but its figure is the whole. Under a larger total
- * it is the part of one VAT rate ("Summe B inkl. 7% MwSt 10,00"), unless a reduction stands between.
+ * it is the part of one VAT rate ("Summe B inkl. 7% MwSt 10,00"), unless the reductions between
+ * the two account for the difference.
  */
 function isWhole(lines: Line[], at: number): boolean {
   const { total, text, last = 0 } = lines[at];
@@ -105,11 +115,10 @@ function isWhole(lines: Line[], at: number): boolean {
   }
   for (let i = at - 1; i >= 0; i -= 1) {
     const l = lines[i];
-    if (l.discount || (l.amount ?? 0) < 0) {
-      return true;
-    }
-    if (l.total && !l.tax && !l.payment && l.last !== undefined) {
-      return last >= l.last;
+    // A "Gesamt" above is not marked as a total yet.
+    const sums = l.total || (namesClosingTotal(l.text) && opensOrIsNoGesamt(l.text));
+    if (sums && !l.tax && !l.discount && !l.payment && l.last !== undefined) {
+      return last >= l.last - reduced(lines, i, at);
     }
   }
   return true;
@@ -127,12 +136,22 @@ function markClosingTotals(lines: Line[], rows: Row[]): Line[] {
   const total = lines
     .map((l, i) => l.total && !l.tax && !l.discount && !l.payment && rows[i].money.length === 1)
     .lastIndexOf(true);
-  const paidPart = lines.findIndex(l => W.PAID_PART.test(l.text) && (l.amount ?? 0) < 0);
+  // Below the last total only, and not "Payback Rabatt": that takes money off the total itself.
+  const paidPart = lines.findIndex(
+    (l, i) => i > total && !l.discount && W.PAID_PART.test(l.text) && (l.amount ?? 0) < 0,
+  );
+  const sum = lines[total]?.last;
+  // "Betrag gesamt" under that total: larger than it, or what its reductions leave of it.
+  const follows = (l: Line, at: number) =>
+    sum !== undefined &&
+    l.last !== undefined &&
+    !W.PAID_PART.test(l.text) &&
+    (l.last > sum || (l.last < sum && l.last === sum - reduced(lines, total, at)));
   lines.forEach((l, i) => {
     const closes =
       !l.total && i > total && (paidPart < 0 || i < paidPart) && !l.subtotal && !l.payment;
     if (closes && namesClosingTotal(l.text)) {
-      l.total = !W.GESAMT.test(l.text) || W.GESAMT_FIRST.test(l.text);
+      l.total = opensOrIsNoGesamt(l.text) || follows(l, i);
       l.tax &&= !isWhole(lines, i);
     }
   });

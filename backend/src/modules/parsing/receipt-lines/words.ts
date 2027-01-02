@@ -33,14 +33,17 @@ export const PAYMENT = word(
 export const PAYMENT_CJK = /クレジット|お預|お釣|現金|支付|找零/u;
 /** What cash given back is called; the figures say whether a row is that ("Cambio olio" is work). */
 export const CHANGE = word(
-  'change|rückgeld|wechselgeld|zurück|wisselgeld|resto|rendu|cambio|troco|reszta|решта|сдача|ресто|עודף',
+  'change|rückgeld|wechselgeld|restgeld|herausgabe|zurück|wisselgeld|vuelto|växel|byttepenge|vráceno|resto|rendu|cambio|troco|reszta|решта|сдача|ресто|עודף',
 );
 export const CHANGE_CJK = /お釣|找零/u;
 /** "Gesamtbetrag inkl. MwSt": the tax is named, but the figure is the whole. */
 export const INCLUDED = word('inkl|incl|einschl');
 /** Points or a gift card that pay a part of the total. */
 export const PAID_PART = word('points|punkt|punten|payback|gift ?card|geschenkkarte|cadeaukaart');
-/** "Gesamt" is the total only where it opens the row: "Artikel gesamt 2" counts goods. */
+/**
+ * "Gesamt" is the total where it opens the row ("Artikel gesamt 2" counts goods), or where its
+ * figure follows from the total above.
+ */
 export const GESAMT = /(?<!\p{L})gesamt(?:preis)?(?!\p{L})/iu;
 export const GESAMT_FIRST = /^\P{L}*gesamt(?:preis)?(?!\p{L})/iu;
 /** "You saved", a count of goods: a figure that is not a price. */
