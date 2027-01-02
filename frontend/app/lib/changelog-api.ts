@@ -30,7 +30,7 @@ function readEntry(value: unknown): ChangelogEntry | null {
 }
 
 /**
- * The newest changelog entry, from the small file the changelog workflow writes
+ * The newest changelog entry, from the small file the release build writes
  * next to changelog.json, so the app does not load every release to check for one.
  */
 export async function fetchLatestChangelogEntry(
