@@ -372,7 +372,8 @@ describe('StatementsService — business logic', () => {
         balanceStart: 5000,
       });
 
-      expect(statementRepo.save).toHaveBeenCalledWith(
+      expect(statementRepo.update).toHaveBeenCalledWith(
+        { id: STATEMENT_ID, workspaceId: WORKSPACE_ID },
         expect.objectContaining({ balanceStart: 5000 }),
       );
     });
@@ -387,7 +388,8 @@ describe('StatementsService — business logic', () => {
 
       await service.updateMetadata(STATEMENT_ID, OWNER_ID, WORKSPACE_ID, { balanceStart: 100 });
 
-      expect(statementRepo.save).toHaveBeenCalledWith(
+      expect(statementRepo.update).toHaveBeenCalledWith(
+        { id: STATEMENT_ID, workspaceId: WORKSPACE_ID },
         expect.objectContaining({
           parsingDetails: expect.objectContaining({
             metadataExtracted: expect.objectContaining({
@@ -406,7 +408,8 @@ describe('StatementsService — business logic', () => {
         balanceStart: null,
       });
 
-      expect(statementRepo.save).toHaveBeenCalledWith(
+      expect(statementRepo.update).toHaveBeenCalledWith(
+        { id: STATEMENT_ID, workspaceId: WORKSPACE_ID },
         expect.objectContaining({ balanceStart: null }),
       );
     });
@@ -418,7 +421,8 @@ describe('StatementsService — business logic', () => {
         balanceEnd: 12000,
       });
 
-      expect(statementRepo.save).toHaveBeenCalledWith(
+      expect(statementRepo.update).toHaveBeenCalledWith(
+        { id: STATEMENT_ID, workspaceId: WORKSPACE_ID },
         expect.objectContaining({ balanceEnd: 12000 }),
       );
     });
@@ -430,8 +434,9 @@ describe('StatementsService — business logic', () => {
         balanceEnd: 1000,
       });
 
-      // balanceStart should remain unchanged in the save call
-      expect(statementRepo.save).toHaveBeenCalledWith(
+      // balanceStart should remain unchanged in the write
+      expect(statementRepo.update).toHaveBeenCalledWith(
+        { id: STATEMENT_ID, workspaceId: WORKSPACE_ID },
         expect.objectContaining({ balanceStart: 999 }),
       );
     });
@@ -443,7 +448,8 @@ describe('StatementsService — business logic', () => {
         statementDateFrom: '2024-01-01',
       });
 
-      expect(statementRepo.save).toHaveBeenCalledWith(
+      expect(statementRepo.update).toHaveBeenCalledWith(
+        { id: STATEMENT_ID, workspaceId: WORKSPACE_ID },
         expect.objectContaining({
           statementDateFrom: expect.any(Date),
         }),
@@ -457,7 +463,8 @@ describe('StatementsService — business logic', () => {
         statementDateFrom: null,
       });
 
-      expect(statementRepo.save).toHaveBeenCalledWith(
+      expect(statementRepo.update).toHaveBeenCalledWith(
+        { id: STATEMENT_ID, workspaceId: WORKSPACE_ID },
         expect.objectContaining({ statementDateFrom: null }),
       );
     });
@@ -473,7 +480,8 @@ describe('StatementsService — business logic', () => {
         balanceStart: 7500,
       });
 
-      expect(statementRepo.save).toHaveBeenCalledWith(
+      expect(statementRepo.update).toHaveBeenCalledWith(
+        { id: STATEMENT_ID, workspaceId: WORKSPACE_ID },
         expect.objectContaining({
           parsingDetails: expect.objectContaining({
             metadataExtracted: expect.objectContaining({ balanceStart: 7500 }),
@@ -491,7 +499,8 @@ describe('StatementsService — business logic', () => {
         statementDateFrom: '2025-03-15',
       });
 
-      expect(statementRepo.save).toHaveBeenCalledWith(
+      expect(statementRepo.update).toHaveBeenCalledWith(
+        { id: STATEMENT_ID, workspaceId: WORKSPACE_ID },
         expect.objectContaining({
           parsingDetails: expect.objectContaining({
             metadataExtracted: expect.objectContaining({ dateFrom: '2025-03-15' }),
@@ -508,7 +517,8 @@ describe('StatementsService — business logic', () => {
         balanceEnd: 200,
       });
 
-      expect(statementRepo.save).toHaveBeenCalledWith(
+      expect(statementRepo.update).toHaveBeenCalledWith(
+        { id: STATEMENT_ID, workspaceId: WORKSPACE_ID },
         expect.objectContaining({ parsingDetails: null }),
       );
     });
