@@ -94,6 +94,9 @@ const plain = (text: string, cyrillic: boolean) =>
     ? text.replace(/[A-Za-z]/g, c => LOOKALIKE[c] ?? c)
     : text;
 
+/** Names the total itself: "Total VAT", "Total discount" and "Total saved" are of something else. */
+export const namesTotal = (l: Line): boolean => l.total && !l.tax && !l.discount && !l.summary;
+
 /**
  * "Gesamtbetrag inkl. MwSt 59,50" names the tax, but its figure is the whole. Under a larger total
  * it is the part of one VAT rate ("Summe B inkl. 7% MwSt 10,00"), unless a reduction stands between.
@@ -108,7 +111,7 @@ function isWhole(lines: Line[], at: number): boolean {
     if (l.discount || (l.amount ?? 0) < 0) {
       return true;
     }
-    if (l.total && !l.tax && !l.payment && l.last !== undefined) {
+    if (namesTotal(l) && !l.payment && l.last !== undefined) {
       return last >= l.last;
     }
   }
@@ -125,7 +128,7 @@ function markClosingTotals(lines: Line[], rows: Row[]): Line[] {
   });
   // Several figures on a row are the sums of a VAT table, printed below the total.
   const total = lines
-    .map((l, i) => l.total && !l.tax && !l.discount && !l.payment && rows[i].money.length === 1)
+    .map((l, i) => namesTotal(l) && !l.payment && rows[i].money.length === 1)
     .lastIndexOf(true);
   const paidPart = lines.findIndex(l => W.PAID_PART.test(l.text) && (l.amount ?? 0) < 0);
   lines.forEach((l, i) => {

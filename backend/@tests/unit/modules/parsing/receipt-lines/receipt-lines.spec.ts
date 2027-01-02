@@ -228,6 +228,7 @@ describe('the total words of the text reader', () => {
     ['the sums of a VAT table', ['Summe 46,22', '8,78']],
     ['the VAT alone', ['Summe Ust', '8,78']],
     ['what was paid in all', ['Total paid', '60,00']],
+    ['what was saved', ['Summe gespart', '5,00']],
   ])('takes "Gesamt" for the total above %s', (_case, below) => {
     const tip: [string, string][] = [['Summe', '50,00'], ['Trinkgeld', '5,00'], ['Gesamt EUR', '55,00']];
 
@@ -281,6 +282,15 @@ describe('the total words of the text reader', () => {
 
     expect(read(['ACME Store', ...GOODS, ...rows]).total).toBe(40);
   });
+
+  it.each(['Gesamt gespart', 'Summe gespart', 'Total saved', 'Total savings'])(
+    'does not take "%s" for the total, whatever the goods come to',
+    saved => {
+      const rows: [string, string][] = [['Cheese', '5,00'], ['Bread', '5,00'], ['Summe', '10,00'], [saved, '5,00']];
+
+      expect(read(['ACME Store', ...rows]).total).toBe(10);
+    },
+  );
 
   it('takes what was charged when no total is printed', () => {
     const rows: [string, string][] = [['Subtotal', '50,00'], ['Tip', '10,00'], ['Amount charged', '60,00']];

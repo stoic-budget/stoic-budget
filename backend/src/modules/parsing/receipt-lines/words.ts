@@ -45,7 +45,7 @@ export const GESAMT = /(?<!\p{L})gesamt(?:preis)?(?!\p{L})/iu;
 export const GESAMT_FIRST = /^\P{L}*gesamt(?:preis)?(?!\p{L})/iu;
 /** "You saved", a count of goods: a figure that is not a price. */
 export const SUMMARY = word(
-  'voordeel|you saved|you save|total saving|savings|économie|ersparnis|gespart|risparmi|ahorr|oszczędz|sparat|uštedi|number of items',
+  'voordeel|you saved|you save|total sav|savings|économie|ersparnis|gespart|risparmi|ahorr|oszczędz|sparat|uštedi|number of items',
 );
 /** Cash rounding: neither goods nor a reduction, but part of what makes the total. */
 export const ROUNDING = word(

@@ -1,7 +1,7 @@
 // A list is `checked` only when a reading of the rows adds up to a printed total to the cent and
 // every line has a real name. Anything less certain is a `draft` with what is missing, or nothing.
 import { type Entry, entries, type Options } from './entries';
-import { isRealName, type Line, toLines } from './lines';
+import { isRealName, type Line, namesTotal, toLines } from './lines';
 import type { Row } from './rows';
 
 type Item = { name: string; amount: number };
@@ -31,8 +31,7 @@ function totals(lines: Line[]): Total[] {
   lines.forEach((l, i) => {
     const below = lines[i + 1]?.name ? undefined : lines[i + 1]?.amount;
     // A total is often set apart from the price column, so any figure on its row counts.
-    // "Total discount 0,70" is a total of something else.
-    if (l.total && !l.tax && !l.discount) {
+    if (namesTotal(l)) {
       add(l.last ?? below, 0, i);
     } else if (l.total) {
       add(l.last, 1);
@@ -241,7 +240,7 @@ export function readReceiptLines(rows: Row[]): ReceiptLines {
   const candidates = totals(lines);
   const read = stretches(lines);
   // For a draft, the first figure beside a total word: a second currency or a tax table comes after.
-  const named = lines.find(l => l.total && !l.tax && !l.discount && l.last)?.last;
+  const named = lines.find(l => namesTotal(l) && l.last)?.last;
   const stated = named ? { cents: named, rank: 0 } : (candidates.find(c => c.rank <= 2) ?? null);
   const draft = (items: Entry[], total: number | null): ReceiptLines => ({
     outcome: 'draft',
