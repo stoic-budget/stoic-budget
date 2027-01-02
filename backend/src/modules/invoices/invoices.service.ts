@@ -9,7 +9,6 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { type EntityManager, In, Repository } from 'typeorm';
 import { toEnum } from '../../common/effect/to-enum';
 import { appError } from '../../common/errors/app-error';
-import { roundToScale } from '../../common/utils/money.util';
 import { normalizePagination } from '../../common/utils/pagination.util';
 import { clockToday } from '../../common/utils/workspace-clock.util';
 import { assertWorkspaceOwned } from '../../common/utils/workspace-refs.util';
@@ -22,7 +21,6 @@ import type {
 import { addDays } from '../../contracts/money/day';
 import { Category } from '../../entities/category.entity';
 import { Client } from '../../entities/client.entity';
-import { CreditNoteStatus } from '../../entities/credit-note.entity';
 import { Invoice, InvoiceRecurrenceInterval, InvoiceStatus } from '../../entities/invoice.entity';
 import { InvoiceLineItem } from '../../entities/invoice-line-item.entity';
 import { JournalEntry, JournalEntryStatus } from '../../entities/journal-entry.entity';
@@ -40,37 +38,20 @@ import { asHttpError } from '../ledger/ledger-entries.service';
 import { LedgerPostingError, LedgerPostingService } from '../ledger/ledger-posting.service';
 import { isOverdueOn } from '../payables/payable-money';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
+import {
+  AMOUNT_CREDITED_SQL,
+  AMOUNT_PAID_SQL,
+  applyAmounts,
+  type InvoiceWithAmounts,
+} from './invoice-amounts';
 import { buildInvoicePdf } from './invoice-document';
 import { applyEffectiveStatus, EFFECTIVE_STATUS_SQL } from './invoice-effective-status';
 import { docLines, docTotals, PRICING_VERSION, postingLinesOf } from './invoice-pricing';
-import { advanceIssueDate, shiftDueDate } from './invoice-recurrence.util';
+import { advanceIssueDate, nextIssueDateAfterEdit, shiftDueDate } from './invoice-recurrence.util';
 import { InvoiceSettingsService } from './invoice-settings.service';
 import { invoiceSettled } from './invoice-settled';
 import { assertDraftWholeUnits, assertWholeUnitLines } from './invoice-whole-units';
 import { InvoiceXRechnungService } from './invoice-xrechnung.service';
-
-/** What has arrived against the invoice, and what is still open. */
-const AMOUNT_PAID_SQL = 'COALESCE(payable.paid_amount, 0)';
-
-/** What credit notes have taken back off the invoice. */
-const AMOUNT_CREDITED_SQL = `COALESCE((
-  SELECT SUM(application."amount")
-    FROM "credit_note_applications" application
-    JOIN "credit_notes" note ON note."id" = application."credit_note_id"
-   WHERE application."invoice_id" = invoice."id"
-     AND note."status" = '${CreditNoteStatus.ISSUED}'
-), 0)`;
-
-function applyAmounts(invoice: Invoice, paid: unknown, credited: unknown): Invoice {
-  const amountPaid = roundToScale(Number(paid ?? 0));
-  const amountCredited = roundToScale(Number(credited ?? 0));
-  invoice.amountPaid = amountPaid;
-  invoice.amountCredited = amountCredited;
-  // What the client still owes: the credited part is not owed and was never
-  // paid, so both come off the total.
-  invoice.amountDue = roundToScale(Number(invoice.total) - amountPaid - amountCredited);
-  return invoice;
-}
 
 interface DraftInput {
   issueDate: string;
@@ -210,7 +191,7 @@ export class InvoicesService {
     };
   }
 
-  async findOne(id: string, workspaceId: string): Promise<Invoice> {
+  async findOne(id: string, workspaceId: string): Promise<InvoiceWithAmounts> {
     const result = await this.invoiceRepository
       .createQueryBuilder('invoice')
       .leftJoinAndSelect('invoice.client', 'client')
@@ -610,6 +591,7 @@ export class InvoicesService {
   }
 
   private applyDraftFields(invoice: Invoice, dto: UpdateInvoiceBody): void {
+    const before = { issueDate: invoice.issueDate, recurrenceInterval: invoice.recurrenceInterval };
     if (dto.clientId) {
       invoice.clientId = dto.clientId;
     }
@@ -631,9 +613,7 @@ export class InvoicesService {
     if (dto.recurrenceInterval !== undefined) {
       // null stops the recurrence.
       const interval = toEnum(InvoiceRecurrenceInterval, dto.recurrenceInterval);
-      invoice.isRecurring = !!interval;
-      invoice.recurrenceInterval = interval;
-      invoice.nextIssueDate = interval ? advanceIssueDate(invoice.issueDate, interval) : null;
+      Object.assign(invoice, { isRecurring: !!interval, recurrenceInterval: interval });
     }
     if (dto.recurrenceEndDate !== undefined) {
       invoice.recurrenceEndDate = dto.recurrenceEndDate ?? null;
@@ -644,6 +624,7 @@ export class InvoicesService {
     if (dto.deliveryDate !== undefined) {
       invoice.deliveryDate = dto.deliveryDate || null;
     }
+    invoice.nextIssueDate = nextIssueDateAfterEdit(invoice, before);
   }
 
   /**

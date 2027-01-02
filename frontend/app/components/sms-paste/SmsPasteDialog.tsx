@@ -57,6 +57,7 @@ function Result({ result, locale }: { result: SmsTransactions; locale: string })
     wallet_currency: t.reasons.walletCurrency.value,
     duplicate: t.reasons.duplicate.value,
     too_many: t.reasons.tooMany.value,
+    too_large: t.reasons.tooLarge.value,
   };
   return (
     <Box>

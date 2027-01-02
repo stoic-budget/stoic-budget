@@ -11,6 +11,10 @@ export function isUndoable(
   if (!RollbackService.supports(entityType)) {
     return false;
   }
+  // Creating or deleting under the workspace is never its row coming or going back (#1774).
+  if (entityType === EntityType.WORKSPACE && action !== AuditAction.UPDATE) {
+    return false;
+  }
   if (requested !== undefined) {
     return requested;
   }

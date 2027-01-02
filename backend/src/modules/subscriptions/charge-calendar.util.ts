@@ -70,7 +70,7 @@ export function chargeAt(anchor: Date, frequency: SubscriptionFrequency, index: 
  * How many charges of one subscription land in each of the next `months`
  * calendar months, starting with the month `from` falls in.
  *
- * Deliberately not the service's `normalizeToMonthly`: that smears an annual
+ * Deliberately not `monthlyCost` (subscription-insights.util): that smears an annual
  * charge across twelve months, while a calendar has to place it in the single
  * month it is actually billed. A weekly subscription lands 4 or 5 times
  * depending on the month, which is exactly what the calendar should show.
@@ -104,8 +104,8 @@ export function projectMonthlyCharges(
 
 /**
  * The charges of one subscription in a month (the calendar month `today` falls
- * in unless `month` names the workspace's own), split by date: on or before
- * today counts as paid, after it as still to pay. `month` runs from the local
+ * in unless `month` names the workspace's own), split by date: before today
+ * counts as paid, today and after it as still to pay. `month` runs from the local
  * midnight of its first day to that of its last.
  *
  * Walks back from the next charge as well as forward, because the daily cron
@@ -137,7 +137,8 @@ export function splitMonthCharges(
     month.end.getMonth(),
     month.end.getDate() + 1,
   );
-  const endOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+  // Today's charge is still to come until the day is over, as on the dashboard (#2104).
+  const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   const charges: Date[] = [];
 
   const plan = scheduleOf(schedule);
@@ -158,7 +159,7 @@ export function splitMonthCharges(
     return at >= first && at < afterLast;
   });
   for (const charge of openCharges(charges, settledHere)) {
-    if (charge < endOfToday) split.paid += 1;
+    if (charge < startOfToday) split.paid += 1;
     else split.unpaid += 1;
   }
   return split;

@@ -1,4 +1,10 @@
-import { getLocalHour, getLocalWeekday, isWithinQuietHours } from '@/modules/notifications/quiet-hours.util';
+import {
+  firstHourOutside,
+  getLocalHour,
+  getLocalWeekday,
+  isWithinQuietHours,
+  localHourStart,
+} from '@/modules/notifications/quiet-hours.util';
 
 describe('isWithinQuietHours', () => {
   it('is off when either bound is missing', () => {
@@ -61,5 +67,34 @@ describe('getLocalWeekday', () => {
     const serverDay = mondayJustAfterMidnightUtc.getDay();
     expect(getLocalWeekday(mondayJustAfterMidnightUtc, null)).toBe(serverDay);
     expect(getLocalWeekday(mondayJustAfterMidnightUtc, 'Not/AZone')).toBe(serverDay);
+  });
+});
+
+describe('localHourStart', () => {
+  // 12:34:56 UTC is 15:34:56 in Moscow and 04:34:56 in Los Angeles (UTC-8 in December).
+  const instant = new Date('2026-12-22T12:34:56.789Z');
+
+  it('answers when that hour struck today on the user\'s clock', () => {
+    expect(localHourStart(instant, 9, 'Europe/Moscow').toISOString()).toBe('2026-12-22T06:00:00.000Z');
+    expect(localHourStart(instant, 9, 'UTC').toISOString()).toBe('2026-12-22T09:00:00.000Z');
+    expect(localHourStart(instant, 4, 'America/Los_Angeles').toISOString()).toBe(
+      '2026-12-22T12:00:00.000Z',
+    );
+  });
+
+  it('falls back to the server clock for an unknown zone', () => {
+    expect(localHourStart(instant, 9, 'Not/AZone')).toEqual(localHourStart(instant, 9, null));
+  });
+});
+
+describe('firstHourOutside', () => {
+  it('keeps the hour when no quiet window covers it', () => {
+    expect(firstHourOutside(9, null, null)).toBe(9);
+    expect(firstHourOutside(9, 22, 7)).toBe(9);
+  });
+
+  it('moves to the end of a quiet window that covers it', () => {
+    expect(firstHourOutside(9, 22, 10)).toBe(10);
+    expect(firstHourOutside(9, 8, 12)).toBe(12);
   });
 });

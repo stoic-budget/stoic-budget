@@ -6,6 +6,7 @@ import { readOpenWorkspaceId } from '@/app/lib/open-workspace';
 import { getQueryClient } from '@/app/lib/query-client';
 import type { ManualExpenseDraft } from '@/app/lib/statement-expense-drawer';
 import { readTypedMoney } from '@/app/lib/typed-money';
+import { extractUploadErrorMessage } from './statement-upload';
 
 // What the endpoint takes (`FilesInterceptor('files', 5)`).
 const MAX_ATTACHMENTS = 5;
@@ -87,7 +88,8 @@ export async function submitManualExpense(
     goalLinked = (response?.data as ManualExpenseCreated | undefined)?.goalLinked;
   } catch (error: unknown) {
     console.error('Failed to create manual expense:', error);
-    throw new Error(messages.failed, { cause: error });
+    // The server's reason when it gives one (a photo it could not read, a busy server).
+    throw new Error(extractUploadErrorMessage(error, messages.failed), { cause: error });
   }
   toast.success(messages.created);
   if (goalLinked === false) {

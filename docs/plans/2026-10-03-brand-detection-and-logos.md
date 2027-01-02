@@ -5,7 +5,7 @@ Trigger: the "Top spenders" list shows `other`, `1 / 4`, `WeWork Kurfürstendamm
 
 ## 1. Main conclusion
 
-**There is no ready-made "statement line → brand + logo" engine in open source that can be installed as a dependency.** Everything sold as "transaction enrichment" (logo.dev, Brandfetch, Context.dev, Ntropy) is a closed API: we would be sending them the merchant list of every self-hosted user. For Lumio that is unacceptable by default.
+**There is no ready-made "statement line → brand + logo" engine in open source that can be installed as a dependency.** Everything sold as "transaction enrichment" (logo.dev, Brandfetch, Context.dev, Ntropy) is a closed API: we would be sending them the merchant list of every self-hosted user. For Stoic Budget that is unacceptable by default.
 
 **But there is ready-made, industrial-quality data from which such an engine can be assembled in a few days:**
 
@@ -19,7 +19,7 @@ Trigger: the "Top spenders" list shows `other`, `1 / 4`, `WeWork Kurfürstendamm
 
 Our resolver = **a descriptor cleaner (our own) + an index over NSI + the already existing icon proxy**. None of this requires paid external APIs or sends a single transaction line outside (apart from the domain when requesting a favicon — see §7).
 
-## 2. What Lumio already has (we build on this)
+## 2. What Stoic Budget already has (we build on this)
 
 - `backend/src/modules/vendor-icons/` — icon proxy: domain → favicon from DuckDuckGo, cache in Redis (7 days hit / 1 day miss), domain validation against SSRF, an honest 404 → the frontend falls back to initials. **Domain → icon is already solved, what is missing is "merchant → domain".**
 - `frontend/app/vendor-icons/index.ts` — 36 pasted-in simple-icons paths (the whole package is 16 MB, it was deliberately not installed).

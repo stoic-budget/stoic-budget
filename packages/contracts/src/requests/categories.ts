@@ -1,10 +1,13 @@
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
-import { BooleanInput, optionalNullable } from '../common/requests';
+import { BooleanInput, optionalNullable, Trimmed } from '../common/requests';
 import type { Wire } from '../common/wire';
 
+/** A category's name: trimmed, so "Food " is "Food", and not empty once trimmed. */
+const CategoryName = Trimmed.check(Schema.isMinLength(1, { message: 'Expected a name' }));
+
 export const CreateCategoryBody = Schema.Struct({
-  name: Schema.String,
+  name: CategoryName,
   type: Schema.Literals(['income', 'expense']),
   parentId: optionalNullable(Schema.String.check(Schema.isUUID())),
   color: optionalNullable(Schema.String),

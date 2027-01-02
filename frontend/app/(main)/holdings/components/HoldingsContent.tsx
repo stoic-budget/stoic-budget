@@ -3,8 +3,6 @@
 import Box from '@mui/material/Box';
 import Skeleton from '@mui/material/Skeleton';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { AllocationMixCard } from '@/app/(main)/net-worth/components/AllocationMixCard';
-import { InvestmentsCard } from '@/app/(main)/net-worth/components/InvestmentsCard';
 import { MetalsCard } from '@/app/(main)/net-worth/components/MetalsCard';
 import { ONE_ROW } from '@/app/(main)/net-worth/components/NetWorthBreakdown';
 import { PropertyCard } from '@/app/(main)/net-worth/components/property/PropertyCard';
@@ -13,6 +11,8 @@ import { LoadError } from '@/app/components/ui/load-error';
 import { PageTitle } from '@/app/components/ui/page-title';
 import { TextTabs } from '@/app/components/ui/text-tabs';
 import { useIntlayer, useLocale } from '@/app/i18n';
+import { HoldingsTotal } from './HoldingsTotal';
+import { InvestmentsTab } from './InvestmentsTab';
 
 type Tab = 'investments' | 'metals' | 'property';
 
@@ -70,11 +70,13 @@ export function HoldingsContent() {
         <Skeleton variant="rounded" height={240} />
       ) : (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+          <HoldingsTotal data={data} locale={locale} />
           {tab === 'investments' && (
-            <>
-              <AllocationMixCard locale={locale} excluded={[]} />
-              <InvestmentsCard currency={data.currency} locale={locale} />
-            </>
+            <InvestmentsTab
+              currency={data.currency}
+              locale={locale}
+              onMetalAdded={() => setTab('metals')}
+            />
           )}
           {tab === 'metals' && <MetalsCard currency={data.currency} locale={locale} />}
           {tab === 'property' && (

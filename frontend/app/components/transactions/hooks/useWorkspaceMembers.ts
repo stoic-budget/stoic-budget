@@ -31,8 +31,8 @@ type WorkspaceMemberRecord = WorkspaceDetail['members'][number];
 export function useHouseholdMembers(): Array<WorkspaceMemberRecord & { memberId: string }> {
   const workspaceId = useWorkspaceId();
 
-  // The open workspace, not `/workspaces/me` (the user's home one): the key is
-  // shared with the @mention list, which reads `/workspaces/:id` too.
+  // `/workspaces/:id` by the open workspace's id: the key is shared with the
+  // @mention list, which reads the same address.
   const { data } = useQuery({
     queryKey: queryKeys.workspaceMembers(workspaceId),
     queryFn: ({ signal }) =>

@@ -25,6 +25,38 @@ export function minorPerMajor(currency?: string | null): number {
 }
 
 /**
+ * The largest amount, in major units and either sign, that the money code keeps exactly, by amount
+ * scale (`amountScaleOf`, #1725). Two limits meet here:
+ * - `toMinor` reads typed text through a double: past 2^45 in hundredths, 2^42 in thousandths and
+ *   2^38 in four decimals, a figure can land half a unit off (275,879,867,457.1904 CLF became …1905);
+ * - edits and splits round through `roundToDecimals`, which keeps 15 significant digits of the
+ *   minor units, so 1,000,000,000,000.001 KWD became 1,000,000,000,000.
+ * Each limit is the largest figure under both, to the last minor unit. Hundredths stop at 9
+ * trillion, under the 10^13 the `numeric(17,4)` money columns hold. Zero-decimal currencies (JPY)
+ * are counted in hundredths.
+ */
+const MAX_AMOUNT_BY_SCALE: Readonly<Record<number, number>> = {
+  2: 9_000_000_000_000,
+  3: 999_999_999_999.999,
+  4: 99_999_999_999.9999,
+};
+
+/**
+ * What a request schema lets through before the amount's currency is known: anything the
+ * `numeric(17,4)` money columns can hold, below 10^13. A row stored before the limits sends its
+ * figure back on every edit and passes; a service then holds a figure that changes to its
+ * currency's own limit (`maxAmountFor`).
+ */
+export const AMOUNT_CEILING = 10_000_000_000_000;
+
+/** Why an amount past its limit is refused: the schemas' and the services' one wording. */
+export const AMOUNT_TOO_LARGE = 'The amount is too large';
+
+/** The largest amount, either sign, of this currency that the money code keeps exactly. */
+export const maxAmountFor = (currency?: string | null): number =>
+  MAX_AMOUNT_BY_SCALE[amountScaleOf(currency)] ?? MAX_AMOUNT_BY_SCALE[4];
+
+/**
  * Rounds half away from zero, which is what money expects.
  *
  * `Math.round` rounds half *up* (-0.5 becomes -0), so a refund of −100.00 would

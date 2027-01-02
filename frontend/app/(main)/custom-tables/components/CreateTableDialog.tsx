@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { CategoryPickerField } from '@/app/components/categories/CategoryPickerField';
-import { FULL_SCREEN_ON_PHONE, ModalFooter, ModalShell } from '@/app/components/ui/modal-shell';
+import { SplitFormDialog } from '@/app/components/ui/split-form-dialog';
 import type { CreateTableForm } from '../hooks/useCreateTable';
 import { useSourcePreview } from '../hooks/useSourcePreview';
 import type { TableCategory } from '../hooks/useTablesList';
@@ -98,109 +98,94 @@ export function CreateTableDialog(props: CreateTableDialogProps) {
   const sourceBlocked = source !== null && (preview.preview?.count ?? 0) === 0;
   const nameTaken = form.name.trim() !== '' && isTaken(form.name, existingNames ?? []);
   return (
-    <ModalShell
-      isOpen={open}
+    <SplitFormDialog
+      open={open}
       onClose={onClose}
-      size={source ? 'lg' : 'md'}
-      paperSx={{ maxWidth: source ? 960 : 720, ...FULL_SCREEN_ON_PHONE }}
+      onSubmit={onSubmit}
       title={labels.title}
-      footer={
-        <ModalFooter
-          onCancel={onClose}
-          onConfirm={onSubmit}
-          cancelText={labels.cancel}
-          confirmText={creating ? labels.creating : labels.submit}
-          isConfirmLoading={creating}
-          isConfirmDisabled={!form.name.trim() || sourceBlocked}
-        />
+      cancelText={labels.cancel}
+      confirmText={creating ? labels.creating : labels.submit}
+      confirmLoading={creating}
+      confirmDisabled={!form.name.trim() || sourceBlocked}
+      aside={
+        source ? (
+          <SourcePreviewPanel
+            source={source}
+            sourceName={labels.sources[source.id].name}
+            preview={preview.preview}
+            total={filtered ? (whole.preview?.count ?? null) : null}
+            loading={preview.loading}
+            error={preview.error}
+            existing={sameSource ? { id: sameSource.id, name: sameSource.name } : null}
+            onResetFilters={
+              filtered
+                ? () => setForm(prev => ({ ...prev, sourceFilters: EMPTY_SOURCE_FILTERS }))
+                : null
+            }
+            labels={labels.sourcePanel}
+          />
+        ) : null
       }
     >
-      <form
-        className={source ? 'seneca-ct__create seneca-ct__create--split' : 'seneca-ct__create'}
-        onSubmit={event => {
-          event.preventDefault();
-          onSubmit();
-        }}
-      >
-        <div className="seneca-ct__form">
-          <label className="seneca-ct__field seneca-ct__field--wide">
-            <span className="seneca-ct__label">{labels.name}</span>
-            <input
-              className="seneca-ct__input"
-              value={form.name}
-              placeholder={labels.namePlaceholder}
-              ref={nameRef}
-              aria-invalid={nameTaken || undefined}
-              aria-describedby={nameTaken ? 'ct-name-taken' : undefined}
-              onChange={event => setForm(prev => ({ ...prev, name: event.target.value }))}
-            />
-            {nameTaken ? (
-              <span id="ct-name-taken" className="seneca-ct__field-note">
-                {labels.nameTaken}
-              </span>
-            ) : null}
-          </label>
-          <label className="seneca-ct__field seneca-ct__field--wide">
-            <span className="seneca-ct__label">{labels.description}</span>
-            <input
-              className="seneca-ct__input"
-              value={form.description}
-              placeholder={labels.descriptionPlaceholder}
-              onChange={event => setForm(prev => ({ ...prev, description: event.target.value }))}
-            />
-          </label>
-          <div className="seneca-ct__field seneca-ct__field--wide">
-            <span className="seneca-ct__label">{labels.category}</span>
-            <CategoryPickerField
-              size="small"
-              ariaLabel={labels.category}
-              value={form.categoryId}
-              categories={categories}
-              onChange={categoryId => setForm(prev => ({ ...prev, categoryId }))}
-              placeholder={labels.noCategory}
-              clearLabel={labels.noCategory}
-            />
-          </div>
-          <StartFromPicker
-            form={form}
-            setForm={setForm}
-            labels={labels}
-            existingNames={existingNames}
+      <div className="seneca-ct__form">
+        <label className="seneca-ct__field seneca-ct__field--wide">
+          <span className="seneca-ct__label">{labels.name}</span>
+          <input
+            className="seneca-ct__input"
+            value={form.name}
+            placeholder={labels.namePlaceholder}
+            ref={nameRef}
+            aria-invalid={nameTaken || undefined}
+            aria-describedby={nameTaken ? 'ct-name-taken' : undefined}
+            onChange={event => setForm(prev => ({ ...prev, name: event.target.value }))}
           />
-          {source ? (
-            <div className="seneca-ct__field seneca-ct__field--wide">
-              <SourceFilterFields
-                source={source}
-                filters={form.sourceFilters}
-                onChange={patch =>
-                  setForm(prev => ({ ...prev, sourceFilters: { ...prev.sourceFilters, ...patch } }))
-                }
-                categories={categories}
-                labels={labels.sourcePanel}
-              />
-            </div>
+          {nameTaken ? (
+            <span id="ct-name-taken" className="seneca-ct__field-note">
+              {labels.nameTaken}
+            </span>
           ) : null}
+        </label>
+        <label className="seneca-ct__field seneca-ct__field--wide">
+          <span className="seneca-ct__label">{labels.description}</span>
+          <input
+            className="seneca-ct__input"
+            value={form.description}
+            placeholder={labels.descriptionPlaceholder}
+            onChange={event => setForm(prev => ({ ...prev, description: event.target.value }))}
+          />
+        </label>
+        <div className="seneca-ct__field seneca-ct__field--wide">
+          <span className="seneca-ct__label">{labels.category}</span>
+          <CategoryPickerField
+            size="small"
+            ariaLabel={labels.category}
+            value={form.categoryId}
+            categories={categories}
+            onChange={categoryId => setForm(prev => ({ ...prev, categoryId }))}
+            placeholder={labels.noCategory}
+            clearLabel={labels.noCategory}
+          />
         </div>
+        <StartFromPicker
+          form={form}
+          setForm={setForm}
+          labels={labels}
+          existingNames={existingNames}
+        />
         {source ? (
-          <aside className="seneca-ct__create-side">
-            <SourcePreviewPanel
+          <div className="seneca-ct__field seneca-ct__field--wide">
+            <SourceFilterFields
               source={source}
-              sourceName={labels.sources[source.id].name}
-              preview={preview.preview}
-              total={filtered ? (whole.preview?.count ?? null) : null}
-              loading={preview.loading}
-              error={preview.error}
-              existing={sameSource ? { id: sameSource.id, name: sameSource.name } : null}
-              onResetFilters={
-                filtered
-                  ? () => setForm(prev => ({ ...prev, sourceFilters: EMPTY_SOURCE_FILTERS }))
-                  : null
+              filters={form.sourceFilters}
+              onChange={patch =>
+                setForm(prev => ({ ...prev, sourceFilters: { ...prev.sourceFilters, ...patch } }))
               }
+              categories={categories}
               labels={labels.sourcePanel}
             />
-          </aside>
+          </div>
         ) : null}
-      </form>
-    </ModalShell>
+      </div>
+    </SplitFormDialog>
   );
 }

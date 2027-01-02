@@ -270,3 +270,16 @@ export function resolveDate(parts: DateParts, anchor: Date | null): Date {
   const monthMs = 31 * 24 * 60 * 60 * 1000;
   return anchor && date.getTime() - anchor.getTime() > monthMs ? toDate(parts, year - 1) : date;
 }
+
+/**
+ * The same day a month earlier, held to that month's last day: 31 March gives
+ * 28 (or 29) February, not 3 March, as `setMonth` would roll it over.
+ */
+export function oneMonthBefore(date: Date): Date {
+  const before = new Date(date);
+  before.setDate(1);
+  before.setMonth(before.getMonth() - 1);
+  const lastDay = new Date(before.getFullYear(), before.getMonth() + 1, 0).getDate();
+  before.setDate(Math.min(date.getDate(), lastDay));
+  return before;
+}

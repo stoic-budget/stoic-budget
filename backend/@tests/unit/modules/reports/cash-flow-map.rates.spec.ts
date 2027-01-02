@@ -60,6 +60,25 @@ describe('cash-flow map exchange rates', () => {
     expect(map.missingRates).toEqual(['CHF']);
   });
 
+  it('counts a row with no currency in the workspace currency, not in another one', async () => {
+    const { service, exchangeRates } = serviceOver([spent('100', 'EUR'), spent('100', '')], () => null);
+
+    const map = await service.getMap(WORKSPACE, PERIOD);
+
+    expect(map.expense.total).toBe(200);
+    expect(map.missingRates).toEqual([]);
+    expect(exchangeRates.getRateOrNull).not.toHaveBeenCalled();
+  });
+
+  it('names a code that is no currency instead of counting it as another one', async () => {
+    const { service } = serviceOver([spent('100', 'EUR'), spent('100', 'US$')], () => null);
+
+    const map = await service.getMap(WORKSPACE, PERIOD);
+
+    expect(map.expense.total).toBeNull();
+    expect(map.missingRates).toEqual(['US$']);
+  });
+
   it('converts each amount at the rate of its own day', async () => {
     const { service, exchangeRates } = serviceOver(
       [spent('10', 'USD', '2026-01-05'), spent('10', 'USD', '2026-01-20')],

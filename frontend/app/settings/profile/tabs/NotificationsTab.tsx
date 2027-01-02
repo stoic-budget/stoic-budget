@@ -46,6 +46,7 @@ export function NotificationsTab({ section, user }: SettingsTabProps): React.JSX
         notificationSavingKey={notificationSavingKey}
         toggleNotificationChannel={toggleNotificationChannel}
         updateDelivery={updateDelivery}
+        timeZone={user?.timeZone ?? null}
       />
 
       <SettingsAccordion

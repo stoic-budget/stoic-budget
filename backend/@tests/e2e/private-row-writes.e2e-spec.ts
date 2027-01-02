@@ -435,7 +435,7 @@ describe('Writes to another member’s private row (e2e)', () => {
     expect(await stored(id)).toEqual(before);
   });
 
-  it('lets no instance admin roll back a change to it', async () => {
+  it('lets no workspace admin roll back a change to it', async () => {
     const id = await privateRow();
     const [event] = await dataSource.query(
       `SELECT id FROM audit_events WHERE entity_id = $1 AND action = 'update'
@@ -443,13 +443,23 @@ describe('Writes to another member’s private row (e2e)', () => {
       [id],
     );
     const before = await stored(id);
-    await dataSource.query("UPDATE users SET role = 'admin' WHERE id = $1", [partner.userId]);
+    // Rollback is the owner's and the admins' (#1774): an admin still finds no private row.
+    const setRole = (role: string) =>
+      dataSource.query(
+        'UPDATE workspace_members SET role = $1 WHERE workspace_id = $2 AND user_id = $3',
+        [role, owner.workspaceId, partner.userId],
+      );
+    const [{ role: partnerRole }] = await dataSource.query(
+      'SELECT role FROM workspace_members WHERE workspace_id = $1 AND user_id = $2',
+      [owner.workspaceId, partner.userId],
+    );
+    await setRole('admin');
     try {
       await as(partner, request(server()).post(`/audit-events/${event.id}/rollback`))
         .send({})
         .expect(404);
     } finally {
-      await dataSource.query("UPDATE users SET role = 'user' WHERE id = $1", [partner.userId]);
+      await setRole(partnerRole);
     }
 
     expect(await stored(id)).toEqual(before);

@@ -30,20 +30,24 @@ export async function chargingSoon(
   );
 }
 
-/** Active subscriptions whose charge day has passed or come, each against its own workspace's day. */
+/**
+ * Active subscriptions whose charge day is over, each against its own workspace's day. Not one due
+ * today: until the day ends its charge is still to come, in the feed, the reminder and the forecast.
+ */
 export async function chargeDayReached(
   repository: Repository<Subscription>,
 ): Promise<Subscription[]> {
   const found = await repository.find({
     where: {
       status: SubscriptionStatus.ACTIVE,
-      nextChargeDate: LessThanOrEqual(addDays(formatDay(new Date()), 1) as unknown as Date),
+      // No zone is more than a day ahead of UTC: a charge after the UTC day is over nowhere yet.
+      nextChargeDate: LessThanOrEqual(formatDay(new Date()) as unknown as Date),
       workspace: STANDARD_WORKSPACE,
     },
   });
   return keepByOwnDay(
     repository,
     found,
-    (sub, today) => !!sub.nextChargeDate && chargeDay(sub) <= today,
+    (sub, today) => !!sub.nextChargeDate && chargeDay(sub) < today,
   );
 }

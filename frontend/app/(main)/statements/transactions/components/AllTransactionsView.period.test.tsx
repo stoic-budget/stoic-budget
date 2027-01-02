@@ -10,6 +10,9 @@ const payPeriods = vi.hoisted(() => ({
   context: undefined as { monthStart: { kind: 'day'; day: number } } | undefined,
 }));
 const titleSpan = vi.hoisted(() => vi.fn());
+/** The periods the rows and the pies were last asked for. */
+const listed = vi.hoisted(() => vi.fn());
+const overviewed = vi.hoisted(() => vi.fn());
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
@@ -18,14 +21,19 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('../use-all-transactions', () => ({
   PAGE_SIZE: 50,
-  useAllTransactions: () => ({ isPending: false, isError: false, data: { data: [], total: 0 } }),
-  useTransactionsOverview: () => ({
-    isPending: false,
-    data: { currency: overviewCurrency.value, months: [], categories: [] },
-  }),
+  useAllTransactions: (period: unknown) => {
+    listed(period);
+    return { isPending: false, isError: false, data: { data: [], total: 0 } };
+  },
+  useTransactionsOverview: (period: unknown) => {
+    overviewed(period);
+    return {
+      isPending: false,
+      data: { currency: overviewCurrency.value, months: [], categories: [] },
+    };
+  },
 }));
 vi.mock('@/app/lib/query-fn-schema', () => ({ apiQueryDecoded: () => Promise.resolve([]) }));
-vi.mock('@/app/(main)/budgets/hooks/useBudgetsPage', () => ({ fetchBudgets: async () => [] }));
 vi.mock('@/app/hooks/useWorkspaceId', () => ({ useWorkspaceId: () => 'ws-1' }));
 vi.mock('@/app/hooks/usePayPeriods', () => ({ usePayPeriods: () => payPeriods }));
 vi.mock('@/app/components/transactions/hooks/useWorkspaceMembers', () => ({ useWorkspaceMembers: () => [] }));
@@ -55,6 +63,8 @@ describe('All transactions period', () => {
   beforeEach(() => {
     replaceState.mockReset();
     titleSpan.mockReset();
+    listed.mockReset();
+    overviewed.mockReset();
     payPeriods.context = undefined;
     overviewCurrency.value = 'EUR';
   });
@@ -96,6 +106,36 @@ describe('All transactions period', () => {
       from: new Date('2026-12-10T00:00:00'),
       to: new Date('2027-01-09T00:00:00'),
     });
+  });
+
+  // Today 23 December 2026. Months from the 20th: the current period is 20 Dec – 19 Jan,
+  // named January 2027, the one the dashboard opens on.
+  const december23 = new Date(2026, 11, 23, 12);
+
+  it('lists, sums and names the current period when months start on the 20th', () => {
+    vi.useFakeTimers({ now: december23, toFake: ['Date'] });
+    search.value = '';
+    payPeriods.context = { monthStart: { kind: 'day', day: 20 } };
+    renderWithQuery(<AllTransactionsView />);
+
+    const january = { kind: 'month', month: '2027-01' };
+    expect(listed).toHaveBeenLastCalledWith(january);
+    expect(overviewed).toHaveBeenLastCalledWith(january);
+    expect(titleSpan).toHaveBeenLastCalledWith({
+      kind: 'between',
+      from: new Date('2026-12-20T00:00:00'),
+      to: new Date('2027-01-19T00:00:00'),
+    });
+  });
+
+  it('keeps the calendar month when months start on the 1st', () => {
+    vi.useFakeTimers({ now: december23, toFake: ['Date'] });
+    search.value = '';
+    renderWithQuery(<AllTransactionsView />);
+
+    const december = { kind: 'month', month: '2026-12' };
+    expect(listed).toHaveBeenLastCalledWith(december);
+    expect(overviewed).toHaveBeenLastCalledWith(december);
   });
 
   it('formats the pies in the currency their figures are in', () => {

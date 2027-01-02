@@ -46,6 +46,8 @@ type Props = {
   notificationSavingKey: NotificationKey | 'delivery' | null;
   toggleNotificationChannel: ToggleChannel;
   updateDelivery: (patch: Partial<Omit<NotificationSettings, 'channels'>>) => void;
+  /** The profile's zone; the summaries go out on its clock. */
+  timeZone?: string | null;
 };
 
 function ChannelHeader({ tx }: { tx: Tx }) {
@@ -195,6 +197,7 @@ export function NotificationsSection({
   notificationSavingKey,
   toggleNotificationChannel,
   updateDelivery,
+  timeZone,
 }: Props) {
   if (notificationsLoading) {
     return (
@@ -225,6 +228,7 @@ export function NotificationsSection({
         settings={notificationSettings}
         saving={notificationSavingKey === 'delivery'}
         onChange={updateDelivery}
+        timeZone={timeZone}
       />
 
       <NotificationGroup

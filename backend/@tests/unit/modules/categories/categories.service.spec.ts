@@ -478,6 +478,10 @@ describe('CategoriesService', () => {
       const transactionRepository = testingModule.get(getRepositoryToken(Transaction));
       (transactionRepository.count as Mock).mockResolvedValueOnce(0).mockResolvedValueOnce(2);
       vi.spyOn(categoryRepository, 'save').mockClear();
+      // The category, then no other of that name in the new type.
+      vi.spyOn(categoryRepository, 'findOne')
+        .mockResolvedValueOnce(mockCategory as Category)
+        .mockResolvedValueOnce(null);
 
       await expect(
         service.update('cat-1', '1', '1', { type: CategoryType.INCOME }),
@@ -496,6 +500,10 @@ describe('CategoriesService', () => {
       const transactionRepository = testingModule.get(getRepositoryToken(Transaction));
       (transactionRepository.count as Mock).mockResolvedValue(0);
       vi.spyOn(categoryRepository, 'save').mockImplementation(async saved => saved as Category);
+      // The category, then no other of that name in the new type.
+      vi.spyOn(categoryRepository, 'findOne')
+        .mockResolvedValueOnce(mockCategory as Category)
+        .mockResolvedValueOnce(null);
 
       await service.update('cat-1', '1', '1', { type: CategoryType.INCOME });
 
@@ -550,11 +558,8 @@ describe('CategoriesService', () => {
 
       expect(categoryRepository.findOne).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: {
-            workspaceId: '1',
-            name: updateDto.name,
-            type: mockCategory.type,
-          },
+          // How the name is compared is covered by category-name-case.e2e-spec.ts.
+          where: expect.objectContaining({ workspaceId: '1', type: mockCategory.type }),
         }),
       );
     });

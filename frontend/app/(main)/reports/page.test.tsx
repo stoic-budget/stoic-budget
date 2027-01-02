@@ -60,8 +60,8 @@ vi.mock('./components/BalanceSheet', () => ({
   default: () => <div>Balance Sheet</div>,
 }));
 
-vi.mock('./components/ReportGenerator', () => ({
-  ReportGenerator: () => <div>Report Generator</div>,
+vi.mock('./components/ReportDialog', () => ({
+  ReportDialog: ({ template }: { template: { id: string } }) => <div>Dialog {template.id}</div>,
 }));
 
 vi.mock('./components/ReportHistory', () => ({
@@ -106,5 +106,18 @@ describe('ReportsPage', () => {
 
     fireEvent.click(await screen.findByRole('tab', { name: 'Declaration TVA' }));
     expect(screen.getByText('Tax Return View')).toBeInTheDocument();
+  });
+
+  it('opens a dialog for a report, and a screen for the balance sheet', () => {
+    apiQuery.mockResolvedValue({ jurisdiction: null, vatStatus: 'not_registered' });
+    renderWithQuery(<ReportsPage />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Modeles' }));
+
+    fireEvent.click(screen.getByRole('button', { name: /PnL localise/ }));
+    expect(screen.getByText('Dialog pnl')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Balance locale/ }));
+    expect(screen.getByText('Balance Sheet')).toBeInTheDocument();
+    expect(screen.queryByText(/^Dialog /)).not.toBeInTheDocument();
   });
 });

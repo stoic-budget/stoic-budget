@@ -241,6 +241,19 @@ describe('SubscriptionsService', () => {
       expect(result.totalMonthlyCost).toBe(100);
     });
 
+    it('counts weekly and biweekly plans as 52 and 26 charges a year over 12 months', async () => {
+      const weekly = 12;
+      subscriptionRepository.find.mockResolvedValue([
+        { amount: weekly, currency: 'KZT', frequency: SubscriptionFrequency.WEEKLY, status: SubscriptionStatus.ACTIVE },
+        { amount: weekly, currency: 'KZT', frequency: SubscriptionFrequency.BIWEEKLY, status: SubscriptionStatus.ACTIVE },
+      ]);
+      subscriptionRepository.count.mockResolvedValue(0);
+
+      const result = await service.getSummary('workspace-1');
+
+      expect(result.totalMonthlyCost).toBe((weekly * 52 + weekly * 26) / 12);
+    });
+
     it('converts normalized monthly spend to the workspace currency', async () => {
       workspaceRepository.findOne.mockResolvedValue({ currency: 'EUR' });
       subscriptionRepository.find.mockResolvedValue([
@@ -396,6 +409,9 @@ describe('SubscriptionsService', () => {
     beforeEach(() => {
       chargeRepository.find.mockResolvedValue([]);
     });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
 
     it('reads only active subscriptions of the workspace', async () => {
       subscriptionRepository.find.mockResolvedValue([]);
@@ -452,12 +468,14 @@ describe('SubscriptionsService', () => {
     });
 
     it('sums paid and unpaid charges in the workspace currency', async () => {
+      // Mid-month, so yesterday's charge (paid at its price) and tomorrow's are both in it.
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-10-15T12:00:00Z') });
       const today = new Date();
       const lastDay = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
       // A charge later this month exists unless today is the last day.
       const later = today.getDate() < lastDay ? 1 : 0;
       subscriptionRepository.find.mockResolvedValue([
-        sub({ amount: 4 }),
+        sub({ amount: 4, nextChargeDate: daysFromToday(-1) }),
         sub({ id: 'sub-2', currency: 'EUR', amount: 10, nextChargeDate: daysFromToday(later) }),
       ]);
       workspaceRepository.findOne.mockResolvedValue({ currency: 'USD' });
@@ -511,8 +529,10 @@ describe('SubscriptionsService', () => {
       const lastDay = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
       // Needs a day left in the month for a charge still to come.
       if (today.getDate() === lastDay) return;
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-10-15T12:00:00Z') });
       subscriptionRepository.find.mockResolvedValue([
-        sub({ vendorName: 'ACME Music', vendorDomain: 'acmemusic.com', amount: 4 }),
+        // Charged yesterday: paid at its price. Today's would still be to come (#2104).
+        sub({ vendorName: 'ACME Music', vendorDomain: 'acmemusic.com', amount: 4, nextChargeDate: daysFromToday(-1) }),
         sub({ id: 'sub-2', vendorName: 'Example Cloud', vendorDomain: null, amount: 9, nextChargeDate: daysFromToday(1) }),
         // Nothing this month: left out.
         sub({ id: 'sub-3', nextChargeDate: daysFromToday(200) }),
@@ -537,7 +557,7 @@ describe('SubscriptionsService', () => {
     const todayText = dayText(today);
     const PRICE = 20;
     const ILS_TO_USD = 0.3;
-    // Monthly, its charge due today: by the date alone it is paid at the price.
+    // Monthly, its charge due today: the linked payment settles it (by the date alone it is still to come).
     const radio = {
       id: 'sub-1',
       vendorName: 'Example Radio',
@@ -1698,8 +1718,9 @@ describe('SubscriptionsService', () => {
       const payload = notificationsService.createForWorkspaceMembers.mock.calls[0][0];
       expect(payload.messageKey).toBe('subscription.upcoming');
       expect(payload.messageParams.charges.items).toEqual([
-        { name: 'Adobe Creative Cloud', amount: 66.45, currency: 'EUR' },
-        { name: 'Dropbox', amount: 11.99, currency: 'EUR' },
+        // Each with its day: "due soon" alone does not say when.
+        { name: 'Adobe Creative Cloud', amount: 66.45, currency: 'EUR', date: soon(2) },
+        { name: 'Dropbox', amount: 11.99, currency: 'EUR', date: soon(1) },
       ]);
       expect(payload.fingerprint).toBe(
         `sub-adobe:66.45:EUR:${soon(2)}|sub-dropbox:11.99:EUR:${soon(1)}`,

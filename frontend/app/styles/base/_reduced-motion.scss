@@ -1,10 +1,10 @@
 // app/styles/base/_reduced-motion.scss
-// Opt-in from settings (Appearance → Reduce motion).
+// Opt-in from settings (Appearance → Reduce motion), or the OS setting.
 // Lives here rather than in the MUI theme because the app never renders
 // <CssBaseline />, so `MuiCssBaseline` overrides would be dead configuration.
 // stylelint-disable declaration-no-important -- MUI's emotion classes are more
 // specific than anything we can write here, so the override has to win outright.
-html[data-reduce-motion='true'] {
+@mixin still-document {
   scroll-behavior: auto !important;
 
   // A near-zero duration instead of `none` keeps `transitionend` firing, which
@@ -15,5 +15,17 @@ html[data-reduce-motion='true'] {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+html[data-reduce-motion='true'] {
+  @include still-document;
+}
+
+// The OS setting, straight from the first paint: the attribute above follows it
+// too, but only once the app has hydrated.
+@media (prefers-reduced-motion: reduce) {
+  html {
+    @include still-document;
   }
 }

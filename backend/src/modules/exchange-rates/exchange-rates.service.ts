@@ -11,6 +11,7 @@ import { ExchangeRate } from '../../entities/exchange-rate.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import { WorkspaceExchangeRate } from '../../entities/workspace-exchange-rate.entity';
+import { rateCurrencyCode } from './currency-alias';
 import { type CurrencyCoverage, currencyCoverage } from './exchange-rate-coverage';
 import { collectRateQuotes, foldRateCurve, type RatePoint } from './exchange-rate-curve';
 import { toDateOnly, workspaceRateDay } from './exchange-rate-day';
@@ -226,8 +227,8 @@ export class ExchangeRatesService {
     return foldRateCurve(quotes, fromDate, toDate, fresh?.rate ?? null);
   }
 
-  /** See ManualRates.setManualRate. */
-  setManualRate(
+  /** See ManualRates.setManualRate. Without a date: today on the workspace's calendar, as lookups read it. */
+  async setManualRate(
     workspaceId: string,
     from: string,
     to: string,
@@ -236,7 +237,9 @@ export class ExchangeRatesService {
   ): Promise<{ from: string; to: string; rate: number; rateDate: string }> {
     const normalizedFrom = this.normalizeCurrencyCode(from);
     const normalizedTo = this.normalizeCurrencyCode(to);
-    return this.manualRates.setManualRate(workspaceId, normalizedFrom, normalizedTo, rate, date);
+    const day =
+      (await workspaceRateDay(date, workspaceId, id => this.workspaceTimeZone(id))) ?? date;
+    return this.manualRates.setManualRate(workspaceId, normalizedFrom, normalizedTo, rate, day);
   }
 
   /**
@@ -299,10 +302,6 @@ export class ExchangeRatesService {
    * as a currency conversion was requested.
    */
   private normalizeCurrencyCode(currency: string): string {
-    const normalized = currency.toUpperCase().trim();
-    if (normalized === 'NIS' || normalized === '\u20aa') {
-      return 'ILS';
-    }
-    return normalized;
+    return rateCurrencyCode(currency);
   }
 }
