@@ -12,6 +12,7 @@ import {
 import { canReadPrivate } from '../../common/utils/transaction-privacy.util';
 import { Category, Statement, Tag, Transaction, WorkspaceMember } from '../../entities';
 import { lockStatements } from '../statements/helpers/statement-totals';
+import { writeTrashState } from '../statements/helpers/trash-state';
 import { StatementsService } from '../statements/statements.service';
 import { tagView } from '../tags/tag-view';
 import { findVisibleTags, tagViewerOf } from '../tags/visible-tags';
@@ -183,7 +184,7 @@ export class StorageFileActionsService {
     statement.deletedAt = new Date();
     await this.statementRepository.manager.transaction(async manager => {
       await setAsideStatementRows(manager, statement.workspaceId, [statement.id]);
-      await manager.save(statement);
+      await writeTrashState(manager, statement);
     });
     return { status: 'trashed', deletedAt: statement.deletedAt };
   }
@@ -203,7 +204,7 @@ export class StorageFileActionsService {
     statement.deletedAt = null;
     const copies = await this.statementRepository.manager.transaction(async manager => {
       await lockRestore(manager, statement.workspaceId);
-      await manager.save(statement);
+      await writeTrashState(manager, statement);
       return takeBackStatementRows(manager, statement.workspaceId, [statement.id], trashedAt);
     });
     return { status: 'restored', copies };
