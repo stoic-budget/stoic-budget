@@ -3,7 +3,7 @@ const word = (list: string) => new RegExp(`(?<!\\p{L})(?:${list})`, 'iu');
 
 export const TOTAL = word(
   'total|totaal|totale|totalt|summe|samtals|summa|yhteensä|å betale|att betala|sum(?!\\p{L})|skupaj|spolu|razem|suma(?!\\p{L})|somme|' +
-    'balance due|amount due|amount charged|amount paid|endbetrag|endsumme|rechnungsbetrag|gesamtbetrag|restbetrag|factuurbedrag|te voldoen|до сплати|brutto(?!\\p{L})|to pay|te betalen|zu zahlen|à payer|a pagar|do zapłaty|celkem|ukupno|za platiti|importo|' +
+    'balance due|amount due|endbetrag|endsumme|rechnungsbetrag|gesamtbetrag|restbetrag|factuurbedrag|te voldoen|до сплати|brutto(?!\\p{L})|to pay|te betalen|zu zahlen|à payer|a pagar|do zapłaty|celkem|ukupno|za platiti|importo|' +
     'итог|всего|сума|сумма|к оплате|разом|обща сума|барлығы|לתשלום|לחשלום|סה.{0,2}כ',
 );
 // Japanese and Chinese words stand against their figure with nothing between.
@@ -31,6 +31,14 @@ export const PAYMENT = word(
     'given|tender|paid|kort|karte|płatno|greiðsl|kontant|käteinen|kortti|bar(?!\\p{L})',
 );
 export const PAYMENT_CJK = /クレジット|お預|お釣|現金|支付|找零/u;
+/** Cash given back, on a row of its own: "Change due 10.00". */
+export const CHANGE =
+  /^\P{L}*(?:change|rückgeld|wisselgeld|resto|rendu|cambio|troco|reszta|решта|сдача|ресто|עודף)(?!\p{L})|お釣|找零/iu;
+/** Points or a gift card that pay a part of the total. */
+export const PAID_PART = word('points|punkt|punten|gift ?card|geschenkkarte|cadeaukaart');
+/** "Gesamt" is the total only where it opens the row: "Artikel gesamt 2" counts goods. */
+export const GESAMT = /(?<!\p{L})gesamt(?:preis)?(?!\p{L})/iu;
+export const GESAMT_FIRST = /^\P{L}*gesamt(?:preis)?(?!\p{L})/iu;
 /** "You saved", a count of goods: a figure that is not a price. */
 export const SUMMARY = word(
   'voordeel|you saved|you save|total saving|savings|économie|ersparnis|gespart|risparmi|ahorr|oszczędz|sparat|uštedi|number of items',

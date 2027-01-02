@@ -24,6 +24,7 @@ export type Line = {
   discount: boolean;
   deposit: boolean;
   payment: boolean;
+  change: boolean;
   summary: boolean;
   rounding: boolean;
   ofWhich: boolean;
@@ -92,6 +93,22 @@ const plain = (text: string, cyrillic: boolean) =>
     ? text.replace(/[A-Za-z]/g, c => LOOKALIKE[c] ?? c)
     : text;
 
+/**
+ * The text reader's total words count too: a list that misses one stops at the sum above it. They
+ * are weaker, as they also head a price, a count of goods or the money handed over.
+ */
+function markClosingTotals(lines: Line[]): Line[] {
+  const total = lines.findLastIndex(l => l.total && !l.tax && !l.discount && l.last !== undefined);
+  const paidPart = lines.findIndex(l => W.PAID_PART.test(l.text) && (l.amount ?? 0) < 0);
+  lines.forEach((l, i) => {
+    const closes = i > total && (paidPart < 0 || i < paidPart) && !l.subtotal && !l.payment;
+    if (closes && namesClosingTotal(l.text)) {
+      l.total ||= !W.GESAMT.test(l.text) || W.GESAMT_FIRST.test(l.text);
+    }
+  });
+  return lines;
+}
+
 export function toLines(rows: Row[]): Line[] {
   if (rows.length === 0) {
     return [];
@@ -102,7 +119,7 @@ export function toLines(rows: Row[]): Line[] {
   const all = rows.map(r => r.text).join('');
   const cyrillic =
     (all.match(/\p{Script=Cyrillic}/gu)?.length ?? 0) > (all.match(/\p{L}/gu)?.length ?? 0) / 2;
-  return rows.map((r, row) => {
+  const lines = rows.map((r, row): Line => {
     const qty = QTY_FIRST.exec(r.text);
     const rev = qty ? null : PRICE_FIRST.exec(r.text);
     const match = qty ?? rev;
@@ -137,17 +154,18 @@ export function toLines(rows: Row[]): Line[] {
       less: r.money.filter(m => m.negative && m !== last).map(m => m.cents),
       name: isRealName(name) ? name : '',
       bare: !isRealName(name),
-      // The text reader's words count too: a list that misses one stops at the sum above it.
-      total: !subtotal && (is(W.TOTAL, W.TOTAL_CJK) || [said, r.text].some(namesClosingTotal)),
+      total: !subtotal && is(W.TOTAL, W.TOTAL_CJK),
       subtotal,
       tax: is(W.TAX, W.TAX_CJK),
       discount: is(W.DISCOUNT, W.DISCOUNT_CJK),
       deposit: is(W.DEPOSIT),
       payment: is(W.PAYMENT, W.PAYMENT_CJK),
+      change: is(W.CHANGE),
       summary: is(W.SUMMARY),
       rounding: is(W.ROUNDING),
       ofWhich: is(W.OF_WHICH),
       heading: W.HEADING.test(r.text),
     };
   });
+  return markClosingTotals(lines);
 }

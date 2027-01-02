@@ -103,15 +103,14 @@ describe('readReceiptLines', () => {
 });
 
 // Every total word of the text reader (`receipt-figures.util.ts`), where the list must not stop at
-// the sum above it. "оплата" is left out: it also heads the money handed over.
+// the sum above it. "оплата", "Amount paid" and "Amount charged" are left out: they head the money
+// handed over, which is not the total when it differs.
 describe('the total words of the text reader', () => {
   it.each([
     'Total',
     'Grand total',
     'Total amount',
     'Amount due',
-    'Amount charged',
-    'Amount paid',
     'Amount to pay',
     'ИТОГО',
     'ИТОГ',
@@ -167,5 +166,56 @@ describe('the total words of the text reader', () => {
     ]);
 
     expect(result.total).toBe(90);
+  });
+
+  const GOODS: [string, string][] = [
+    ['Wireless Buds', '40,00'],
+    ['Charging Case', '10,00'],
+  ];
+
+  it.each<[string, [string, string][]]>([
+    ['cash and change', [['TOTAL', '50,00'], ['Amount paid', '60,00'], ['Change', '10,00'], ['VAT', '8,33']]],
+    ['cash, change due', [['TOTAL', '50,00'], ['Amount paid', '60,00'], ['Change due', '10,00'], ['Cash', '60,00']]],
+    ['"total paid" in cash', [['TOTAL', '50,00'], ['Total paid', '60,00'], ['Change', '10,00'], ['VAT', '8,33']]],
+    ['cash under a German sum', [['Summe EUR', '50,00'], ['Zahlbetrag bar', '60,00'], ['Rückgeld', '10,00'], ['MwSt', '7,98']]],
+    ['points', [['TOTAL', '50,00'], ['Points', '-5,00'], ['Amount paid', '45,00']]],
+    ['points under a German sum', [['Summe EUR', '50,00'], ['Punkte', '-5,00'], ['Zahlbetrag', '45,00']]],
+    ['a gift card', [['TOTAL', '50,00'], ['Gift card', '-20,00'], ['Amount paid', '30,00']]],
+    ['a tip', [['TOTAL', '50,00'], ['Tip', '10,00'], ['Amount charged', '60,00']]],
+  ])('keeps the printed total beside %s', (_case, rows) => {
+    expect(read(['ACME Store', ...GOODS, ...rows])).toEqual({
+      outcome: 'checked',
+      total: 50,
+      items: [
+        { name: 'Wireless Buds', amount: 40 },
+        { name: 'Charging Case', amount: 10 },
+      ],
+    });
+  });
+
+  it('takes "Gesamtpreis" on every item for a price, not for the total', () => {
+    const result = read([
+      'ACME Store',
+      ['Wireless Buds Gesamtpreis', '40,00'],
+      ['Charging Case Gesamtpreis', '10,00'],
+      ['Summe EUR', '50,00'],
+    ]);
+
+    expect({ total: result.total, goods: result.items.length }).toEqual({ total: 50, goods: 2 });
+  });
+
+  it.each(['Artikel gesamt', 'Gewicht gesamt kg'])(
+    'keeps the printed total under "%s", with a row not read too',
+    counted => {
+      const sum: [string, string][] = [[counted, '2,00'], ['Summe EUR', '50,00']];
+      expect(read(['ACME Store', ...GOODS, ...sum]).total).toBe(50);
+      expect(read(['ACME Store', GOODS[0], ...sum]).total).toBe(50);
+    },
+  );
+
+  it('takes what was charged when no total is printed', () => {
+    const rows: [string, string][] = [['Subtotal', '50,00'], ['Tip', '10,00'], ['Amount charged', '60,00']];
+
+    expect(read(['ACME Store', ...GOODS, ...rows]).total).toBe(60);
   });
 });
