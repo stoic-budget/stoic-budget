@@ -8,6 +8,7 @@ import { AppModule } from '../../src/app.module';
 import { STATEMENT_PARSING_QUEUE } from '../../src/modules/parsing/queue/statement-parsing.queue';
 import { StatementParsingProcessor } from '../../src/modules/parsing/queue/statement-parsing.processor';
 import { StatementProcessingService } from '../../src/modules/parsing/services/statement-processing.service';
+import { StatementSiblingsService } from '../../src/modules/parsing/services/statement-siblings.service';
 import { deleteUserByEmail, type E2eAccount, e2eTestingModule, registerAccount } from './helpers/e2e-app';
 
 /**
@@ -123,5 +124,25 @@ describe('Trashing a statement while it is parsed (e2e)', () => {
 
     // Each payment counts once across both statements.
     expect([...(await counted(earlier)), ...(await counted(again))].filter(Boolean)).toHaveLength(2);
+  });
+
+  it("still imports the file's other accounts, as for a trash after the parse", async () => {
+    const account = (name: string, amount: string) =>
+      ['!Account', `N${name}`, 'TBank', '^', '!Type:Bank', 'D10/10/2026', `T${amount}`, 'PACME Market', '^'];
+    const { body } = await as(request(server()).post('/statements/upload'))
+      .attach(
+        'files',
+        Buffer.from([...account('Probe Checking', '-14.00'), ...account('Probe Savings', '-6.00')].join('\n')),
+        { filename: 'accounts.qif', contentType: 'application/qif' },
+      )
+      .expect(201);
+    const id: string = body.data[0].id;
+    uploaded.push(id);
+
+    await parseTrashingAt(id, 'ensureFileAvailable');
+    const others = await app.get(StatementSiblingsService).importOtherAccounts(id);
+    uploaded.push(...others.map(statement => statement.id));
+
+    expect(others).toHaveLength(1);
   });
 });
