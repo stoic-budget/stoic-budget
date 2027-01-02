@@ -30,11 +30,9 @@ export function GoalLinkField({
 }): React.JSX.Element {
   const t = useIntlayer('goalLinkField');
   const { locale } = useLocale();
-  const { link, goals, items, loading, saving, setGoal, setItem } = useTransactionGoal(
-    transactionId,
-    syncKey,
-  );
-  const goalId = link?.goal?.id ?? NONE;
+  const { link, goals, items, pendingGoalId, loading, saving, setGoal, setItem } =
+    useTransactionGoal(transactionId, syncKey);
+  const goalId = pendingGoalId ?? link?.goal?.id ?? NONE;
 
   // A goal reached or soft-deleted still shows while it is the linked one.
   const options = [
@@ -50,11 +48,13 @@ export function GoalLinkField({
       return t.approveFirst.value;
     }
     if (!link?.goal || link.amount === null) {
-      return null;
+      return pendingGoalId ? t.pickPlannedLine.value : null;
     }
     const amount = formatMoney(Math.abs(link.amount), link.goal.currency, locale);
     const template = link.amount < 0 ? t.takesFrom.value : t.addsTo.value;
-    return template.replace('{amount}', amount).replace('{goal}', link.goal.name);
+    const counted = template.replace('{amount}', amount).replace('{goal}', link.goal.name);
+    // A refused goal is showing: say what still counts where it was.
+    return pendingGoalId ? `${t.pickPlannedLine.value} ${counted}` : counted;
   })();
 
   return (
@@ -75,7 +75,7 @@ export function GoalLinkField({
         <Typography sx={{ mt: 0.5, fontSize: 13, color: 'var(--text-muted)' }}>{hint}</Typography>
       ) : null}
       {/* Paying a planned line marks it paid at what it cost; the plan then knows. */}
-      {link?.goal && items.length > 0 ? (
+      {goalId !== NONE && items.length > 0 ? (
         <Box sx={{ mt: 1.5 }}>
           <Box component="label" htmlFor="transaction-goal-item" sx={LABEL_SX}>
             {t.costLine}
@@ -84,7 +84,7 @@ export function GoalLinkField({
             fullWidth
             id="transaction-goal-item"
             inputProps={{ 'aria-label': t.costLine.value }}
-            value={link.itemId ?? NONE}
+            value={pendingGoalId ? NONE : (link?.itemId ?? NONE)}
             disabled={saving}
             onChange={next => setItem(next === NONE ? null : next)}
             options={[

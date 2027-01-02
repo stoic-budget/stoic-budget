@@ -17,7 +17,7 @@ import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { rateOrNull } from '../exchange-rates/rate-lookup';
 import { normalizeCurrency, toDateOnly, toNumber } from './goal-money.util';
 import { GoalProgressService } from './goal-progress.service';
-import { keepingSavedAboveZero } from './goal-saved-floor';
+import { assertSavedCovers, keepingSavedAboveZero } from './goal-saved-floor';
 
 export interface LinkedTransaction {
   id: string;
@@ -109,9 +109,17 @@ export class GoalTransactionLinkService {
       await this.progressService.assertCountsContributions(workspaceId, goal);
     }
     const amount = sign * (await this.magnitudeIn(transaction, goal.currency));
+    // A new expense on a goal takes out what it holds, never more (#1937). A linked row
+    // that grows follows its real amount (`refresh`).
+    const capped = amount < 0 && !isPurchase;
 
     const moving = current?.goalId === goal.id ? null : current;
     const itemId = await this.leavingGoal(moving, async manager => {
+      if (capped) {
+        const { id: transactionId, isPending } = transaction;
+        const row = { transactionId, isPending, amount, goalItemId };
+        await assertSavedCovers(manager, this.progressService, goal, row);
+      }
       // One statement, so two quick clicks cannot leave two rows for one transaction.
       await manager.query(
         `INSERT INTO goal_contributions

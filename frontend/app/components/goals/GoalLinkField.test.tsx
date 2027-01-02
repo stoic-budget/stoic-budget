@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GoalItemsResponse, GoalWithProgress, TransactionGoalLink } from '@/app/lib/contracts';
 import { apiResponse } from '@/app/test/api-response';
-import { renderWithQuery } from '@/app/test/query-wrapper';
+import { createTestQueryClient, renderWithQuery } from '@/app/test/query-wrapper';
 import { selectOption } from '@/app/test/select';
 import { GoalLinkField } from './GoalLinkField';
 
@@ -139,6 +140,76 @@ describe('GoalLinkField', () => {
       expect(apiPut).toHaveBeenCalledWith('/transactions/tx-1/goal', { goalId: 'goal-1' }),
     );
     expect(await screen.findByText(`Takes $2.97 out of ${GOAL_NAME}`)).toBeInTheDocument();
+  });
+
+  it('offers the planned cost lines of a goal that holds too little (#1937)', async () => {
+    answer(unlinked);
+    apiPut.mockRejectedValueOnce({
+      isAxiosError: true,
+      response: { data: { error: { code: 'GOAL_WITHDRAWAL_OVER_SAVED' } } },
+    });
+    renderWithQuery(<GoalLinkField transactionId="tx-1" />);
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: 'Goal' })).not.toHaveAttribute('aria-disabled'),
+    );
+
+    selectOption(screen.getByRole('combobox', { name: 'Goal' }), GOAL_NAME);
+    expect(await screen.findByText(/Pick the planned cost line it pays/)).toBeInTheDocument();
+    selectOption(screen.getByRole('combobox', { name: 'Cost line' }), 'Flights');
+
+    await waitFor(() =>
+      expect(apiPut).toHaveBeenLastCalledWith('/transactions/tx-1/goal', {
+        goalId: 'goal-1',
+        goalItemId: 'item-1',
+      }),
+    );
+  });
+
+  it('keeps the other link when backing out of a refused goal', async () => {
+    const other = { ...goal, id: 'goal-2', name: 'ACME Bike' };
+    apiGet.mockImplementation(async (url: string) => {
+      if (url === '/goals') return apiResponse([goal, other]);
+      if (url.endsWith('/items')) return apiResponse(items);
+      return apiResponse(linked());
+    });
+    apiPut.mockRejectedValueOnce({
+      isAxiosError: true,
+      response: { data: { error: { code: 'GOAL_WITHDRAWAL_OVER_SAVED' } } },
+    });
+    renderWithQuery(<GoalLinkField transactionId="tx-1" />);
+    await screen.findByText(`Takes $2.97 out of ${GOAL_NAME}`);
+
+    selectOption(screen.getByRole('combobox', { name: 'Goal' }), other.name);
+    const refusedHint = await screen.findByText(/more than the goal has saved/);
+    expect(refusedHint).toHaveTextContent(`Takes $2.97 out of ${GOAL_NAME}`);
+    selectOption(screen.getByRole('combobox', { name: 'Goal' }), 'Not counted toward a goal');
+
+    await waitFor(() => expect(screen.queryByText(/more than the goal has saved/)).toBeNull());
+    expect(apiPut).toHaveBeenCalledTimes(1);
+  });
+
+  it('forgets a refusal once the amount is saved again', async () => {
+    answer(unlinked);
+    apiPut.mockRejectedValueOnce({
+      isAxiosError: true,
+      response: { data: { error: { code: 'GOAL_WITHDRAWAL_OVER_SAVED' } } },
+    });
+    const client = createTestQueryClient();
+    const field = (syncKey: string) => (
+      <QueryClientProvider client={client}>
+        <GoalLinkField transactionId="tx-1" syncKey={syncKey} />
+      </QueryClientProvider>
+    );
+    const view = render(field('800|expense|USD'));
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: 'Goal' })).not.toHaveAttribute('aria-disabled'),
+    );
+    selectOption(screen.getByRole('combobox', { name: 'Goal' }), GOAL_NAME);
+    await screen.findByText(/more than the goal has saved/);
+
+    view.rerender(field('50|expense|USD'));
+
+    await waitFor(() => expect(screen.queryByText(/more than the goal has saved/)).toBeNull());
   });
 
   it("marks one of the linked goal's cost lines paid", async () => {

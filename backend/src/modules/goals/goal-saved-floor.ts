@@ -4,6 +4,7 @@ import { appError } from '../../common/errors/app-error';
 import { assertFound } from '../../common/utils/assert-found.util';
 import { roundToScale } from '../../common/utils/money.util';
 import { Goal, GoalContribution } from '../../entities';
+import { GoalItem, GoalItemStatus } from '../../entities/goal-item.entity';
 import type { GoalProgressService } from './goal-progress.service';
 
 type FloorCode = 'GOAL_WITHDRAWAL_OVER_SAVED' | 'GOAL_DEPOSIT_ALREADY_WITHDRAWN';
@@ -36,6 +37,45 @@ export function keepingSavedAboveZero<T>(
     }
     return result;
   });
+}
+
+/**
+ * Refuses an expense the goal has not saved, unless it pays one of its planned cost
+ * lines (#1937). Asked before it is counted, so a row still pending at the bank is
+ * refused too. An expense already on the goal is asked again only when it gives up
+ * its cost line, which would leave it an ordinary one. Changes to one goal queue on
+ * its row.
+ */
+export async function assertSavedCovers(
+  tx: EntityManager,
+  progress: GoalProgressService,
+  goal: Goal,
+  row: {
+    transactionId: string;
+    isPending: boolean;
+    amount: number;
+    goalItemId: string | null | undefined;
+  },
+): Promise<void> {
+  const { id, workspaceId } = goal;
+  const { transactionId, goalItemId } = row;
+  await tx
+    .getRepository(Goal)
+    .findOne({ where: { id, workspaceId }, lock: { mode: 'pessimistic_write' } });
+  const items = tx.getRepository(GoalItem);
+  const line = goalItemId && { id: goalItemId, goalId: id, workspaceId };
+  const planned = line && { ...line, status: GoalItemStatus.PLANNED };
+  if (planned && (await items.exists({ where: planned }))) return;
+  const own = { goalId: id, workspaceId, transactionId };
+  const onGoal = await tx.getRepository(GoalContribution).exists({ where: own });
+  // The same link sent twice, or a change of line, passes.
+  if (onGoal && !(goalItemId === null && (await items.exists({ where: own })))) return;
+  // A counted row is in the total already.
+  const adds = onGoal && !row.isPending ? 0 : row.amount;
+  const total = await progress.contributedTotal(workspaceId, goal, tx);
+  if (roundToScale(total + adds, goal.currency) < 0) {
+    throw new ConflictException(appError('GOAL_WITHDRAWAL_OVER_SAVED'));
+  }
 }
 
 /**

@@ -117,6 +117,44 @@ describe('Goal withdrawals (e2e)', () => {
     expect(await savedOn(otherGoalId)).toBe(0);
   });
 
+  it('links an expense up to what was saved, or one paying a planned cost line (#1937)', async () => {
+    const goalId = await newGoal();
+    await add(goalId, 300).expect(201);
+    const categories = await as(request(server()).get('/categories?type=expense')).expect(200);
+    const category = (categories.body as Array<{ id: string; parentId: string | null }>).find(
+      item => !item.parentId,
+    );
+    const created = await as(request(server()).post('/statements/manual-expense'))
+      .field('categoryId', category?.id ?? '')
+      .field('amount', '800')
+      .field('currency', 'USD')
+      .field('merchant', 'ACME Store - Paddle')
+      .field('date', new Date().toISOString().slice(0, 10))
+      .expect(201);
+    const [row] = await dataSource.query('SELECT id FROM transactions WHERE statement_id = $1', [
+      created.body.id,
+    ]);
+    const link = (goalItemId?: string) =>
+      as(request(server()).put(`/transactions/${row.id}/goal`)).send({ goalId, goalItemId });
+
+    const refused = await link().expect(409);
+    expect(refused.body.error.code).toBe('GOAL_WITHDRAWAL_OVER_SAVED');
+    expect(await savedOn(goalId)).toBe(300);
+
+    const lines = await as(request(server()).post(`/goals/${goalId}/items`))
+      .send({ name: 'Paddle', estimatedAmount: 500 })
+      .expect(201);
+    await link(lines.body.items[0].id).expect(200);
+    expect(await savedOn(goalId)).toBe(-500);
+    // The same link again (a saved edit in the drawer) is not a second expense.
+    await link().expect(200);
+    // Giving up the line would leave an ordinary expense larger than what was saved.
+    const cleared = await as(request(server()).put(`/transactions/${row.id}/goal`))
+      .send({ goalId, goalItemId: null })
+      .expect(409);
+    expect(cleared.body.error.code).toBe('GOAL_WITHDRAWAL_OVER_SAVED');
+  });
+
   it('removes a deposit once when two removes of it arrive at once', async () => {
     const goalId = await newGoal();
     const deposited = await add(goalId, 300).expect(201);

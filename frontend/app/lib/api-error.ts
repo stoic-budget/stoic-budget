@@ -169,6 +169,11 @@ export async function getBlobApiErrorMessage(error: unknown, fallback?: string):
   return getApiErrorMessage(await readBlobError(error), fallback);
 }
 
+/** The code of a refusal the server named, when it named one. */
+export function getApiErrorCode(error: unknown): string | undefined {
+  return isAxiosError(error) ? error.response?.data?.error?.code : undefined;
+}
+
 export function getApiErrorStatus(error: unknown): number | undefined {
   return isAxiosError(error) ? error.response?.status : undefined;
 }

@@ -127,6 +127,10 @@ describe('Writes to another member’s private row (e2e)', () => {
         .send({ name: 'Example Goal', targetAmount: 500 })
         .expect(201)
     ).body.id;
+    // Saved enough for the row the owner links to it (#1937).
+    await as(owner, request(server()).post(`/goals/${goalId}/contributions`))
+      .send({ amount: 500 })
+      .expect(201);
     walletId = (
       await as(owner, request(server()).post('/wallets'))
         .send({ name: 'Example Savings', currency: 'EUR' })
