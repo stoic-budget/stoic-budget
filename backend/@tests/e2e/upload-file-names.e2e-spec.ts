@@ -165,6 +165,13 @@ describe('Upload file names outside ASCII (e2e)', () => {
   });
 
   describe('the repair of names stored before the fix', () => {
+    // The parse worker saves the statement it loaded, name and all: a parse still
+    // running when a test sets a name below would put the upload's name back.
+    // Pausing waits for the running parses and starts no new one.
+    beforeAll(async () => {
+      await app.get(StatementParsingProcessor).worker.pause();
+    });
+
     const migration = new RepairLatin1FileNames1796255100000();
     const run = async (step: 'up' | 'down') => {
       const runner = dataSource.createQueryRunner();
