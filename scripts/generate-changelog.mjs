@@ -49,11 +49,7 @@ const commitsIn = async range => {
 
 // Dated by the released commit, not by the clock: the app remembers the id it has
 // seen, so a later build must produce the same id for the same release.
-const releaseEntry = async (since, ref, version) => {
-  const commits = await commitsIn(`${since}..${ref}`);
-  if (commits.length === 0) {
-    return null;
-  }
+const releaseEntry = async (commits, ref, version) => {
   const [headSha, committedAt] = (await git('log', '-1', '--format=%H %cI', ref)).split(' ');
   const entry = buildReleaseNotes({
     branchName: BRANCH_NAME,
@@ -86,16 +82,27 @@ const main = async () => {
     if (!(await isAncestor(cursor, tag))) {
       continue;
     }
-    added.unshift(await releaseEntry(since, tag, tag));
+    const commits = await commitsIn(`${since}..${tag}`);
+    // A tag on the commit the file already ends at is listed there. Any other
+    // release is listed even with nothing new, such as a second tag on a commit.
+    if (commits.length > 0 || since !== cursor) {
+      const entry = await releaseEntry(commits, tag, tag);
+      // Without new commits the date and sha repeat, so the tag keeps the id apart.
+      const id = commits.length > 0 ? entry.id : `${entry.id}-${tag.replaceAll('.', '-')}`;
+      added.unshift({ ...entry, id });
+    }
     since = tag;
   }
-  added.unshift(await releaseEntry(since, 'HEAD'));
+  const untagged = await commitsIn(`${since}..HEAD`);
+  if (untagged.length > 0) {
+    added.unshift(await releaseEntry(untagged, 'HEAD'));
+  }
 
-  const entries = [...added.filter(Boolean), ...changelog.entries];
+  const entries = [...added, ...changelog.entries];
   await writeFile(CHANGELOG_PATH, `${JSON.stringify({ ...changelog, entries }, null, 2)}\n`);
   const latest = { entry: latestEntry(entries) };
   await writeFile(LATEST_PATH, `${JSON.stringify(latest, null, 2)}\n`);
-  console.log(`Added ${added.filter(Boolean).length} changelog entries; newest: ${latest.entry?.version}.`);
+  console.log(`Added ${added.length} changelog entries; newest: ${latest.entry?.version}.`);
 };
 
 await main();

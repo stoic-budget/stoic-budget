@@ -206,6 +206,8 @@ const releaseRepo = t => {
     return git('rev-parse', 'HEAD');
   };
   git('init', '--initial-branch=main');
+  commit('feat: older than the file', '2025-12-01T10:00:00+00:00');
+  git('tag', 'v0.9.0');
   const cursor = commit('feat: already listed', '2026-01-01T10:00:00+00:00');
   git('tag', 'v1.0.0');
   const old = { id: 'changelog-2026-01-01-0000000', date: '2026-01-01T10:00:00.000Z' };
@@ -254,6 +256,21 @@ test('each release tag gets its own entry, the same in every later build', t => 
   assert.match(third.latest.markdown, /Rounding/);
   assert.doesNotMatch(third.latest.markdown, /Budgets/);
   assert.equal('commits' in third.entries[0], false);
+});
+
+test('a second tag on a released commit still gets its own entry', t => {
+  const { git, commit, generate } = releaseRepo(t);
+  commit('feat: budgets', '2026-02-01T10:00:00+00:00');
+  git('tag', 'v2.0.0');
+  git('tag', 'v2.0.1');
+
+  const { entries } = generate();
+
+  assert.deepEqual(
+    entries.map(entry => entry.version),
+    ['v2.0.1', 'v2.0.0', undefined],
+  );
+  assert.equal(entries[0].id, `${entries[1].id}-v2-0-1`);
 });
 
 test('a build of an untagged commit lists what came after the last release', t => {
