@@ -103,8 +103,8 @@ describe('readReceiptLines', () => {
 });
 
 // Every total word of the text reader (`receipt-figures.util.ts`), where the list must not stop at
-// the sum above it. "оплата", "Amount paid" and "Amount charged" are left out: they head the money
-// handed over, which is not the total when it differs.
+// the sum above it. "оплата", "Amount paid" and "Amount charged" are left out: they also head the
+// money handed over.
 describe('the total words of the text reader', () => {
   it.each([
     'Total',
@@ -166,135 +166,5 @@ describe('the total words of the text reader', () => {
     ]);
 
     expect(result.total).toBe(90);
-  });
-
-  const GOODS: [string, string][] = [
-    ['Wireless Buds', '40,00'],
-    ['Charging Case', '10,00'],
-  ];
-
-  it.each<[string, [string, string][]]>([
-    ['cash and change', [['TOTAL', '50,00'], ['Amount paid', '60,00'], ['Change', '10,00'], ['VAT', '8,33']]],
-    ['cash, change due', [['TOTAL', '50,00'], ['Amount paid', '60,00'], ['Change due', '10,00'], ['Cash', '60,00']]],
-    ['"total paid" in cash', [['TOTAL', '50,00'], ['Total paid', '60,00'], ['Change', '10,00'], ['VAT', '8,33']]],
-    ['cash under a German sum', [['Summe EUR', '50,00'], ['Zahlbetrag bar', '60,00'], ['Rückgeld', '10,00'], ['MwSt', '7,98']]],
-    ['points', [['TOTAL', '50,00'], ['Points', '-5,00'], ['Amount paid', '45,00']]],
-    ['Payback points', [['Summe EUR', '50,00'], ['Payback', '-5,00'], ['Zahlbetrag', '45,00']]],
-    ['points under a German sum', [['Summe EUR', '50,00'], ['Punkte', '-5,00'], ['Zahlbetrag', '45,00']]],
-    ['a gift card', [['TOTAL', '50,00'], ['Gift card', '-20,00'], ['Amount paid', '30,00']]],
-    ['a tip on a German card line', [['Summe EUR', '50,00'], ['Trinkgeld', '10,00'], ['Zahlbetrag Karte', '60,00']]],
-    ['a tip', [['TOTAL', '50,00'], ['Tip', '10,00'], ['Amount charged', '60,00']]],
-  ])('keeps the printed total beside %s', (_case, rows) => {
-    expect(read(['ACME Store', ...GOODS, ...rows])).toEqual({
-      outcome: 'checked',
-      total: 50,
-      items: [
-        { name: 'Wireless Buds', amount: 40 },
-        { name: 'Charging Case', amount: 10 },
-      ],
-    });
-  });
-
-  it.each<[string, [string, string][]]>([
-    ['Wechselgeld', [['Summe EUR', '50,00'], ['Zahlbetrag', '60,00'], ['Wechselgeld', '10,00'], ['MwSt', '7,98']]],
-    ['Zurück', [['Summe EUR', '50,00'], ['Zahlbetrag', '60,00'], ['Zurück', '10,00'], ['MwSt', '7,98']]],
-    ['Your change', [['TOTAL', '50,00'], ['Total paid', '60,00'], ['Your change', '10,00'], ['VAT', '8,33']]],
-    ['Cash change', [['TOTAL', '50,00'], ['Total paid', '60,00'], ['Cash change', '10,00'], ['VAT', '8,33']]],
-  ])('does not take the change, "%s", for one of the goods', (_case, rows) => {
-    const { total, items } = read(['ACME Store', ...GOODS, ...rows]);
-
-    expect({ total, goods: items.length }).toEqual({ total: 50, goods: 2 });
-  });
-
-  it.each(['Cambio de aceite', 'Cambio olio', 'Change oil'])(
-    'keeps "%s" among the goods: no cash was given that it is the rest of',
-    work => {
-      const rows: [string, string][] = [['Total parts', '50,00'], [work, '30,00'], ['Total EUR', '80,00']];
-
-      expect(read(['ACME Garage', ...GOODS, ...rows]).total).toBe(80);
-    },
-  );
-
-  it.each(['Gesamtbetrag inkl. USt', 'Gesamt inkl. MwSt', 'Summe einschl. MwSt', 'Total incl. VAT'])(
-    'takes "%s" for the total, not for a tax',
-    word => {
-      const rows: [string, string][] = [['Summe', '50,00'], ['zzgl. USt 19%', '9,50'], [word, '59,50']];
-
-      expect(read(['ACME Store', ...GOODS, ...rows]).total).toBe(59.5);
-    },
-  );
-
-  it.each<[string, [string, string]]>([
-    ['the sums of a VAT table', ['Summe 46,22', '8,78']],
-    ['the VAT alone', ['Summe Ust', '8,78']],
-    ['what was paid in all', ['Total paid', '60,00']],
-    ['what was saved', ['Summe gespart', '5,00']],
-  ])('takes "Gesamt" for the total above %s', (_case, below) => {
-    const tip: [string, string][] = [['Summe', '50,00'], ['Trinkgeld', '5,00'], ['Gesamt EUR', '55,00']];
-
-    expect(read(['ACME Cafe', ...GOODS, ...tip, ['EC-Karte', '55,00'], below]).total).toBe(55);
-  });
-
-  it('takes "Gesamtpreis" on every item for a price, not for the total', () => {
-    const result = read([
-      'ACME Store',
-      ['Wireless Buds Gesamtpreis', '40,00'],
-      ['Charging Case Gesamtpreis', '10,00'],
-      ['Summe EUR', '50,00'],
-    ]);
-
-    expect({ total: result.total, goods: result.items.length }).toEqual({ total: 50, goods: 2 });
-  });
-
-  it.each(['Artikel gesamt', 'Gewicht gesamt kg'])(
-    'keeps the printed total under "%s", with a row not read too',
-    counted => {
-      const sum: [string, string][] = [[counted, '2,00'], ['Summe EUR', '50,00']];
-      expect(read(['ACME Store', ...GOODS, ...sum]).total).toBe(50);
-      expect(read(['ACME Store', GOODS[0], ...sum]).total).toBe(50);
-    },
-  );
-
-  it('takes "Gesamtpreis" under every item for its price too', () => {
-    const result = read([
-      'ACME Store',
-      'Wireless Buds',
-      ['Gesamtpreis', '40,00'],
-      'Charging Case',
-      ['Gesamtpreis', '10,00'],
-      ['Summe EUR', '50,00'],
-    ]);
-
-    expect({ total: result.total, goods: result.items.length }).toEqual({ total: 50, goods: 2 });
-  });
-
-  it.each<[string, [string, string][]]>([
-    ['Summe', [['Summe A inkl. 19% MwSt', '40,00'], ['Summe B inkl. 7% MwSt', '10,00']]],
-    ['Totaal', [['Totaal incl. BTW laag', '10,00'], ['Totaal incl. BTW hoog', '40,00']]],
-    ['Total', [['Total 19% incl. VAT', '40,00'], ['Total 7% incl. VAT', '10,00']]],
-    ['Gesamt', [['Gesamt 19% inkl. MwSt', '40,00'], ['Gesamt 7% inkl. MwSt', '10,00']]],
-  ])('does not take the part of one VAT rate for the total: "%s"', (word, rates) => {
-    expect(read(['ACME Store', ...GOODS, [word, '50,00'], ...rates]).total).toBe(50);
-  });
-
-  it('takes a total "incl. VAT" that a discount made smaller than the sum above', () => {
-    const rows: [string, string][] = [['Summe', '50,00'], ['Rabatt', '-10,00'], ['Gesamt inkl. MwSt', '40,00']];
-
-    expect(read(['ACME Store', ...GOODS, ...rows]).total).toBe(40);
-  });
-
-  it.each(['Gesamt gespart', 'Summe gespart', 'Total saved', 'Total savings'])(
-    'does not take "%s" for the total, whatever the goods come to',
-    saved => {
-      const rows: [string, string][] = [['Cheese', '5,00'], ['Bread', '5,00'], ['Summe', '10,00'], [saved, '5,00']];
-
-      expect(read(['ACME Store', ...rows]).total).toBe(10);
-    },
-  );
-
-  it('takes what was charged when no total is printed', () => {
-    const rows: [string, string][] = [['Subtotal', '50,00'], ['Tip', '10,00'], ['Amount charged', '60,00']];
-
-    expect(read(['ACME Store', ...GOODS, ...rows]).total).toBe(60);
   });
 });

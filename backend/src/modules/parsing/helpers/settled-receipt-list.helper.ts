@@ -1,7 +1,7 @@
-import { isTotalLine } from '../../../common/utils/receipt-figures.util';
 import { minorUnitsOf } from '../../../contracts/common/currency-minor-units';
 import type { LineItem } from '../interfaces/parsed-document.interface';
 import type { ReceiptLines } from '../receipt-lines/receipt-lines';
+import { isContested } from './contested-total.helper';
 
 /** What is worth storing of the list read off a photo. */
 export type SettledList = { total?: number; currency?: string; items: LineItem[] };
@@ -30,7 +30,13 @@ export function settledList(
   const currency = inWords?.currency || currencyIn(text);
   const total = lines.total ?? undefined;
   const words = inWords?.amount;
+  const contested = (own: string | undefined) =>
+    total !== undefined &&
+    isContested(text, total, total === words, row => [undefined, own].includes(currencyIn(row)));
   if (total !== undefined && total === words) {
+    if (contested(currency)) {
+      return { currency, items: itemsOf(lines) };
+    }
     // "45.500" rupiah read as 45.50 by both: nothing printed says it is that small.
     if (minorUnitsOf(currency) < 3 && printsThousands(text, total)) {
       return { currency, items: [] };
@@ -51,13 +57,7 @@ export function settledList(
     return { currency, items: [] };
   }
   const own = printed && lines.outcome === 'checked' && currencyOfTotal(printed, text, currencyIn);
-  // "Total 50.00, tip 10.00, amount charged 60.00": the goods come to less than what was paid.
-  const charged =
-    total !== undefined &&
-    words !== undefined &&
-    words > total &&
-    rowsWithCents(text, words).some(isTotalLine);
-  return own && !(charged && own.currency === currency)
+  return own && !contested(own.currency)
     ? { total, currency: own.currency, items: itemsOf(lines) }
     : { currency, items: itemsOf(lines) };
 }

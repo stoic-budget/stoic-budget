@@ -71,7 +71,7 @@ export const isTotalLine = (line: string): boolean => TOTAL_KEYWORD_REGEX.test(o
 export const hasTotalWord = (line: string): boolean =>
   TOTAL_KEYWORD_REGEX.test(line) || REGISTER_TOTAL.test(line);
 
-const amounts = (line: string): number[] =>
+export const amountsOn = (line: string): number[] =>
   Array.from(
     withoutDatesAndIds(line).matchAll(/(\d{1,3}(?:[ .,'’]\d{3})+|\d+)[.,](\d{2})(?!\d)/g),
     ([, whole, cents]) => Number(`${whole.replace(/\D/g, '')}.${cents}`),
@@ -80,6 +80,9 @@ const amounts = (line: string): number[] =>
 /** A register's total word, or what is left to pay under a sum above it. */
 export const namesClosingTotal = (line: string): boolean =>
   [REGISTER_TOTAL, PAYABLE].some(word => word.test(ownTotals(line)));
+
+/** Whether a line states a total in any words known here. */
+export const statesTotal = (line: string): boolean => isTotalLine(line) || namesClosingTotal(line);
 
 /** Whether a line states the total in a register's words, after which no item follows. */
 export const isRegisterTotal = (line: string): boolean => REGISTER_TOTAL.test(ownTotals(line));
@@ -92,15 +95,15 @@ export const isRegisterTotal = (line: string): boolean => REGISTER_TOTAL.test(ow
  */
 const registerTotal = (lines: string[], picked: number | undefined): number | undefined => {
   // One amount: "Totaal 4,74 0,43" is the sum row of a tax table.
-  const states = (line: string) => isRegisterTotal(line) && amounts(line).length === 1;
+  const states = (line: string) => isRegisterTotal(line) && amountsOn(line).length === 1;
   const at = lines.map(states).lastIndexOf(true);
   if (at < 0) {
     return picked;
   }
-  const [total] = amounts(lines[at]);
+  const [total] = amountsOn(lines[at]);
   if (picked !== undefined) {
     // A document that says what its total is in the general words is taken at its word.
-    if (lines.some(line => isTotalLine(line) && amounts(line).includes(picked))) {
+    if (lines.some(line => isTotalLine(line) && amountsOn(line).includes(picked))) {
       return picked;
     }
     // "Endbetrag 90 €" states a whole amount too.
@@ -108,14 +111,14 @@ const registerTotal = (lines: string[], picked: number | undefined): number | un
     const stated = lines
       .slice(at)
       .some(
-        line => amounts(line).includes(picked) || (Number.isInteger(picked) && whole.test(line)),
+        line => amountsOn(line).includes(picked) || (Number.isInteger(picked) && whole.test(line)),
       );
     return picked < total && !stated ? total : picked;
   }
   const outdone = lines
     .slice(at + 1)
     .filter(line => !TENDERED.test(line))
-    .some(line => PAYABLE.test(line) || amounts(line).some(amount => amount > total));
+    .some(line => PAYABLE.test(line) || amountsOn(line).some(amount => amount > total));
   return outdone ? undefined : total;
 };
 

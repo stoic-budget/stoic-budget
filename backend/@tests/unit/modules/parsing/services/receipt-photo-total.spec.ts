@@ -1,0 +1,132 @@
+import type { PhotoReading } from '@/common/utils/photo-reader/read-photo';
+import { DocumentClassifierService } from '@/modules/parsing/services/document-classifier.service';
+import type { OcrService } from '@/modules/parsing/services/ocr.service';
+import { TransactionTypeDetectorService } from '@/modules/parsing/services/transaction-type-detector.service';
+import { UniversalAmountParser } from '@/modules/parsing/services/universal-amount-parser.service';
+import { UniversalExtractorService } from '@/modules/parsing/services/universal-extractor.service';
+
+const reader = vi.hoisted(() => ({ page: undefined as unknown }));
+vi.mock('@/common/utils/photo-reader/read-photo', () => ({
+  photoReaderReady: () => true,
+  readPhoto: async () => reader.page,
+}));
+
+const extractor = new UniversalExtractorService(
+  new UniversalAmountParser(),
+  new TransactionTypeDetectorService(),
+  new DocumentClassifierService(),
+  {} as OcrService,
+);
+
+/** The total stored for a receipt written as "Buds 40,00 | TOTAL 50,00": a row's last figure stands on the right. */
+async function totalOf(receipt: string): Promise<number | undefined> {
+  const rows = ['ACME Store', ...receipt.split(' | ')];
+  const boxes = rows.flatMap((row, i) => {
+    const [, left, right] = /^(.*?)\s?(-?\$?\d+[.,]\d{2})?$/.exec(row) as RegExpExecArray;
+    const box = (t: string, x: number) => {
+      const [x1, top, bottom] = [x + t.length * 14, i * 40, i * 40 + 28];
+      return { q: [[x, top], [x1, top], [x1, bottom], [x, bottom]], t, c: 0.95 };
+    };
+    return [...(left ? [box(left, 10)] : []), ...(right ? [box(right, 700 - right.length * 14)] : [])];
+  });
+  reader.page = { kind: 'read', height: rows.length * 40, boxes } satisfies PhotoReading;
+  const { totalAmount } = await extractor.extractFromImage(Buffer.from('photo'), 'image/jpeg', { scanType: 'receipt' });
+  return totalAmount;
+}
+
+const FIFTY = 'Buds 40,00 | Case 10,00';
+const HUNDRED = 'Buds 60,00 | Case 40,00';
+const USD = 'Buds 40.00 | Case 10.00';
+
+const fifty = (rest: string) => `Buds 40,00 | Case 10,00 | ${rest}`;
+const hundred = (rest: string) => `Buds 60,00 | Case 40,00 | ${rest}`;
+const usd = (rest: string) => `Buds 40.00 | Case 10.00 | ${rest}`;
+
+// Receipts on which a figure other than the total could be stored: [rows, the total].
+const PLAIN: [string, number][] = [
+  // A sum above the final total.
+  ['Buds 13,00 | Case 10,00 | Summe 23,00 | Trinkgeld 2,00 | Gesamt EUR 25,00 | EC-Karte 25,00', 25],
+  ['Buds 13,00 | Case 10,00 | Punkte-Rabatt -3,00 | Summe 20,00 | Trinkgeld 2,00 | Gesamt EUR 22,00', 22],
+  [hundred('Summe 100,00 | zzgl. MwSt 19% 19,00 | Gesamt EUR 119,00'), 119],
+  [hundred('Summe 100,00 | MwSt 19,00 | Betrag gesamt EUR 119,00'), 119],
+  [hundred('Summe 100,00 | MwSt 19,00 | Gesamtbetrag inkl. USt | EUR 119,00'), 119],
+  [hundred('Summe 100,00 | Rabatt -10,00 | Gesamt EUR 90,00'), 90],
+  ['Buds 40,00 | Case 22,62 | Zwischensumme 62,62 | Rabatt -7,00 | Betrag gesamt 55,62', 55.62],
+  ['Buds 40,00 | Case 30,59 | Suma 70,59 | Rabat -7,00 | Kwota do zapłaty 63,59', 63.59],
+  [fifty('Summe 50,00 | Trinkgeld 5,00 | Gesamt EUR 55,00 | EC-Karte 55,00 | Summe 46,22 8,78'), 55],
+  [fifty('Totale ricambi 50,00 | Cambio olio 30,00 | Totale EUR 80,00'), 80],
+  // Cash handed over and change.
+  [usd('TOTAL USD 50.00 | Amount paid 60.00 | Change 10.00 | VAT 8.33'), 50],
+  [usd('Subtotal 50.00 | Sales tax 4.00 | TOTAL USD 54.00 | Amount paid 60.00 | Change 6.00 | Cash 60.00'), 54],
+  [fifty('Gesamt EUR 50,00 | Gegeben 60,00 | Rückgeld 10,00 | MwSt 7,98'), 50],
+  // The printed total stays when a card was charged a tip, or points paid a part.
+  [usd('Total $50.00 | Tip 10.00 | Amount charged 60.00'), 50],
+  [usd('TOTAL USD 50.00 | Points -5.00 | Amount paid 45.00'), 50],
+  [usd('TOTAL $50.00 | Gift card -$20.00 | Amount paid $30.00'), 50],
+  // The part of one tax rate.
+  [fifty('Summe EUR 50,00 | Summe A inkl. 19% MwSt 40,00 | Summe B inkl. 7% MwSt 10,00'), 50],
+  ...['EC-Karte -50,00', 'Bar -60,00', 'Rückgeld -10,00'].map((row): [string, number] => [
+    fifty(`Summe EUR 50,00 | ${row} | Summe B inkl. 7% MwSt 10,00 | Summe A inkl. 19% MwSt 40,00`),
+    50,
+  ]),
+  [fifty('Artikel gesamt 2,00 | Summe EUR 50,00'), 50],
+];
+
+const UNSURE: [string, number][] = [
+  // A sum above the final total.
+  [hundred('Summe 100,00 | MwSt 19,00 | Gesamt inkl. MwSt 119,00'), 119],
+  [hundred('Summe 100,00 | Rabatt -10,00 | Betrag gesamt 90,00'), 90],
+  [fifty('Summe 50,00 | Payback Rabatt -5,00 | Gesamt EUR 45,00'), 45],
+  ['Buds 40,00 | Case 30,59 | Summe 70,59 | Rabatt -7,00 | MwSt 6,10 | Betrag gesamt 69,69', 69.69],
+  // A discount, then only what was paid.
+  ['Buds 60.00 | Case 40.00 | Total $100.00 | Discount -$10.00 | Amount paid $90.00', 90],
+  ['Buds 60.00 | Case 40.00 | Total 100.00 | Coupon -10.00 | Amount charged 90.00 | VISA 90.00', 90],
+  ['Buds 40.00 | Case 30.59 | Total 70.59 | Discount -7.00 | Tax 6.10 | Amount paid 69.69', 69.69],
+  // Cash handed over and change.
+  [usd('TOTAL USD 50.00 | Total paid 60.00 | Change 10.00 | VAT 8.33'), 50],
+  ...['Wechselgeld', 'Zurück', 'Restgeld', 'Herausgabe', 'Vuelto', 'Växel', 'Byttepenge', 'Vráceno'].map(
+    (change): [string, number] => [fifty(`Summe 50,00 | Zahlbetrag 60,00 | ${change} 10,00 | MwSt 7,98`), 50],
+  ),
+  [fifty('Summe EUR 50,00 | Punkte -5,00 | Zahlbetrag 45,00'), 50],
+  // The part of one tax rate.
+  [fifty('Totaal 50,00 | Totaal incl. BTW laag 10,00 | Totaal incl. BTW hoog 40,00'), 50],
+  [fifty('Summe EUR 50,00 | Ihr Rabatt heute 3,00 | Summe B inkl. 7% MwSt 10,00 | Summe A inkl. 19% MwSt 40,00'), 50],
+  [
+    'Buds 50,00 | Case 50,00 | Gesamt 100,00 | Gutschein -20,00 | EC-Karte 80,00 | Summe A inkl. 19% MwSt 50,00 | Summe B inkl. 7% MwSt 50,00',
+    100,
+  ],
+  [
+    hundred(
+      'Gesamt inkl. MwSt 100,00 | Gutschein -20,00 | EC-Karte 80,00 | Summe A inkl. 19% MwSt 60,00 | Summe B inkl. 7% MwSt 40,00',
+    ),
+    100,
+  ],
+  ['Buds 20,00 | Case 60,00 | Total 80,00 | VISA 80,00 | Total A TTC 20,00 | Total B TTC 60,00', 80],
+  // A total the list knows by another word, cash called a total, and a card charged less than a sum.
+  [usd('Subtotal 50.00 | Coupon -5.00 | Balance due 45.00 | Total paid 60.00 | Change 15.00 | VAT 7.50'), 45],
+  [usd('TOTAL USD 50.00 | Total paid 60.00 | Change 10.00'), 50],
+  [usd('Subtotal 50.00 | Gift card -5.00 | Amount charged 45.00'), 45],
+  // Savings, and a price on every row.
+  ...['Gesamt gespart', 'Summe gespart', 'Total saved'].map(
+    (saved): [string, number] => [`Cheese 5,00 | Bread 5,00 | Summe 10,00 | ${saved} 5,00`, 10],
+  ),
+  ['Buds Gesamtpreis 40,00 | Case Gesamtpreis 10,00 | Summe EUR 50,00', 50],
+];
+
+describe('the total stored for a receipt photo', () => {
+  it.each(PLAIN)('%s: %s', async (receipt, total) => {
+    expect(await totalOf(receipt)).toBe(total);
+  });
+
+  it.each(UNSURE)('%s: %s or none, never another figure', async (receipt, total) => {
+    expect([total, undefined]).toContain(await totalOf(receipt));
+  });
+
+  it('does not hold the server on a long scan full of totals', async () => {
+    const rows = Array.from({ length: 4000 }, (_, i) => `TOTAL ${i % 2 ? 'Rabatt' : 'Punkte'} ${10 + (i % 80)},00`);
+    const started = performance.now();
+    await totalOf([...rows, 'TOTAL 50,00'].join(' | '));
+
+    expect(performance.now() - started).toBeLessThan(3_000);
+  });
+});

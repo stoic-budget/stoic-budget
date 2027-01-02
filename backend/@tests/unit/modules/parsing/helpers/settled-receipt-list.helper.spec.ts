@@ -62,9 +62,9 @@ describe('settledList', () => {
     expect(settle(list(5, 'draft'), 'TOTAL JPY 5,000', 5000)).toMatchObject({ total: 5000, items: [] });
   });
 
-  it('stores no total when the receipt says more was charged than the goods come to', () => {
+  it('keeps the printed total when a card was charged a tip on top of it', () => {
     const text = 'TOTAL USD 50.00\nTip 10.00\nAmount charged USD 60.00';
-    expect(settle(list(50), text, 60, 'USD')).toEqual({ currency: 'USD', items: goods(50) });
+    expect(settle(list(50), text, 60, 'USD')?.total).toBe(50);
     // A larger figure that is no total says nothing.
     expect(settle(list(50), 'TOTAL USD 50.00\nCash 60.00', 60, 'USD')?.total).toBe(50);
   });

@@ -13,29 +13,21 @@ export type Options = {
 /** `joined`: the name came from a row above the amount. */
 export type Entry = { name: string; cents: number; row: number; joined: boolean };
 
-function lastPriced(items: Entry[]): Entry | undefined {
-  for (let i = items.length - 1; i >= 0; i -= 1) {
-    if (items[i].cents > 0) {
-      return items[i];
-    }
-  }
-  return undefined;
-}
-
 export function entries(lines: Line[], start: number, end: number, o: Options): Entry[] {
   const items: Entry[] = [];
+  // The last line with a price: a reduction never takes all of it.
+  let prev: Entry | undefined;
   let pending: string[] = [];
   let reduced = false;
-  const off: number[] = [];
+  const off = { count: 0, cents: 0 };
   for (let i = start; i < end; i += 1) {
     const l = lines[i];
-    const prev = lastPriced(items);
     // Sums, "you saved", rounding and "of which" rows are never goods.
     if ((l.total || l.subtotal || l.summary) && l.amount !== undefined && !l.discount) {
       pending = [];
       continue;
     }
-    if (l.change || l.rounding || l.heading || (l.ofWhich && prev && !l.discount)) {
+    if (l.rounding || l.heading || (l.ofWhich && prev && !l.discount)) {
       continue;
     }
     let cents = l.amount;
@@ -71,10 +63,11 @@ export function entries(lines: Line[], start: number, end: number, o: Options): 
       const cut = Math.abs(cents);
       pending = [];
       // "All reductions: -27.08" repeats the ones above.
-      if (off.length > 1 && cut === off.reduce((s, c) => s + c, 0)) {
+      if (off.count > 1 && cut === off.cents) {
         continue;
       }
-      off.push(cut);
+      off.count += 1;
+      off.cents += cut;
       // Only a reduction printed right under a line is that line's.
       // Several reductions in a row after one item are coupons for the basket, not all that item's.
       const stacked = (lines[i + 1]?.amount ?? 0) < 0 && (lines[i + 2]?.amount ?? 0) < 0;
@@ -84,7 +77,7 @@ export function entries(lines: Line[], start: number, end: number, o: Options): 
         !l.deposit &&
         i - prev.row <= 2 &&
         !lines.slice(prev.row + 1, i).some(x => x.total || x.subtotal);
-      if (o.discounts === 'item' && under && prev.cents > cut) {
+      if (o.discounts === 'item' && prev && under && prev.cents > cut) {
         prev.cents -= cut;
         reduced = true;
       } else {
@@ -109,7 +102,8 @@ export function entries(lines: Line[], start: number, end: number, o: Options): 
     const tail = l.product !== undefined && (l.name.match(/\p{L}/gu)?.length ?? 0) < 8;
     const joined = o.name === 'above' && (!l.name || tail) && pending.length > 0;
     const name = joined ? [...pending, l.name].join(' ').trim() : l.name;
-    items.push({ name, cents, row: i, joined: joined && !l.name });
+    prev = { name, cents, row: i, joined: joined && !l.name };
+    items.push(prev);
     pending = [];
   }
   return items;
