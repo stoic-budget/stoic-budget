@@ -35,7 +35,8 @@ export class PublicCalendarFeedService {
     if (!(feed && member?.user?.isActive) || member.user.deletedAt) {
       throw new NotFoundException(appError('CALENDAR_FEED_NOT_FOUND'));
     }
-    const locale = member.user.locale || 'en';
+    // The language picked in this workspace; the account's only when none was.
+    const locale = member.locale || member.user.locale || 'en';
     const labels = calendarFeedLabels(locale);
     const context: FeedContext = {
       workspaceId: feed.workspaceId,

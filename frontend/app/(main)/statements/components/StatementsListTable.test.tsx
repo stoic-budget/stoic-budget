@@ -158,9 +158,10 @@ describe('StatementsListTable columns', () => {
     ];
     const scan = (id: string, sender: string) => ({ ...statement, id, sender });
 
+    // A desktop upload is stored as "camera-scan" too: both read "Uploaded", the same value.
     const { container, unmount } = renderTable(columns, [
       scan('a', 'camera-scan'),
-      scan('b', 'camera-scan'),
+      scan('b', 'manual-upload'),
     ]);
     expect(container.querySelector('[data-column-id="from"]')).toBeNull();
     expect(screen.queryByTestId('statement-column-a-from')).toBeNull();
@@ -169,5 +170,7 @@ describe('StatementsListTable columns', () => {
     const mixed = renderTable(columns, [scan('a', 'camera-scan'), scan('b', 'mail@shop.test')]);
     expect(mixed.container.querySelector('[data-column-id="from"]')).not.toBeNull();
     expect(screen.getByTestId('statement-column-b-from').textContent).toBe('mail@shop.test');
+    // How the file came, in words, never the stored key.
+    expect(screen.getByTestId('statement-column-a-from').textContent).toBe('Uploaded');
   });
 });

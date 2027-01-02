@@ -1,4 +1,4 @@
-# Invoicing in Lumio versus user pains (Reddit + HN) — audit and plan
+# Invoicing in Stoic Budget versus user pains (Reddit + HN) — audit and plan
 
 > User quotes here were translated back from Russian notes, so they are not the authors' exact words.
 

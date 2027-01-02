@@ -26,7 +26,7 @@ The project must be strictly divided into layers to ensure maintainability and t
 ### 4. Interface Layer (Controllers/UI)
 - Handlers for HTTP requests (Controllers).
 - GraphQL Resolvers.
-- Validates input data using Class-Validator.
+- Validates input data against the contracts in `packages/contracts` (`@SchemaBody`, `@SchemaQuery`, `@SchemaParams`; see `effect.md`).
 
 ## Data Flow Rules
 1. **Dependency Direction**: Outer layers depend on inner layers. Inner layers (Domain) should never know about outer layers (Controllers/Database).

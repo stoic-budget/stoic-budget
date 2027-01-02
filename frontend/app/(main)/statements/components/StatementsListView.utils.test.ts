@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { formatStoredDate } from '@/app/lib/user-format-store';
 import {
   buildStatementRequestParams,
   deriveVisibleFilterScreens,
   filterByApproved,
+  formatStatementDate,
   isDocumentApproved,
   isReceiptDerivedStatement,
   paginateStatements,
@@ -27,6 +29,24 @@ describe('StatementsListView utils', () => {
     expect(resolveStatementAddedTime(statement)).toBe(Date.parse(uploaded));
     // A period end is a calendar day: local midnight of that day, wherever the browser is.
     expect(resolveStatementSortDate(statement)).toBe(new Date(2023, 1, 5).getTime());
+  });
+
+  it('shows and sorts a receipt by the day on the receipt, keeping its upload time apart', () => {
+    const uploaded = '2026-12-23T10:00:00.000Z';
+    const receipt = {
+      id: 'receipt-1',
+      source: 'scan',
+      status: 'completed',
+      createdAt: uploaded,
+      receivedAt: uploaded,
+      parsedData: { date: '2026-11-14', vendor: 'ACME Store', amount: 50 },
+    };
+    expect(formatStatementDate(receipt)).toBe(formatStoredDate(new Date(2026, 10, 14)));
+    expect(resolveStatementSortDate(receipt)).toBe(new Date(2026, 10, 14).getTime());
+    expect(resolveStatementAddedTime(receipt)).toBe(Date.parse(uploaded));
+    // No day read off the receipt: the upload day is all there is.
+    const undated = { ...receipt, parsedData: { vendor: 'ACME Store', amount: 50 } };
+    expect(formatStatementDate(undated)).toBe(formatStoredDate(new Date(uploaded)));
   });
 
   it('builds statement request params from search and applied filters without server pagination', () => {

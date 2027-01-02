@@ -5,7 +5,7 @@ import {
   PayablesQuery,
   UpdatePayableBody,
 } from '@/contracts';
-import { decodeQuery, rejectedFields } from '../../../helpers/schema-body';
+import { decodeBody, decodeQuery, rejectedFields } from '../../../helpers/schema-body';
 
 describe('Payables request validation', () => {
   it('rejects invalid due dates and non-uuid linked ids for create/update/export/mark-paid', () => {
@@ -31,6 +31,24 @@ describe('Payables request validation', () => {
     expect(rejectedFields(MarkPayablePaidBody, { linkedTransactionId: 'bad-id' })).toEqual([
       'linkedTransactionId',
     ]);
+  });
+
+  it('refuses a bill with no vendor name, and keeps the name without the spaces around it', () => {
+    const vendor = 'ACME Utilities';
+    for (const blank of ['', '   ']) {
+      expect(rejectedFields(CreatePayableBody, { vendor: blank, amount: 10 })).toEqual(['vendor']);
+      expect(rejectedFields(UpdatePayableBody, { vendor: blank })).toEqual(['vendor']);
+    }
+    expect(decodeBody(CreatePayableBody, { vendor: `  ${vendor} `, amount: 10 }).value?.vendor).toBe(
+      vendor,
+    );
+    expect(decodeBody(UpdatePayableBody, { vendor: ` ${vendor}` }).value?.vendor).toBe(vendor);
+    expect(rejectedFields(CreatePayableBody, { vendor: 'x'.repeat(256), amount: 10 })).toEqual([
+      'vendor',
+    ]);
+    expect(rejectedFields(CreatePayableBody, { vendor: ` ${'x'.repeat(255)} `, amount: 10 })).toEqual(
+      [],
+    );
   });
 
   it('rejects invalid dates in the list query too', () => {

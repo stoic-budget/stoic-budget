@@ -25,6 +25,7 @@ import { useKeyboardShortcuts } from '@/app/hooks/use-keyboard-shortcuts';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
+import { firstRefusal } from '@/app/lib/api-error';
 import { invalidateDocumentLists } from '@/app/lib/invalidate-document-lists';
 import { DOCUMENT_BINDINGS } from '@/app/lib/keyboard-shortcuts';
 import { apiQueryDecoded, type ContractInput, checkContract } from '@/app/lib/query-fn-schema';
@@ -143,7 +144,7 @@ export function useDocumentSelectionCommands(
     const done = results.length - failed;
     invalidateDocumentLists();
     if (done === 0) {
-      toast.error(t.categoryFailed.value);
+      toast.error(firstRefusal(results, t.categoryFailed.value));
       return;
     }
     const message = failed > 0 ? t.categoryPartial.value : t.categorySet.value;
@@ -168,9 +169,7 @@ export function useDocumentSelectionCommands(
       })),
       onPick: id => {
         const category = options.find(option => option.id === id);
-        if (category) {
-          void applyCategory(category);
-        }
+        if (category) void applyCategory(category);
       },
     });
   };

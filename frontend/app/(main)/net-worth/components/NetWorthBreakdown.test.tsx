@@ -25,6 +25,8 @@ vi.mock('@/app/i18n', async () => {
         changeRevaluation: value('Revaluation'),
         changeFx: value('Exchange rate'),
         savingsRate: value('{{rate}}% of {{income}} kept'),
+        savingsUnknown: value('Share of income kept: —, no exchange rate for {{currencies}}'),
+        changeSplitUnknown: value('What changed it: —, no exchange rate for {{currencies}}'),
       }),
     useLocale: () => ({ locale: 'en' }),
   };
@@ -52,6 +54,8 @@ function netWorth(overrides: Partial<NetWorthData> = {}): NetWorthData {
     assetLines: [],
     missingRates: [],
     missing: [],
+    allTimeHighMissing: [],
+    firstQuoteCarried: [],
     excluded: [],
     accountsLeftOut: 0,
     attribution: {
@@ -61,8 +65,9 @@ function netWorth(overrides: Partial<NetWorthData> = {}): NetWorthData {
         { kind: 'revaluation', amount: 200 },
         { kind: 'fx', amount: 0 },
       ],
+      missing: [],
     },
-    savings: { income: 2000, kept: 300, rate: 15 },
+    savings: { income: 2000, kept: 300, rate: 15, missing: [] },
     allTimeHigh: null,
     byAssetClass: [],
     groups: [],
@@ -146,13 +151,47 @@ describe('NetWorthFigures', () => {
 
   it('prints no signed zero for a move below half a unit', () => {
     const data = netWorth({
-      attribution: { byAccount: [CASH], byKind: [{ kind: 'fx', amount: -0.2 }] },
+      attribution: { byAccount: [CASH], byKind: [{ kind: 'fx', amount: -0.2 }], missing: [] },
     });
 
     const { container } = render(<NetWorthFigures data={data} locale="en" />);
 
     expect(container.textContent).not.toContain('−$0');
     expect(screen.getByText('$0')).toBeInTheDocument();
+  });
+
+  it('says beside the figures which side figure a missing rate left unknown (#1790)', () => {
+    const data = netWorth({
+      attribution: {
+        byAccount: [CASH],
+        byKind: [
+          { kind: 'money', amount: null },
+          { kind: 'revaluation', amount: null },
+          { kind: 'fx', amount: null },
+        ],
+        missing: [{ currency: 'XTS', firstDay: '2026-08-29' }],
+      },
+      savings: {
+        income: null,
+        kept: 300,
+        rate: null,
+        missing: [{ currency: 'XBT', firstDay: '2026-10-02' }],
+      },
+    });
+
+    render(<NetWorthFigures data={data} locale="en" />);
+
+    expect(
+      screen.getByText(/Share of income kept: —, no exchange rate for XBT/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/What changed it: —, no exchange rate for XTS/)).toBeInTheDocument();
+    expect(screen.getAllByRole('link')).toHaveLength(2);
+  });
+
+  it('says nothing about rates when every side figure is known', () => {
+    render(<NetWorthFigures data={netWorth()} locale="en" />);
+
+    expect(screen.queryByText(/no exchange rate/)).not.toBeInTheDocument();
   });
 });
 
@@ -166,8 +205,9 @@ describe('Balance adjustments in the change', () => {
           { kind: 'money', amount: -15 },
           { kind: 'adjustment', amount: -300 },
         ],
+        missing: [],
       },
-      savings: { income: 0, kept: -15, rate: null },
+      savings: { income: 0, kept: -15, rate: null, missing: [] },
     });
 
   it('names them apart from money on the figures', () => {

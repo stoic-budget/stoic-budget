@@ -22,6 +22,10 @@ export const isoDay = (date: Date): string =>
 
 export const todayLine = (): string => `Today is ${isoDay(new Date())}.`;
 
+/** "1 transaction", "3 transactions": the prompt is English whatever the reader's language. */
+const transactions = (count: number): string =>
+  `${count} ${count === 1 ? 'transaction' : 'transactions'}`;
+
 export function replyLine(locale: string): string {
   const language = new Intl.DisplayNames(['en'], { type: 'language' }).of(locale) ?? locale;
   return `Please reply in ${language}.`;
@@ -90,7 +94,7 @@ export function formatCategories(
     .map(
       (c, i) =>
         // `name` is null both for uncategorized spend and for the rollup past the top categories.
-        `${i + 1}. ${c.isOther ? 'All other categories' : (c.name ?? 'Uncategorized')}: ${money(c.amount, currency)} (${c.count} transactions)`,
+        `${i + 1}. ${c.isOther ? 'All other categories' : (c.name ?? 'Uncategorized')}: ${money(c.amount, currency)} (${transactions(c.count)})`,
     )
     .join('\n');
 }
@@ -104,7 +108,7 @@ export function formatNamedTotals(
     .slice(0, limit)
     .map(
       (row, i) =>
-        `${i + 1}. ${row.name}: ${money(row.amount, currency)} (${row.count} transactions)`,
+        `${i + 1}. ${row.name}: ${money(row.amount, currency)} (${transactions(row.count)})`,
     )
     .join('\n');
 }

@@ -7,6 +7,7 @@ import {
   isFileWithheld,
   resolveStatementViewAction,
 } from '../StatementsListView.utils';
+import { statementFromLabel } from '../statement-from';
 import { getBankDisplayName } from '../statement-state';
 import {
   firstNonEmpty,
@@ -142,6 +143,11 @@ export function useStatementsListItemModel({
     listText.no.value,
   );
 
+  const fromLabel = statementFromLabel(statement, {
+    upload: listText.fromUpload.value,
+    telegram: listText.fromTelegram.value,
+  });
+
   return {
     previewSource,
     hasError,
@@ -165,5 +171,6 @@ export function useStatementsListItemModel({
     approvedLabel,
     billableLabel,
     exportedLabel,
+    fromLabel,
   };
 }

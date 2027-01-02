@@ -23,8 +23,8 @@ const createRepoMock = () => {
   repo.createQueryBuilder = vi.fn(() => qb);
   repo.qb = qb;
   // `forgetDeletedAccount` runs through the manager; its soft delete lands on the repository mock.
-  const tx = { delete: vi.fn(), update: vi.fn(), findOne: vi.fn(), softDelete: (_entity: unknown, id: string) => repo.softDelete(id) };
-  repo.manager = { findOne: vi.fn(async () => null), query: vi.fn(async () => []), transaction: (work: (m: typeof tx) => Promise<void>) => work(tx), tx };
+  const tx = { delete: vi.fn(), update: vi.fn(), findOne: vi.fn(), getRepository: vi.fn(), query: vi.fn(async () => []), softDelete: (_entity: unknown, id: string) => repo.softDelete(id) };
+  repo.manager = { findOne: vi.fn(async () => null), query: vi.fn(async () => []), update: vi.fn(), transaction: (work: (m: typeof tx) => Promise<void>) => work(tx), tx };
   return repo;
 };
 
@@ -49,6 +49,8 @@ describe('AccountDataService', () => {
     auditRepo.find.mockResolvedValue([]);
     passkeyRepo.find.mockResolvedValue([]);
     preferenceRepo.findOne.mockResolvedValue(null);
+    // The owner check inside the deletion's transaction reads memberships through it.
+    userRepo.manager.tx.getRepository.mockReturnValue(memberRepo);
     auditService.createEvent.mockResolvedValue({});
     service = new AccountDataService(
       userRepo,
@@ -158,6 +160,32 @@ describe('AccountDataService', () => {
       expect(userRepo.softDelete).not.toHaveBeenCalled();
     });
 
+    it('refuses when a handover made the caller sole owner after the first check (#1877)', async () => {
+      userRepo.findOne.mockResolvedValue({
+        id: 'user-1',
+        passwordHash: await bcrypt.hash('right-password', 4),
+      });
+      // Before the deletion's transaction: owns nothing. Inside it, after the
+      // memberships went: the owner row a handover just wrote.
+      memberRepo.find
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([
+          { workspaceId: 'ws-1', role: WorkspaceRole.OWNER, workspace: { name: 'Acme' } },
+        ]);
+      memberRepo.count.mockResolvedValue(1);
+      memberRepo.qb.getCount.mockResolvedValue(2);
+
+      await expect(service.deleteMyAccount('user-1', 'right-password')).rejects.toMatchObject({
+        response: { code: 'USER_DELETE_ONLY_OWNER', params: { workspace: 'Acme' } },
+      });
+      expect(userRepo.softDelete).not.toHaveBeenCalled();
+      // Nothing claims a deletion that did not happen, and the trail keeps its addresses:
+      // the redaction runs only after a commit.
+      expect(auditService.createEvent).not.toHaveBeenCalled();
+      expect(userRepo.manager.query).not.toHaveBeenCalled();
+      expect(userRepo.manager.tx.query).not.toHaveBeenCalled();
+    });
+
     it('tells a person alone in their workspace to delete it, not to transfer it (#1783)', async () => {
       userRepo.findOne.mockResolvedValue({
         id: 'user-1',
@@ -208,7 +236,7 @@ describe('AccountDataService', () => {
       );
     });
 
-    it('logs the deletion as CRITICAL into the home workspace before deleting', async () => {
+    it('logs the deletion as CRITICAL into the home workspace once it has committed (#1877)', async () => {
       const passwordHash = await bcrypt.hash('right-password', 4);
       userRepo.findOne.mockResolvedValue({
         id: 'user-1',
@@ -218,7 +246,7 @@ describe('AccountDataService', () => {
       });
       memberRepo.find.mockResolvedValue([]);
       auditService.createEvent.mockImplementation(async () => {
-        expect(userRepo.softDelete).not.toHaveBeenCalled();
+        expect(userRepo.softDelete).toHaveBeenCalled();
         return {};
       });
 
@@ -234,7 +262,18 @@ describe('AccountDataService', () => {
           severity: Severity.CRITICAL,
         }),
       );
+      const placeholder = (
+        userRepo.manager.tx.update.mock.calls.find(([, id]: unknown[]) => id === 'user-1')[2] as { email: string }
+      ).email;
+      expect(auditService.createEvent).toHaveBeenCalledWith(
+        expect.objectContaining({ actorLabel: placeholder, meta: { reason: 'self-service' } }),
+      );
+      // Commit, then the redaction, then the entry.
+      const redacted = Math.max(...userRepo.manager.query.mock.invocationCallOrder);
+      expect(redacted).toBeLessThan(auditService.createEvent.mock.invocationCallOrder[0]);
       const payload = JSON.stringify(auditService.createEvent.mock.calls);
+      // Written after the trail was redacted: it must not put the address back.
+      expect(payload).not.toContain('a@b.c');
       expect(payload).not.toContain(passwordHash);
       expect(payload).not.toContain('right-password');
       expect(userRepo.softDelete).toHaveBeenCalledWith('user-1');

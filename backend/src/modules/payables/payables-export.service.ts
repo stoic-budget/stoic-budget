@@ -43,7 +43,8 @@ export class PayablesExportService {
     if (format === ExportFormat.CSV) {
       const worksheet = xlsx.utils.json_to_sheet(rows);
       const csv = xlsx.utils.sheet_to_csv(worksheet);
-      fs.writeFileSync(filePath, csv, 'utf-8');
+      // The BOM tells Excel the file is UTF-8, so Cyrillic or Hebrew names read right.
+      fs.writeFileSync(filePath, `\uFEFF${csv}`, 'utf-8');
       return {
         filePath,
         fileName,

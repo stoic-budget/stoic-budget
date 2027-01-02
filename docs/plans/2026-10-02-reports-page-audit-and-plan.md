@@ -14,7 +14,7 @@ Tags have a separate path from a chart to transactions: clicking a tag in the Re
 
 ## 1. Summary
 
-The `/reports` page in Lumio is a **document generator**, not a place where people look at their money. Six templates → PDF/Excel/CSV, preview, email schedules, file history, tax return. In `main` a **Cash flow** tab (Sankey + treemap + a table comparing with the previous period) has been added to them — it covers about half of what Monarch calls "Reports".
+The `/reports` page in Stoic Budget is a **document generator**, not a place where people look at their money. Six templates → PDF/Excel/CSV, preview, email schedules, file history, tax return. In `main` a **Cash flow** tab (Sankey + treemap + a table comparing with the previous period) has been added to them — it covers about half of what Monarch calls "Reports".
 
 The Reddit data for 12 months is blunt: **in apps of this class the screen "where the money went this month by category, and how that compares with before" is the most used screen in the product**. Verbatim wording: "Cash flow tab is the reason I pay for Monarch", "my most used page across the entire platform", "I literally ONLY use the Cashflow screen". And just as blunt is what gets criticised: **you cannot drill from a chart into transactions**, **state is not preserved and cannot be shared as a link**, **an all-time default instead of the current month**, **no YoY/YTD or budget-vs-actual comparison**, **transfers and investments end up in expenses** (we already have this right — the main thing is not to break it).
 
@@ -22,7 +22,7 @@ What we are objectively strong at: transfers and investment contributions are ex
 
 What is critically missing (in order of importance):
 
-1. **Drill-down.** Not a single chart in Lumio leads into transactions. This breaks the main scenario: "saw an anomaly → drilled in → fixed the category".
+1. **Drill-down.** Not a single chart in Stoic Budget leads into transactions. This breaks the main scenario: "saw an anomaly → drilled in → fixed the category".
 2. **Reports is not the place for analytics.** Insights live in the `/statements` side panel (Spend over time, Top spenders/merchants/categories), trends on the dashboard, net worth and forecast on their own pages. The user has no single place to go with the question "what is happening with my money".
 3. **Cash flow state is not in the URL** — you cannot send a link, cannot bookmark it, it is lost on leaving the page. This is verbatim the No. 1 complaint about Monarch's new Reports.
 4. **No period comparison deeper than "previous period"**: no YoY, YTD vs YTD, two arbitrary windows, no budget-vs-actual.
@@ -132,9 +132,9 @@ Sure (a Maybe fork) has collected the whole set of pitfalls we must not repeat: 
 ### 4.10 Reports in an AI chat
 In 2026 Copilot launched a beta "see charts, right in the Money Assistant" (21↑). The workaround people already use: "download the csv… copy/paste both files into Claude/ChatGPT and ask it what you want to know" (6↑). We have a chat, MCP and a local LLM — this is a direction where we need not be the ones catching up.
 
-## 5. The "expectation → Lumio → verdict" map
+## 5. The "expectation → Stoic Budget → verdict" map
 
-| # | Expectation | Lumio today | Verdict |
+| # | Expectation | Stoic Budget today | Verdict |
 |---|---|---|---|
 | 1 | A built-in "current month by category" view in one click | Cash flow opens on "this month", but is hidden in the second Reports tab | partial |
 | 2 | Click on a chart → transactions | nowhere | **no** |
@@ -189,7 +189,7 @@ For comparison, how it is done correctly in neighbouring modules: `dashboard.ser
 
 **B10. Store refunds inflate income.** In `cash-flow-map.util.ts` all incoming rows go into `incomeBySource` by counterparty, while expenses are counted gross: `sumExpenses` takes only `type === 'expense'`. The "expense ↔ reimbursement" link exists ([transfer-pairing.service.ts:235](../../backend/src/modules/transactions/services/transfer-pairing.service.ts#L235)), but it is **manual** — the user has to pick a candidate. An unlinked refund for a jacket looks like "income from Zara", while the jacket expense stays in the category in full. This is exactly what people write about in YNAB threads ("refunds/reimbursements = direct to category"), and what is behind the Sure issue about a pie chart ignoring categories with a positive net. Plus a small thing nearby: income sources are grouped only by counterparty and hard-capped at six (`maxSources = 6`) — there is no grouping of income by category at all.
 
-**B11. A one-sided transfer stays an expense (found on a stand on 2026-10-02).** The exclusion of transfers rests on `transferPairId`: only rows for which a pair was found drop out. A transfer to an account that is not in Lumio (savings at another bank, brokerage, cash) gets no pair and stays an expense forever. On the Keller Design Studio demo data this is plain to see: 51 rows in the "Internal transfers" category, not one paired, €87 718 — and this is **the largest expense item in the report**, so the Sankey tells an untruth in exactly the place that irritates users most (§4.7).
+**B11. A one-sided transfer stays an expense (found on a stand on 2026-10-02).** The exclusion of transfers rests on `transferPairId`: only rows for which a pair was found drop out. A transfer to an account that is not in Stoic Budget (savings at another bank, brokerage, cash) gets no pair and stays an expense forever. On the Keller Design Studio demo data this is plain to see: 51 rows in the "Internal transfers" category, not one paired, €87 718 — and this is **the largest expense item in the report**, so the Sankey tells an untruth in exactly the place that irritates users most (§4.7).
 
 The fix: a "this category is not spending" flag on the category (like Monarch's "exclude from reports") or a manual "this is a transfer" mark on a row without a second leg. Both mean a column in the DB, a migration and the `db-approved` label, so it is split out into R1 as a separate item and needs the owner's decision.
 

@@ -108,11 +108,11 @@ export async function measurePeriods(
         const available =
           carried === null
             ? null
-            : resolveAvailable(period.limit, mode, [], carried).availableAmount;
+            : resolveAvailable(period.limit, mode, [], carried, target).availableAmount;
         if (mode !== BudgetRolloverMode.NONE) {
           carried = carried === null || period.unrated ? null : carryAfter(mode, carried, period);
         }
-        const spent = period.unrated ? null : roundToScale(period.spent);
+        const spent = period.unrated ? null : roundToScale(period.spent, target);
         return {
           start: periods[index].start,
           end: period.end,

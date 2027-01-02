@@ -19,12 +19,14 @@ import type {
   ChangeEmailBody,
   ChangePasswordBody,
   CompleteOnboardingBody,
+  EmailChangeRequested,
   UpdateMyPreferencesBody,
   UpdateUserBody,
 } from '../../contracts';
 import { AuditAction, EntityType, Severity } from '../../entities/audit-event.entity';
 import { User, UserRole } from '../../entities/user.entity';
 import { Workspace } from '../../entities/workspace.entity';
+import { WorkspaceMember } from '../../entities/workspace-member.entity';
 import { AuditService } from '../audit/audit.service';
 import { recordSecurityEvent } from '../auth/security-audit.util';
 import { StandingAccessService } from '../auth/standing-access/standing-access.service';
@@ -33,7 +35,7 @@ import { WorkspacesService } from '../workspaces/workspaces.service';
 import { forgetDeletedAccount, snapshotAdminFields } from './admin-fields';
 import { CURRENT_DISCLAIMER_VERSION } from './disclaimer.constant';
 import { applyMyPreferences, recordPreferencesChanged } from './my-preferences';
-import { applyOnboardingWorkspace } from './onboarding-workspace';
+import { assertMayEditOnboardingWorkspace, saveOnboardingWorkspace } from './onboarding-workspace';
 import { OWN_PROFILE_COLUMNS } from './own-profile-columns';
 import { recordPasswordChanged } from './password-changed';
 import { EmailChangeService } from './services/email-change.service';
@@ -52,6 +54,8 @@ export class UsersService {
     private userRepository: Repository<User>,
     @InjectRepository(Workspace)
     private workspaceRepository: Repository<Workspace>,
+    @InjectRepository(WorkspaceMember)
+    private workspaceMemberRepository: Repository<WorkspaceMember>,
     private readonly workspacesService: WorkspacesService,
     private readonly emailChangeService: EmailChangeService,
     private readonly auditService: AuditService,
@@ -270,7 +274,7 @@ export class UsersService {
    * which mails a confirmation link to the new address. The account keeps its
    * current email until that link is opened.
    */
-  async requestEmailChange(userId: string, dto: ChangeEmailBody): Promise<void> {
+  async requestEmailChange(userId: string, dto: ChangeEmailBody): Promise<EmailChangeRequested> {
     const user = await this.findOneWithPassword(userId);
 
     const isPasswordValid = await bcrypt.compare(dto.currentPassword, user.passwordHash);
@@ -279,7 +283,7 @@ export class UsersService {
       throw new ForbiddenException(appError('AUTH_CURRENT_PASSWORD_INCORRECT'));
     }
 
-    await this.emailChangeService.requestEmailChange(user, dto.email);
+    return this.emailChangeService.requestEmailChange(user, dto.email);
   }
 
   async changePassword(userId: string, dto: ChangePasswordBody): Promise<void> {
@@ -351,8 +355,16 @@ export class UsersService {
       });
 
       if (workspace) {
-        const { currencyChanged } = applyOnboardingWorkspace(workspace, dto);
-        await this.workspaceRepository.save(workspace);
+        await assertMayEditOnboardingWorkspace(
+          this.workspaceMemberRepository,
+          workspace.id,
+          user.id,
+        );
+        const { currencyChanged } = await saveOnboardingWorkspace(
+          this.workspaceRepository,
+          workspace,
+          dto,
+        );
         // As the workspace settings announce it: tables converted into it follow (#648).
         if (currencyChanged) {
           this.eventEmitter?.emit('workspace.updated', {

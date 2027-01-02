@@ -1,7 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
-import { assertAmountsFitCurrency } from '../../common/utils/currency-amount-fit.util';
+import {
+  assertAmountsFitCurrency,
+  assertAmountsWithinLimit,
+} from '../../common/utils/currency-amount-fit.util';
 import { roundToScale } from '../../common/utils/money.util';
 import type { LoanSchedule, LoanWhatIf, LoanWhatIfBody } from '../../contracts';
 import { Transaction } from '../../entities/transaction.entity';
@@ -60,11 +63,12 @@ export class LoanScheduleService {
 
   async whatIf(walletId: string, workspaceId: string, body: LoanWhatIfBody): Promise<LoanWhatIf> {
     const { input } = await this.loanTerms.planOf(walletId, workspaceId);
-    assertAmountsFitCurrency(
-      [...(body.extraPayments ?? []).map(extra => extra.amount), body.recurringExtra?.amount],
-      input.currency,
-      'amount',
-    );
+    const amounts = [
+      ...(body.extraPayments ?? []).map(extra => extra.amount),
+      body.recurringExtra?.amount,
+    ];
+    assertAmountsFitCurrency(amounts, input.currency, 'amount');
+    assertAmountsWithinLimit(amounts, input.currency, 'amount');
     return whatIf(input, {
       extraPayments: body.extraPayments ?? [],
       recurringExtras: body.recurringExtra ? [body.recurringExtra] : [],

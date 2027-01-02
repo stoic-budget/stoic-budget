@@ -16,6 +16,8 @@ const EXTENSION_BY_MIME: Record<string, string> = {
   'image/tiff': '.tiff',
   'image/bmp': '.bmp',
   'image/webp': '.webp',
+  'image/heic': '.heic',
+  'image/heif': '.heif',
   'application/x-ofx': '.ofx',
   'application/qif': '.qif',
   'application/xml': '.xml',
@@ -27,6 +29,14 @@ export const resolveSafeUploadExtension = (file: {
   mimetype?: string | null;
   originalname?: string | null;
 }): string => EXTENSION_BY_MIME[file.mimetype || ''] || '.bin';
+
+/**
+ * Options every upload route shares (CommonModule registers them app-wide; a
+ * route's own options are laid over them). Browsers and curl send a file name
+ * as raw UTF-8 bytes, and busboy reads such a name as latin1 unless told
+ * otherwise: "Café.pdf" was stored as "CafÃ©.pdf".
+ */
+export const sharedUploadOptions = { defParamCharset: 'utf8' };
 
 export const multerConfig = {
   storage: diskStorage({

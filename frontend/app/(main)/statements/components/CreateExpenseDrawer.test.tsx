@@ -78,6 +78,89 @@ describe('CreateExpenseDrawer mobile uploads', () => {
     });
   });
 
+  it('says under the amount that one past the limit is too large, and stays on it (#1725)', async () => {
+    const container = document.createElement('div');
+    document.body.innerHTML = '';
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const onSubmitManual = vi.fn(async () => undefined);
+
+    await act(async () => {
+      root.render(
+        <CreateExpenseDrawer
+          open
+          initialMode="manual"
+          defaultCurrency="EUR"
+          categories={[]}
+          taxRates={[]}
+          onClose={() => undefined}
+          onSubmitScan={async () => undefined}
+          onSubmitManual={onSubmitManual}
+        />,
+      );
+    });
+    const amount = document.getElementById('expense-manual-amount') as HTMLInputElement;
+    await act(async () => {
+      fireEvent.change(amount, { target: { value: '99999999999999999' } });
+    });
+
+    expect(amount.getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByRole('alert').textContent).toMatch(
+      /^The amount is too large: at most €9,000,000,000,000$/,
+    );
+    expect(screen.getByRole('button', { name: /next/i })).toBeDisabled();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /next/i }));
+    });
+    expect(screen.queryByLabelText('Merchant')).toBeNull();
+
+    await act(async () => {
+      fireEvent.change(amount, { target: { value: '9000000000000' } });
+    });
+    expect(amount.getAttribute('aria-invalid')).toBe('false');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(onSubmitManual).not.toHaveBeenCalled();
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
+
+  it('names the limit of the entry currency: lower for KWD, counted in thousandths (#1725)', async () => {
+    const container = document.createElement('div');
+    document.body.innerHTML = '';
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <CreateExpenseDrawer
+          open
+          initialMode="manual"
+          defaultCurrency="KWD"
+          categories={[]}
+          taxRates={[]}
+          onClose={() => undefined}
+          onSubmitScan={async () => undefined}
+          onSubmitManual={vi.fn(async () => undefined)}
+        />,
+      );
+    });
+    const amount = document.getElementById('expense-manual-amount') as HTMLInputElement;
+    // Past the KWD limit, though under the EUR one; the limit is said to the fils.
+    await act(async () => {
+      fireEvent.change(amount, { target: { value: '1000000000000' } });
+    });
+    expect(screen.getByRole('alert').textContent).toMatch(
+      /^The amount is too large: at most KWD\s999,999,999,999\.999$/,
+    );
+    expect(screen.getByRole('button', { name: /next/i })).toBeDisabled();
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
+
   it('uses camera-friendly file input in scan mode', async () => {
     const container = document.createElement('div');
     document.body.innerHTML = '';

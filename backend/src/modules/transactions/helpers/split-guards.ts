@@ -3,6 +3,7 @@ import type { EntityManager, Repository } from 'typeorm';
 import { appError } from '../../../common/errors/app-error';
 import { settlesBillSql } from '../../../common/utils/counted-transactions.util';
 import { currencyCodeOrDefault, currencyOrOwn } from '../../../common/utils/currency.util';
+import { assertAmountsWithinLimit } from '../../../common/utils/currency-amount-fit.util';
 import { roundToCurrency } from '../../../common/utils/money.util';
 import { canReadPrivate } from '../../../common/utils/transaction-privacy.util';
 import type { SplitTransactionBody } from '../../../contracts';
@@ -144,6 +145,11 @@ export function assertSplittable(
       issues: [`parts.amount: ${currency} takes at most ${minorUnitsOf(currency)} decimal places`],
     });
   }
+  assertAmountsWithinLimit(
+    dto.parts.map(part => part.amount),
+    currency,
+    'parts.amount',
+  );
   const { partsTotal, balanced } = checkSplit(
     total,
     dto.parts.map(part => Number(part.amount)),

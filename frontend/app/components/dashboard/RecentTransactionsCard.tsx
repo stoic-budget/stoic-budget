@@ -15,7 +15,7 @@ import { useIsWideSection } from './section-span';
 import { CardEmpty, CardLink, DashboardCard, ListRow } from './ui';
 
 /** What a half-width card lists; with the row to itself it lists all the API sends. */
-const NARROW_LIMIT = 6;
+const NARROW_LIMIT = 5;
 
 interface RecentTransactionsCardProps {
   transactions: DashboardData['recentTransactions'];
@@ -49,6 +49,8 @@ export function RecentTransactionsCard({
             const categoryLabel = tx.categoryName
               ? categoryName(tx.categoryName)
               : t.uncategorized.value;
+            // No account to name: say how the row got in, never a bank it did not come from.
+            const sourceLabel = tx.account ?? t.source[tx.origin].value;
             return (
               <ListRow
                 key={tx.id}
@@ -69,7 +71,7 @@ export function RecentTransactionsCard({
                 secondary={
                   wide
                     ? dateFormatter.format(parseDateOnly(tx.date))
-                    : `${dateFormatter.format(parseDateOnly(tx.date))} · ${tx.account}`
+                    : `${dateFormatter.format(parseDateOnly(tx.date))} · ${sourceLabel}`
                 }
                 trailing={
                   <>
@@ -77,7 +79,7 @@ export function RecentTransactionsCard({
                     {wide && (
                       <>
                         <span className="seneca-dashboard__recent-col">{categoryLabel}</span>
-                        <span className="seneca-dashboard__recent-col">{tx.account}</span>
+                        <span className="seneca-dashboard__recent-col">{sourceLabel}</span>
                       </>
                     )}
                     <span

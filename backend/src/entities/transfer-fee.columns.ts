@@ -1,8 +1,8 @@
 import { Column } from 'typeorm';
-import { TransactionForeignAmount } from './transaction-foreign-amount';
+import { CryptoRewardColumns } from './crypto-reward.columns';
 
 /** What a row keeps about being the fee of a transfer. */
-export abstract class TransferFeeColumns extends TransactionForeignAmount {
+export abstract class TransferFeeColumns extends CryptoRewardColumns {
   /**
    * Set on a fee booked beside a transfer: the leg that was sent. The fee goes
    * when that leg does (database cascade) and when the transfer is unpaired.

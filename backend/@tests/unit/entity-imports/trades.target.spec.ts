@@ -163,6 +163,53 @@ describe('TradesTarget', () => {
     expect(results[1]).toMatchObject({ status: 'error', reason: 'currency' });
   });
 
+  it.each([
+    ['CAD', 'CAD'],
+    ['EUR', 'USD'],
+  ])('books a "$" price on a holding priced in %s in %s (#1732)', async (priceCurrency, currency) => {
+    const { ctx, savedTrades } = context({ holdings: [{ ...fund, priceCurrency }] });
+    const results = await new TradesTarget().run(
+      [row('2025-01-10', 'Buy', 'ACME', '', '2', '$100.00', '', '', '', '')],
+      ctx,
+      false,
+    );
+    expect(results[0].status).toBe('created');
+    expect(savedTrades[0]).toMatchObject({ price: 100, currency });
+  });
+
+  it('refuses a price carrying a word that names no currency, naming the word', async () => {
+    const { ctx, savedTrades } = context();
+    const results = await new TradesTarget().run(
+      [row('2025-01-10', 'Buy', 'ACME', '', '2', '100 din', '', '', '', '')],
+      ctx,
+      false,
+    );
+    expect(results[0]).toEqual({ index: 0, status: 'error', reason: 'unknown_currency', detail: 'din' });
+    expect(savedTrades).toHaveLength(0);
+  });
+
+  it.each([
+    ['100 din', '', 'unknown_currency', 'din'],
+    ['AUS$100', '', 'unknown_currency', 'AUS$'],
+    ['', 'US$200 CAD', 'two_currencies', 'US$ / CAD'],
+  ])(
+    'refuses price "%s" / amount "%s" before opening a new holding for it',
+    async (price, amount, reason, detail) => {
+      for (const dryRun of [true, false]) {
+        const { ctx, savedHoldings, savedTrades } = context({ holdings: [], accountId: 'acc-1', create: true });
+        const results = await new TradesTarget().run(
+          [row('2025-01-10', 'Buy', 'NEWCO', '', '2', price, '', amount, '', '')],
+          ctx,
+          dryRun,
+        );
+        expect(results[0]).toEqual({ index: 0, status: 'error', reason, detail });
+        expect(savedHoldings).toHaveLength(0);
+        expect(savedTrades).toHaveLength(0);
+        expect(ctx.created).toEqual([]);
+      }
+    },
+  );
+
   it('matches by name when the row has no symbol, and says when two holdings fit', async () => {
     const twin = { ...fund, id: 'h-twin', symbol: 'ACME2.US' };
     const { ctx } = context({ holdings: [fund, twin] });

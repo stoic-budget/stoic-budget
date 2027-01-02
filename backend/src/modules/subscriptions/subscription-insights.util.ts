@@ -4,6 +4,7 @@ import { type Subscription, SubscriptionFrequency } from '../../entities/subscri
 import { goalMonthly, paidThisMonth } from '../goals/goal-instalments';
 import type { GoalsService } from '../goals/goals.service';
 import { dayKey } from '../pay-period/pay-period-dates';
+import { columnDay, occurrenceAt } from './charge-calendar.util';
 
 const CHARGES_PER_YEAR: Record<SubscriptionFrequency, number> = {
   weekly: 52,
@@ -73,21 +74,9 @@ export function monthsBetween(from: Date, to: Date): number {
   return Math.max(1, months);
 }
 
+/** What one charge comes to a month: its year over twelve, so twelve months make the year (52 weeks, not 12 × 4.33). */
 export function monthlyCost(amount: number, frequency: SubscriptionFrequency): number {
-  switch (frequency) {
-    case 'weekly':
-      return amount * 4.33;
-    case 'biweekly':
-      return (amount * 4.33) / 2;
-    case 'quarterly':
-      return amount / 3;
-    case 'semiannual':
-      return amount / 6;
-    case 'annual':
-      return amount / 12;
-    default:
-      return amount;
-  }
+  return annualCost(amount, frequency) / 12;
 }
 
 /** What one use costs: everything paid since the counter started, over the taps. Null until the first tap. */
@@ -165,6 +154,23 @@ export function monthlySetAside(
   if (!day) return null;
   const money = { remaining: goal ? goal.left : Number(sub.amount), paid: goal?.paid ?? 0 };
   return roundToScale(goalMonthly(money, day, now, payPeriod).perMonth);
+}
+
+/**
+ * The charge a new savings goal saves for: the first one after `today`. On its own day a charge
+ * is due now, so the goal saves for the one after it (#2104). No date, no charge.
+ */
+export function chargeToSaveFor(
+  sub: Pick<Subscription, 'nextChargeDate' | 'frequency' | 'billingDay'>,
+  today: Date,
+): string | null {
+  if (!sub.nextChargeDate) return null;
+  const anchor = columnDay(new Date(sub.nextChargeDate));
+  for (let index = 0, day = dayKey(today); index < 1000; index++) {
+    const charge = dayKey(occurrenceAt(anchor, sub, index));
+    if (charge > day) return charge;
+  }
+  return null;
 }
 
 /** A row with the figures it carries besides its columns: cost per use and the set-aside. */

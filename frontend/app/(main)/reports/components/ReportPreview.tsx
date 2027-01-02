@@ -7,7 +7,6 @@ import type React from 'react';
 import { Fragment } from 'react';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
 import { useIntlayer } from '@/app/i18n';
-import { tokens } from '@/lib/theme-tokens';
 
 type PreviewCell = string | number;
 
@@ -34,7 +33,7 @@ interface ReportPreviewProps {
 }
 
 const cellSx = {
-  padding: '6px 10px',
+  padding: '6px 8px',
   fontSize: 12,
   borderBottom: '1px solid var(--border)',
   color: 'var(--foreground)',
@@ -48,16 +47,25 @@ const headCellSx = {
   fontSize: 12,
 };
 
-/** A figure (a number, or an amount with its currency like "12.5 EUR") is hidden in privacy mode. */
-const cellNode = (cell: PreviewCell): React.ReactNode =>
-  typeof cell === 'number' || /^-?[\d.,]+ [A-Z]{3}$/.test(cell) ? (
-    <PrivateAmount>{String(cell)}</PrivateAmount>
-  ) : (
-    String(cell)
-  );
+/** A number, or an amount with its currency like "12.5 EUR". */
+const isFigure = (cell: PreviewCell | undefined): boolean =>
+  typeof cell === 'number' || /^-?[\d.,]+ [A-Z]{3}$/.test(cell ?? '');
 
-/** Only the first column holds labels; everything else is a figure, so right-align it. */
-const alignFor = (index: number): 'left' | 'right' => (index === 0 ? 'left' : 'right');
+/** Figures are hidden in privacy mode. */
+const cellNode = (cell: PreviewCell): React.ReactNode =>
+  isFigure(cell) ? <PrivateAmount>{String(cell)}</PrivateAmount> : String(cell);
+
+/**
+ * Columns of figures are right-aligned; names, dates and categories read from the left.
+ * The total counts too (a section may hold nothing else), and so does a dash: the
+ * figure that has no exchange rate.
+ */
+const alignments = (section: ReportPreviewData['sections'][number]): Array<'left' | 'right'> =>
+  section.columns.map((_, index) =>
+    [...section.rows, section.total ?? []].some(row => isFigure(row[index]) || row[index] === '—')
+      ? 'right'
+      : 'left',
+  );
 
 export function ReportPreview({
   data,
@@ -68,7 +76,8 @@ export function ReportPreview({
   const labels = t.labels as Record<string, { value?: string } | undefined>;
   const text = (key: string, fallback: string): string => labels[key]?.value ?? fallback;
 
-  if (loading) {
+  // A rebuild keeps the old figures on screen, dimmed; only the first build has nothing to show.
+  if (loading && !data) {
     return (
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 2 }}>
         <CircularProgress size={14} />
@@ -81,7 +90,7 @@ export function ReportPreview({
 
   if (error) {
     return (
-      <Typography variant="caption" sx={{ color: 'var(--destructive, #b33333)' }}>
+      <Typography variant="caption" sx={{ color: 'var(--money-down)' }}>
         {error}
       </Typography>
     );
@@ -95,15 +104,8 @@ export function ReportPreview({
 
   return (
     <Box
-      sx={{
-        mt: 1,
-        border: '1px solid var(--border)',
-        borderRadius: tokens.radius.md,
-        bgcolor: 'var(--muted, rgba(0,0,0,0.02))',
-        p: 1.5,
-        maxHeight: 320,
-        overflow: 'auto',
-      }}
+      sx={{ overflowX: 'auto', opacity: loading ? 0.55 : 1, transition: 'opacity 120ms ease' }}
+      aria-busy={loading}
       data-tour-id="reports-preview"
     >
       <Typography variant="caption" sx={{ color: 'var(--muted-foreground)' }}>
@@ -125,71 +127,76 @@ export function ReportPreview({
           {text('previewEmpty', 'No data for this period and filter')}
         </Typography>
       ) : (
-        data.sections.map(section => (
-          <Box key={section.title ?? section.columns.join('|')} sx={{ mt: 1.5 }}>
-            {section.title && (
-              <Typography
-                variant="caption"
-                sx={{
-                  fontWeight: 500,
-                  color: 'var(--foreground)',
-                }}
-              >
-                {section.title}
-              </Typography>
-            )}
-            <Box component="table" sx={{ width: '100%', borderCollapse: 'collapse', mt: 0.5 }}>
-              <thead>
-                <tr>
-                  {section.columns.map((column, index) => (
-                    <Box
-                      component="th"
-                      key={column}
-                      sx={{ ...headCellSx, textAlign: alignFor(index) }}
-                    >
-                      {column}
-                    </Box>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {section.rows.map((row, rowIndex) => (
-                  // Rows are positional slices of a generated document; there is no id.
-                  // biome-ignore lint/suspicious/noArrayIndexKey: rows have no stable identity
-                  <tr key={rowIndex}>
-                    {row.map((cell, cellIndex) => (
-                      <Box
-                        component="td"
-                        key={section.columns[cellIndex] ?? cellIndex}
-                        sx={{ ...cellSx, textAlign: alignFor(cellIndex) }}
-                      >
-                        {cellNode(cell)}
-                      </Box>
-                    ))}
-                  </tr>
-                ))}
-                {section.total && (
+        data.sections.map(section => {
+          const align = alignments(section);
+          // Headings repeat (the "Net" lines have two blank ones), so a column is its position too.
+          const keys = section.columns.map((column, index) => `${index}:${column}`);
+          return (
+            <Box key={section.title ?? section.columns.join('|')} sx={{ mt: 1.5 }}>
+              {section.title && (
+                <Typography
+                  variant="caption"
+                  sx={{
+                    fontWeight: 500,
+                    color: 'var(--foreground)',
+                  }}
+                >
+                  {section.title}
+                </Typography>
+              )}
+              <Box component="table" sx={{ width: '100%', borderCollapse: 'collapse', mt: 0.5 }}>
+                <thead>
                   <tr>
-                    {section.total.map((cell, cellIndex) => (
+                    {section.columns.map((column, index) => (
                       <Box
-                        component="td"
-                        key={section.columns[cellIndex] ?? cellIndex}
-                        sx={{
-                          ...cellSx,
-                          borderTop: '1px solid var(--foreground)',
-                          fontWeight: 500,
-                          textAlign: alignFor(cellIndex),
-                        }}
+                        component="th"
+                        key={keys[index]}
+                        sx={{ ...headCellSx, textAlign: align[index] }}
                       >
-                        {cellNode(cell)}
+                        {column}
                       </Box>
                     ))}
                   </tr>
-                )}
-              </tbody>
+                </thead>
+                <tbody>
+                  {section.rows.map((row, rowIndex) => (
+                    // Rows are positional slices of a generated document; there is no id.
+                    // biome-ignore lint/suspicious/noArrayIndexKey: rows have no stable identity
+                    <tr key={rowIndex}>
+                      {row.map((cell, cellIndex) => (
+                        <Box
+                          component="td"
+                          key={keys[cellIndex]}
+                          sx={{ ...cellSx, textAlign: align[cellIndex] }}
+                        >
+                          {cellNode(cell)}
+                        </Box>
+                      ))}
+                    </tr>
+                  ))}
+                  {section.total && (
+                    <tr>
+                      {section.total.map((cell, cellIndex) => (
+                        <Box
+                          component="td"
+                          key={keys[cellIndex]}
+                          sx={{
+                            ...cellSx,
+                            borderTop: '1px solid var(--foreground)',
+                            fontWeight: 500,
+                            textAlign: align[cellIndex],
+                          }}
+                        >
+                          {cellNode(cell)}
+                        </Box>
+                      ))}
+                    </tr>
+                  )}
+                </tbody>
+              </Box>
             </Box>
-          </Box>
-        ))
+          );
+        })
       )}
 
       {data.footer?.map(line => (

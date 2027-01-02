@@ -15,30 +15,29 @@ paths:
   - `DELETE`: Remove resource.
 
 ## 2. Response Format
-All API responses must follow a consistent structure:
+A success answer is the shape its contract declares (`@SchemaResponse`, see `effect.md`). Some older endpoints wrap it in `{ data }` or add `success`; new ones follow the contract.
+
+Error responses (`HttpExceptionFilter`):
 ```json
 {
-  "success": true,
-  "data": { ... },
-  "message": "Optional feedback message",
-  "meta": { "pagination": { ... } } // For lists
-}
-```
-Error responses:
-```json
-{
-  "success": false,
   "error": {
     "code": "ERROR_CODE_STRING",
     "message": "Human readable message",
-    "details": [ ... ]
-  }
+    "params": { ... },
+    "details": { ... }
+  },
+  "requestId": "...",
+  "traceId": "...",
+  "timestamp": "ISO-8601",
+  "path": "/api/v1/..."
 }
 ```
 
+The OAuth endpoints are the exception: they answer `{ error, error_description }` as the OAuth standard requires (`mcp-oauth/oauth-error.ts`).
+
 ## 3. Documentation (OpenAPI)
-- Every endpoint must be documented with `@ApiProperty`, `@ApiOperation`, and `@ApiResponse` decorators (if using NestJS Swagger).
-- Keep descriptions up-to-date and include example request/response bodies.
+- The contracts in `packages/contracts` describe request and response shapes.
+- In a controller that already uses Swagger decorators (`@ApiOperation`, `@ApiResponse`), document a new or changed endpoint the same way and keep the text current.
 
 ## 4. Versioning
 - Use URI versioning (e.g., `/api/v1/...`). 
