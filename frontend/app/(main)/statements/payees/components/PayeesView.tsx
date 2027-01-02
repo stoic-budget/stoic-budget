@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
+import { resolveLocale } from '@/app/(main)/dashboard/helpers/dashboard-helpers';
 import { usePayeeDuplicates, usePayeesOverview } from '@/app/components/payees/usePayees';
 import { Button } from '@/app/components/ui/button';
 import { LoadError } from '@/app/components/ui/load-error';
@@ -13,7 +14,9 @@ import { PageTitle } from '@/app/components/ui/page-title';
 import { AppPagination } from '@/app/components/ui/pagination';
 import { fillTemplateNodes } from '@/app/components/ui/private-amount';
 import { TextTabs } from '@/app/components/ui/text-tabs';
+import { usePayPeriods } from '@/app/hooks/usePayPeriods';
 import { useIntlayer, useLocale } from '@/app/i18n';
+import { formatPeriodRange, periodBounds } from '@/app/lib/contracts/workspaces/pay-period';
 import { formatMoney } from '@/app/lib/format-money';
 import { periodFromParams } from '../../transactions/all-transactions';
 import { MonthsColumn } from '../../transactions/components/MonthsColumn';
@@ -36,7 +39,8 @@ export function PayeesView(): React.JSX.Element {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const period = periodFromParams(searchParams);
+  const { context: payPeriod } = usePayPeriods();
+  const period = periodFromParams(searchParams, payPeriod);
   const direction: Direction = searchParams.get('direction') === 'income' ? 'income' : 'expense';
   const [search, setSearch] = useState('');
   const [duplicatesOpen, setDuplicatesOpen] = useState(false);
@@ -60,12 +64,17 @@ export function PayeesView(): React.JSX.Element {
   const closing = page >= totalPages && !overview.isPlaceholderData;
   const withoutPayee = closing ? data?.withoutPayee : null;
   const othersPrivate = closing ? data?.othersPrivate : null;
+  // A workspace month that starts on another day is named by its days, as on All transactions.
   const periodName =
     period.kind === 'all'
       ? t.allTime.value
-      : new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
-          new Date(`${period.month}-01T00:00:00Z`),
-        );
+      : payPeriod
+        ? formatPeriodRange(periodBounds(payPeriod, period.month), resolveLocale(locale))
+        : new Intl.DateTimeFormat(locale, {
+            month: 'long',
+            year: 'numeric',
+            timeZone: 'UTC',
+          }).format(new Date(`${period.month}-01T00:00:00Z`));
 
   const goTo = (next: { month?: string; all?: boolean; direction?: Direction }) => {
     const params = new URLSearchParams(searchParams.toString());

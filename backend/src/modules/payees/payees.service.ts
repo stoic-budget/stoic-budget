@@ -493,9 +493,11 @@ export class PayeesService {
       .select('transaction.id', 'id')
       .where('transaction.workspaceId = :workspaceId', { workspaceId })
       .andWhere('transaction.payeeId = :payeeId', { payeeId })
-      .andWhere('transaction.isVerified = false')
-      .andWhere('transaction.isDuplicate = false')
+      .andWhere('transaction.isVerified = false AND transaction.isDuplicate = false')
       .andWhere('transaction.splitGroupId IS NULL')
+      // A private row stays in Private: its category is its owner's secret, and another
+      // member must not learn that such a row of this payee exists.
+      .andWhere('transaction.isPrivate = false')
       .andWhere(
         '(transaction.categoryId IS NULL OR transaction.categorySource IN (:...undecided))',
         { undecided: UNDECIDED_CATEGORY_SOURCES },

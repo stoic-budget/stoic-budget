@@ -1,8 +1,59 @@
-import { BudgetPeriodType } from '../../../entities/budget.entity';
-import { budgetsByCategory, upsertBudget } from '../helpers/budget-upsert';
-import { normalizeCurrencyCode, parseImportNumber, statedCurrency } from '../helpers/import-values';
-import { resolveEnumAlias } from '../target-aliases';
+import { type Budget, BudgetPeriodType } from '../../../entities/budget.entity';
+import { budgetPreview, budgetsByCategory, upsertBudget } from '../helpers/budget-upsert';
+import {
+  currencyProblemRow,
+  nameKey,
+  normalizeCurrencyCode,
+  parseImportNumber,
+  statedCurrency,
+} from '../helpers/import-values';
+import { isUnsupportedFrequency, resolveWording } from '../money-wording';
 import type { ImportContext, ImportTarget, RowResult } from './target.types';
+
+const PERIODS = new Set<string>(Object.values(BudgetPeriodType));
+
+/**
+ * A budget's period read as a subscription's is ("12 months" is a year, not a month); a blank or
+ * unknown cell is monthly, as before. Undefined for a period a budget has none of, such as two
+ * weeks or half a year: read as a week or a year, its limit would be twice or half the sheet's.
+ */
+function budgetPeriod(raw: string): BudgetPeriodType | undefined {
+  if (isUnsupportedFrequency(raw)) {
+    return undefined;
+  }
+  const period = resolveWording('subscriptionFrequency', raw) ?? BudgetPeriodType.MONTHLY;
+  return PERIODS.has(period) ? (period as BudgetPeriodType) : undefined;
+}
+
+/**
+ * A dry run's outcome for a row, as the import would give it. The category lookup creates nothing
+ * here, so a category the file would create is keyed by its name; the planned budget is recorded
+ * as the import records a created one, so a later row for the same category reads it.
+ */
+async function previewRow(
+  ctx: ImportContext,
+  byKey: Map<string, Budget>,
+  categoryName: string,
+  periodType: BudgetPeriodType,
+  row: string[],
+  limit: number,
+): Promise<Pick<RowResult, 'status' | 'reason' | 'id'>> {
+  if (!nameKey(categoryName)) {
+    return { status: 'error', reason: 'category' };
+  }
+  const categoryKey =
+    (await ctx.category(categoryName, 'expense')) ?? `new:${nameKey(categoryName)}`;
+  const stated = statedCurrency(ctx.cell(row, 'currency'), ctx.cell(row, 'limit'));
+  const outcome = budgetPreview(byKey, categoryKey, periodType, limit, stated);
+  if (outcome.status === 'created') {
+    byKey.set(`${categoryKey}|${periodType}`, {
+      id: '',
+      limitAmount: limit,
+      currency: stated ?? ctx.currency,
+    } as unknown as Budget);
+  }
+  return outcome;
+}
 
 /**
  * One budget per category and period (goal-less). An existing one gets its
@@ -17,7 +68,11 @@ export class BudgetsTarget implements ImportTarget {
     const results: RowResult[] = [];
     for (const [index, row] of rows.entries()) {
       const categoryName = ctx.cell(row, 'category').trim();
-      const { value, currency: cellCurrency } = parseImportNumber(ctx.cell(row, 'limit'));
+      const {
+        value,
+        currency: cellCurrency,
+        problem,
+      } = parseImportNumber(ctx.cell(row, 'limit'), ctx.currency, ctx.cell(row, 'currency'));
       if (!categoryName) {
         results.push({ index, status: 'error', reason: 'category' });
         continue;
@@ -26,9 +81,15 @@ export class BudgetsTarget implements ImportTarget {
         results.push({ index, status: 'error', reason: 'limit' });
         continue;
       }
-      const periodType =
-        (resolveEnumAlias('frequency', ctx.cell(row, 'periodType')) as BudgetPeriodType | null) ??
-        BudgetPeriodType.MONTHLY;
+      if (problem) {
+        results.push(currencyProblemRow(index, problem));
+        continue;
+      }
+      const periodType = budgetPeriod(ctx.cell(row, 'periodType'));
+      if (periodType === undefined) {
+        results.push({ index, status: 'error', reason: 'periodType' });
+        continue;
+      }
       const fileKey = `${categoryName.toLowerCase()}|${periodType}`;
       if (seenInFile.has(fileKey)) {
         results.push({ index, status: 'skipped', reason: 'duplicate' });
@@ -36,8 +97,10 @@ export class BudgetsTarget implements ImportTarget {
       }
       seenInFile.add(fileKey);
       if (dryRun) {
-        // Category lookup is read-only in a dry run; new categories count as created.
-        results.push({ index, status: 'created' });
+        results.push({
+          index,
+          ...(await previewRow(ctx, byKey, categoryName, periodType, row, value)),
+        });
         continue;
       }
       const categoryId = await ctx.category(categoryName, 'expense');

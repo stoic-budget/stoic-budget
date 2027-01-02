@@ -73,7 +73,7 @@ describe('TransactionsService.split — tax', () => {
       }),
     };
     return {
-      // query: the split copies the row's tag links onto the new parts.
+      // query: the split copies the row's tag links onto the new parts, and recounts its statement.
       transaction: vi.fn(async (cb: any) =>
         cb({ getRepository: () => repo, query: vi.fn(async () => []) }),
       ),
@@ -206,7 +206,8 @@ describe('TransactionsService.update — filed-return lock', () => {
       save: vi.fn(async (saved: any) => saved),
       manager: {
         getRepository: () => ({
-          countBy: vi.fn(async () => 99),
+          // Every referenced id is the workspace's own.
+          countBy: vi.fn(async ({ id }: any) => id.value.length),
           exists: vi.fn(async () => false),
           findOne: vi.fn(async () => ({ ...row })),
           save: vi.fn(async (saved: any) => saved),
@@ -226,7 +227,6 @@ describe('TransactionsService.update — filed-return lock', () => {
       { resolve: vi.fn() } as any,
     );
     (service as any).ensureCanEditStatements = vi.fn();
-    (service as any).assertWorkspaceOwnedRefs = vi.fn();
     (service as any).invalidateReports = vi.fn();
     return { service, repo };
   };

@@ -62,6 +62,48 @@ describe('pdf-layout-table.helper', () => {
     expect(readHeaderRow(row(100, words))?.map(column => column.role)).toEqual(roles);
   });
 
+  it('reads the German ledger header: "Soll" is money out, "Haben" money in, "Saldo" the balance (#1769)', () => {
+    const columns = readHeaderRow(
+      row(100, [['Buchungstag', 40], ['Verwendungszweck', 110], ['Soll', 340], ['Haben', 405], ['Saldo', 495]]),
+    );
+    expect(columns?.map(column => column.role)).toEqual(['date', 'description', 'debit', 'credit', 'balance']);
+  });
+
+  it('reads "Buchungsdatum" as the date and "Wertstellung" as the value date (#1769)', () => {
+    const columns = readHeaderRow(
+      row(100, [['Buchungsdatum', 40], ['Wertstellung', 110], ['Verwendungszweck', 180], ['Soll', 340], ['Haben', 405], ['Saldo', 495]]),
+    );
+    expect(columns?.map(column => column.role)).toEqual(['date', 'otherDate', 'description', 'debit', 'credit', 'balance']);
+  });
+
+  it.each([
+    [[['Soll', 420], ['/', 440], ['Haben', 447]]],
+    [[['Soll / Haben', 420]]],
+  ] as [[string, number][]][])(
+    'reads %j, one S/H marker column, as neither money in nor out (#1769)',
+    marker => {
+      const columns = readHeaderRow(
+        row(100, [['Buchungstag', 40], ['Verwendungszweck', 110], ['Betrag', 340], ...marker, ['Saldo', 495]]),
+      );
+      expect(columns?.map(column => column.role)).toEqual(['date', 'description', 'amount', 'other', 'balance']);
+    },
+  );
+
+  it.each([
+    [[['Betrag', 340], ['Soll', 373], ['/', 396], ['Haben', 403]]],
+    [[['Betrag', 340], ['Soll / Haben', 373]]],
+    [[['Soll', 340], ['/', 363], ['Haben', 370]]],
+    [[['Umsatz', 340], ['Soll / Haben', 373]]],
+  ] as [string, number][][][])(
+    'reads %j, the one heading of the money, as the amount column (#1769)',
+    amount => {
+      const columns = readHeaderRow(
+        row(100, [['Buchungstag', 40], ['Verwendungszweck', 110], ...amount, ['Saldo', 495]]),
+      );
+      expect(columns?.map(column => column.role)).toEqual(['date', 'description', 'amount', 'balance']);
+    },
+  );
+
   it('takes a summary box of opening and closing balance around money in and out for no header', () => {
     const box = row(780, [
       ['Počáteční', 40],

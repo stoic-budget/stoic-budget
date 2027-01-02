@@ -93,7 +93,23 @@ describe('TagsService', () => {
     expect(sql).toContain('statement_tags');
     expect(sql).toContain('receipt_tags');
     expect(sql).toContain('transaction_tags');
-    expect(params).toEqual(['ws-1']);
+    expect(params).toEqual(['ws-1', null]);
+  });
+
+  it("counts no use on another member's private row, as the tag page does (#1956)", async () => {
+    const { service, repo } = build();
+    repo.find.mockResolvedValue([storedTag()]);
+    repo.query.mockResolvedValue([]);
+
+    await service.listWithUsage('ws-1', 'member-2');
+
+    const [sql, params] = repo.query.mock.calls[0];
+    const compact = (sql as string).replace(/\s+/g, ' ');
+    expect(compact).toContain(
+      'FROM transaction_tags tt JOIN transactions t ON t.id = tt.transaction_id',
+    );
+    expect(compact).toContain('(t.is_private = false OR t.owner_member_id = $2)');
+    expect(params).toEqual(['ws-1', 'member-2']);
   });
 
   it('creates a tag in the workspace with a trimmed name and description', async () => {

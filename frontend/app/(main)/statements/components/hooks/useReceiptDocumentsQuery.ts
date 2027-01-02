@@ -7,6 +7,7 @@ import { receiptDocumentsApi } from '@/app/lib/api';
 import { fetchAllPages } from '@/app/lib/fetch-all-pages';
 import { queryKeys } from '@/app/lib/query-keys';
 import { hasReceiptAmount, type ReceiptDocument } from '../receipt-document-mapping';
+import type { RowsFilter } from '../StatementsListView.utils';
 import { useReceiptArrivals } from './useReceiptArrivals';
 
 /** The most the server answers in one request. */
@@ -14,6 +15,8 @@ const RECEIPTS_PER_REQUEST = 100;
 
 export interface UseReceiptDocumentsQueryParams {
   categoryId?: string | null;
+  /** A chart's merchant and period, as the statements are asked for them. */
+  rowsFilter?: RowsFilter | null;
   receiptStatus?: string | null;
   /** Only receipts whose payment belongs to a subscription. */
   subscription?: boolean;
@@ -22,6 +25,7 @@ export interface UseReceiptDocumentsQueryParams {
 
 export function useReceiptDocumentsQuery({
   categoryId,
+  rowsFilter,
   receiptStatus,
   subscription,
   enabled,
@@ -34,6 +38,7 @@ export function useReceiptDocumentsQuery({
     // Scans without a recognised amount still belong in the list (as "Needs review").
     includeLinkedScans: true,
     ...(categoryId ? { categoryId } : {}),
+    ...(rowsFilter ?? {}),
     ...(receiptStatus ? { status: receiptStatus } : {}),
     ...(subscription ? { subscription } : {}),
   };

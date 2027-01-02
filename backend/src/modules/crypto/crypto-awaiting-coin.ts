@@ -26,7 +26,8 @@ export interface AwaitingCoinRow {
 /**
  * What waits after a write: the earlier and the new rows of both lists, less those now
  * stored. A row added to one list leaves the other: a retry can find the coin of a row
- * and then miss the rate of its day.
+ * and then miss the rate of its day. An exchange file's row is the same row whatever leg
+ * or coin it was read as before (`rowKey`), so the newer reading replaces the older.
  */
 export async function stillWaiting(
   transactions: Repository<Transaction>,
@@ -34,25 +35,38 @@ export async function stillWaiting(
   addedRate: AwaitingRow[],
   addedCoin: AwaitingCoinRow[],
 ): Promise<{ awaitingRate: AwaitingRow[] | null; awaitingCoin: AwaitingCoinRow[] | null }> {
-  const rate = new Map([...(wallet.awaitingRate ?? []), ...addedRate].map(row => [row.ref, row]));
-  const coin = new Map([...(wallet.awaitingCoin ?? []), ...addedCoin].map(row => [row.ref, row]));
-  for (const row of addedRate) coin.delete(row.ref);
-  for (const row of addedCoin) rate.delete(row.ref);
-  if (rate.size + coin.size > 0) {
-    const stored: Array<{ ref: string }> = await transactions.query(
+  const added = new Set([...addedRate, ...addedCoin].map(row => rowKey(row.ref)));
+  const kept = <T extends { ref: string }>(rows: T[] | null | undefined, fresh: T[]) => [
+    ...(rows ?? []).filter(row => !added.has(rowKey(row.ref))),
+    ...fresh,
+  ];
+  let rate = kept(wallet.awaitingRate, addedRate);
+  let coin = kept(wallet.awaitingCoin, addedCoin);
+  if (rate.length + coin.length > 0) {
+    const rows: Array<{ ref: string }> = await transactions.query(
       `SELECT concat_ws('|', crypto_tx_hash, crypto_asset, crypto_leg, transaction_type) AS ref
          FROM transactions WHERE workspace_id = $1 AND crypto_wallet_id = $2`,
       [wallet.workspaceId, wallet.id],
     );
-    for (const { ref } of stored) {
-      rate.delete(ref);
-      coin.delete(ref);
-    }
+    const stored = new Set(rows.map(row => rowKey(row.ref)));
+    rate = rate.filter(row => !stored.has(rowKey(row.ref)));
+    coin = coin.filter(row => !stored.has(rowKey(row.ref)));
   }
   return {
-    awaitingRate: rate.size > 0 ? [...rate.values()] : null,
-    awaitingCoin: coin.size > 0 ? [...coin.values()] : null,
+    awaitingRate: rate.length > 0 ? rate : null,
+    awaitingCoin: coin.length > 0 ? coin : null,
   };
+}
+
+/**
+ * Which movement a `hash|asset|leg|side` ref is. A file row's hash names it alone, with its
+ * side (#1928: a leg read differently is not a second row); a chain transaction's hash
+ * covers several rows, told apart by coin and leg.
+ */
+function rowKey(ref: string): string {
+  if (!ref.startsWith('csv:')) return ref;
+  const [hash, , , side] = ref.split('|');
+  return `${hash}|${side}`;
 }
 
 /** The rows of every wallet of the workspace that wait for a coin or its price. */

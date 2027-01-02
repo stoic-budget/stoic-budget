@@ -1,5 +1,12 @@
 import { spawn } from 'child_process';
 import * as fs from 'fs';
+import {
+  PDF_DAMAGED_EXIT_CODE,
+  PDF_UNREADABLE_EXIT_CODE,
+  PdfDamagedError,
+  PdfUnreadableError,
+} from './pdf-damaged.util';
+import { PDF_PASSWORD_EXIT_CODE, PdfPasswordRequiredError } from './pdf-locked.util';
 import { withOcrFallback } from './pdf-ocr.util';
 import { resolvePythonExecutable, resolveScriptPath } from './pdf-python.util';
 
@@ -203,6 +210,18 @@ async function runPdfPlumber(filePath: string): Promise<PdfPlumberResult> {
 
     proc.on('close', code => {
       settle(() => {
+        if (code === PDF_PASSWORD_EXIT_CODE) {
+          reject(new PdfPasswordRequiredError());
+          return;
+        }
+        if (code === PDF_DAMAGED_EXIT_CODE) {
+          reject(new PdfDamagedError());
+          return;
+        }
+        if (code === PDF_UNREADABLE_EXIT_CODE) {
+          reject(new PdfUnreadableError());
+          return;
+        }
         if (code !== 0) {
           reject(
             new Error(

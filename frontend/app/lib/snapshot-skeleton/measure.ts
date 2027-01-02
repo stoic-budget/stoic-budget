@@ -18,6 +18,10 @@ const CHIP_MAX_WIDTH = 240;
 const THIN_HEIGHT = 12;
 /** Text fragments this close vertically belong to the same line. */
 const SAME_LINE_PX = 3;
+/** Text pieces this near on one line are one bar: a sign, a figure, a unit. */
+const JOIN_GAP_PX = 12;
+/** Icons, checkboxes and marks smaller than this only add noise. */
+const MIN_MARK_PX = 20;
 
 const MEDIA = new Set(['IMG', 'SVG', 'CANVAS', 'VIDEO', 'PICTURE', 'IFRAME']);
 const FIELDS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
@@ -75,6 +79,23 @@ function radiusOf(style: CSSStyleDeclaration, rect: Rect): number {
 const isRound = (rect: Rect, radius: number): boolean =>
   Math.abs(rect.width - rect.height) <= 2 && radius >= Math.min(rect.width, rect.height) / 2 - 1;
 
+/** Widens the bar before this one when both are pieces of the same line. */
+function joinText(walk: Walk, x: number, y: number, w: number, h: number): boolean {
+  const last = walk.boxes.at(-1);
+  if (last?.k !== 'text' || Math.abs(last.y + last.h / 2 - (y + h / 2)) > SAME_LINE_PX * 2) {
+    return false;
+  }
+  const gap = ((x - (last.x + last.w)) / WIDTH_SCALE) * walk.width;
+  if (x < last.x || gap > JOIN_GAP_PX) {
+    return false;
+  }
+  const bottom = Math.max(last.y + last.h, y + h);
+  last.w = Math.max(last.w, x + w - last.x);
+  last.y = Math.min(last.y, y);
+  last.h = bottom - last.y;
+  return true;
+}
+
 function push(walk: Walk, kind: SkeletonBoxKind, rect: Rect, radius = 0): void {
   if (walk.boxes.length >= MAX_BOXES) {
     return;
@@ -93,6 +114,13 @@ function push(walk: Walk, kind: SkeletonBoxKind, rect: Rect, radius = 0): void {
   );
   const h = Math.max(1, Math.round(y1 - y0));
   const r = Math.round(Math.max(0, Math.min(radius, h / 2, (x1 - x0) / 2)));
+  if (kind === 'text') {
+    if (joinText(walk, x, Math.round(y0), w, h)) {
+      return;
+    }
+  } else if (kind !== 'frame' && x1 - x0 < MIN_MARK_PX && h < MIN_MARK_PX) {
+    return;
+  }
   walk.boxes.push({ k: kind, x, y: Math.round(y0), w, h, r });
 }
 

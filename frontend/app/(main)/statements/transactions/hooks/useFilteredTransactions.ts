@@ -1,8 +1,6 @@
 'use client';
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useMemo } from 'react';
-import { fetchBudgets } from '@/app/(main)/budgets/hooks/useBudgetsPage';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import apiClient from '@/app/lib/api';
 import { apiQueryDecoded, type ContractInput, checkContract } from '@/app/lib/query-fn-schema';
@@ -16,8 +14,8 @@ export type TransactionsFilter = Pick<
 
 /**
  * One page of the rows a filter picks, as All transactions lists them, with
- * what the table and the drawer need beside them: the categories to pick from
- * and which budget each one feeds.
+ * what the table and the drawer need beside them: the categories to pick from.
+ * Each row carries the budgets it is in (`budget`), as the server counts it.
  */
 export function useFilteredTransactions(filter: TransactionsFilter, page: number, limit: number) {
   const workspaceId = useWorkspaceId();
@@ -44,14 +42,5 @@ export function useFilteredTransactions(filter: TransactionsFilter, page: number
     staleTime: 5 * 60_000,
     enabled: Boolean(workspaceId),
   });
-  const budgets = useQuery({
-    queryKey: queryKeys.budgets(workspaceId),
-    queryFn: ({ signal }) => fetchBudgets(signal),
-    enabled: Boolean(workspaceId),
-  });
-  const budgetByCategory = useMemo(
-    () => new Map((budgets.data ?? []).map(budget => [budget.categoryId, budget.name])),
-    [budgets.data],
-  );
-  return { list, categories: categories.data ?? [], budgetByCategory };
+  return { list, categories: categories.data ?? [] };
 }

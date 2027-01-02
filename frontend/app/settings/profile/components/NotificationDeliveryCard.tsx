@@ -7,6 +7,7 @@ import MenuItem from '@mui/material/MenuItem';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
+import { scheduleTimeZone } from '@/app/(main)/reports/components/schedule-zone';
 import type { NotificationSettings } from '@/app/settings/profile/profileHelpers';
 import { notificationDigestModes } from '@/app/settings/profile/profileHelpers';
 
@@ -17,6 +18,8 @@ type Props = {
   settings: NotificationSettings;
   saving: boolean;
   onChange: (patch: Partial<Omit<NotificationSettings, 'channels'>>) => void;
+  /** The profile's zone; "Auto" (none) is UTC on the server, as for report schedules. */
+  timeZone?: string | null;
 };
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
@@ -66,7 +69,7 @@ function QuietHourSelect({
   );
 }
 
-export function NotificationDeliveryCard({ tx, settings, saving, onChange }: Props) {
+export function NotificationDeliveryCard({ tx, settings, saving, onChange, timeZone }: Props) {
   const offLabel = tx(['notificationsCard', 'quietHoursOff']);
 
   return (
@@ -100,7 +103,10 @@ export function NotificationDeliveryCard({ tx, settings, saving, onChange }: Pro
             onChange={event =>
               onChange({ digestMode: event.target.value as NotificationSettings['digestMode'] })
             }
-            helperText={tx(['notificationsCard', 'digestHelp'])}
+            helperText={tx(['notificationsCard', 'digestHelp']).replace(
+              '{zone}',
+              scheduleTimeZone(timeZone),
+            )}
             sx={{ maxWidth: 320 }}
           >
             {notificationDigestModes.map(mode => (

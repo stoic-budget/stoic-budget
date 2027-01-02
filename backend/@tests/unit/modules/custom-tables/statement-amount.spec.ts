@@ -11,6 +11,15 @@ describe('parsePositiveAmount', () => {
     expect(parsePositiveAmount('€ 1 234,50')).toBe(1234.5);
   });
 
+  it('keeps the fils of a three-decimal currency, and EUR to the cent (#2164)', () => {
+    expect(parsePositiveAmount('1.005', 'KWD')).toBe(1.005);
+    expect(parsePositiveAmount(0.004, 'BHD')).toBe(0.004);
+    expect(parsePositiveAmount('1.006', 'EUR')).toBe(1.01);
+    expect(amountSkipReason('-0.006', 'KWD')).toBe(
+      'amount -0.006 is negative; every row is sent as an expense, enter it without a minus',
+    );
+  });
+
   it('keeps no amount that is zero, negative or not a number', () => {
     expect(parsePositiveAmount('0')).toBeNull();
     expect(parsePositiveAmount('-3')).toBeNull();

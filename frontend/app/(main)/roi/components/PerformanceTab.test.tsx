@@ -6,13 +6,14 @@ import { PerformanceTab } from './PerformanceTab';
 const hook = vi.hoisted(() => ({
   data: undefined as ReturnsData | undefined,
   range: null as string | null,
+  isError: false,
 }));
 
 vi.mock('../hooks/useReturns', async importOriginal => ({
   ...(await importOriginal<typeof import('../hooks/useReturns')>()),
   useReturns: (range: string) => {
     hook.range = range;
-    return { data: hook.data, isPending: !hook.data, isError: false };
+    return { data: hook.data, isPending: !hook.data && !hook.isError, isError: hook.isError };
   },
 }));
 
@@ -68,6 +69,7 @@ describe('PerformanceTab', () => {
   beforeEach(() => {
     hook.data = undefined;
     hook.range = null;
+    hook.isError = false;
   });
 
   it('leads with money in, value now and the gain, and names the method behind the percentage', () => {
@@ -243,7 +245,7 @@ describe('PerformanceTab', () => {
 
     render(<PerformanceTab range="1y" onRangeChange={vi.fn()} />);
 
-    const alerts = within(screen.getByTestId('returns-flags')).getAllByRole('alert');
+    const alerts = within(screen.getByTestId('returns-flags')).getAllByRole('listitem');
     expect(alerts[0]).toHaveTextContent(/^Pension is not in the return/);
     expect(alerts[1]).toHaveTextContent(/^Crypto is shown over its whole history/);
     expect(screen.getByText('Also held, not in the return: Pension €12,500.00')).toBeInTheDocument();
@@ -265,7 +267,7 @@ describe('PerformanceTab', () => {
 
     render(<PerformanceTab range="1y" onRangeChange={vi.fn()} />);
 
-    const alert = within(screen.getByTestId('returns-flags')).getByRole('alert');
+    const alert = within(screen.getByTestId('returns-flags')).getByRole('listitem');
     expect(alert).toHaveTextContent('No exchange rate for XTS');
     expect(alert).not.toHaveTextContent(/left out/);
     expect(within(alert).getByRole('link', { name: /Set a rate/ })).toHaveAttribute('href', '/settings/profile?tab=data&section=exchange-rates&day=2026-03-04');
@@ -276,13 +278,13 @@ describe('PerformanceTab', () => {
 
     render(<PerformanceTab range="1y" onRangeChange={vi.fn()} />);
 
-    const alert = within(screen.getByTestId('returns-flags')).getByRole('alert');
+    const alert = within(screen.getByTestId('returns-flags')).getByRole('listitem');
     expect(alert).toHaveTextContent(
       'Crypto is counted in USD at face value: there is no exchange rate to your currency.',
     );
     expect(alert).not.toHaveTextContent(/left out/);
     // Not a mere note: the figures are in another currency than their label.
-    expect(alert).toHaveClass('MuiAlert-colorWarning');
+    expect(alert.firstElementChild).toHaveAttribute('data-tone', 'warning');
   });
 
   it('shows no face-value note when the rate is there', () => {
@@ -380,6 +382,44 @@ describe('PerformanceTab', () => {
       'href',
       '/holdings',
     );
+  });
+
+  it('marks up or down with a dot, and leaves a zero unmarked', () => {
+    hook.data = returns({ summary: { ...returns().summary, gain: 0 } });
+
+    render(<PerformanceTab range="1y" onRangeChange={vi.fn()} />);
+
+    const dots = screen.getByTestId('returns-kpis').querySelectorAll('[class*="stat-dot--"]');
+    // Only the percentage is not zero.
+    expect(dots).toHaveLength(1);
+  });
+
+  it('hides every headline figure in privacy mode, the percentage too', () => {
+    hook.data = returns();
+
+    render(<PerformanceTab range="1y" onRangeChange={vi.fn()} />);
+
+    const kpis = within(screen.getByTestId('returns-kpis'));
+    for (const figure of ['€11,000.00', '€12,500.00', '€1,120.00', '+10.4%']) {
+      expect(kpis.getByText(figure).closest('.seneca-private')).not.toBeNull();
+    }
+  });
+
+  it('links a note that is fixed on Holdings to that page', () => {
+    hook.data = returns({ flags: [{ code: 'no_contributions', sourceId: 'broker' }] });
+
+    render(<PerformanceTab range="1y" onRangeChange={vi.fn()} />);
+
+    const note = within(screen.getByTestId('returns-flags'));
+    expect(note.getByRole('link', { name: 'Open Holdings' })).toHaveAttribute('href', '/holdings');
+  });
+
+  it('says the returns could not be loaded', () => {
+    hook.isError = true;
+
+    render(<PerformanceTab range="1y" onRangeChange={vi.fn()} />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not load the returns');
   });
 
   it('switches the window', () => {

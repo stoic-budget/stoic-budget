@@ -40,7 +40,7 @@ describe('actions reachable without a mouse', () => {
     };
     render(<ReportTemplateCard template={template} onSelect={onSelect} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Profit and loss' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Profit and loss/ }));
 
     expect(onSelect).toHaveBeenCalledExactlyOnceWith(template);
   });

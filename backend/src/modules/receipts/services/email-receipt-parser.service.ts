@@ -17,9 +17,10 @@ import {
   scoreAmountCandidate as scoreSharedAmountCandidate,
 } from '../../../common/utils/receipt-extraction.util';
 import {
+  hasTotalWord,
   isTotalLine,
   readTaxFigure,
-  TOTAL_KEYWORD_REGEX,
+  withRegisterTotal,
 } from '../../../common/utils/receipt-figures.util';
 import { extractBrandFromSender } from '../../../common/utils/sender-brand.util';
 import { stripHtml } from '../../../common/utils/strip-html.util';
@@ -167,8 +168,7 @@ export class EmailReceiptParserService {
     context: ReceiptParseContext,
   ): Promise<ParsedReceiptResult | null> {
     try {
-      const data = await parsePdf(buffer);
-      const text = data.text;
+      const { text } = await parsePdf(buffer);
 
       if (this.universalExtractor) {
         try {
@@ -196,6 +196,8 @@ export class EmailReceiptParserService {
               lineItems: universal.lineItems,
               confidence: universal.confidence,
               transactionType: universal.transactionType,
+              // Kept as a scan keeps them, so a date read both ways is said.
+              validationIssues: universal.validationIssues,
             };
           }
         } catch (error) {
@@ -209,7 +211,7 @@ export class EmailReceiptParserService {
       const date = this.extractDate(text);
       const vendor = this.extractVendor(text, context.sender);
       const tax = readTaxFigure(text);
-      let lineItems = await this.extractLineItems(text);
+      let lineItems = await this.extractLineItems(text, amount);
 
       if (!lineItemsReconcile(lineItems, { totalAmount: amount, tax })) {
         lineItems = [];
@@ -300,19 +302,8 @@ export class EmailReceiptParserService {
       }
     }
 
-    if (candidates.length === 0) {
-      return undefined;
-    }
-
-    const bestCandidate = selectTopAmountCandidate(candidates);
-    if (!bestCandidate) {
-      return undefined;
-    }
-
-    return {
-      amount: bestCandidate.amount,
-      currency: bestCandidate.currency,
-    };
+    const picked = selectTopAmountCandidate(candidates);
+    return withRegisterTotal(lines, picked, documentCurrency || appDefaultCurrency());
   }
 
   /**
@@ -397,19 +388,16 @@ export class EmailReceiptParserService {
     return undefined;
   }
 
-  private async extractLineItems(
-    text: string,
-  ): Promise<Array<{ description: string; amount: number }>> {
-    const lineItems = await extractLineItemsFromLines({
+  private extractLineItems(text: string, totalAmount?: number) {
+    return extractLineItemsFromLines({
       lines: text.split('\n').map(line => line.replace(/\u00a0/g, ' ')),
       currencyTokenPattern: this.getCurrencyTokenPattern(),
       numberPattern: NUMBER_PATTERN,
-      hasTotalKeyword: line => this.hasTotalKeyword(line),
+      hasTotalKeyword: hasTotalWord,
       parseAmountFragment: fragment => this.amountHelpers.parseAmountFragment(fragment),
       extractCurrency: value => this.amountHelpers.extractCurrency(value),
+      totalAmount,
     });
-
-    return lineItems.length > 0 ? lineItems : [];
   }
 
   private calculateConfidence(data: {
@@ -438,10 +426,6 @@ export class EmailReceiptParserService {
     }
 
     return confidence / 100;
-  }
-
-  private hasTotalKeyword(line: string): boolean {
-    return TOTAL_KEYWORD_REGEX.test(line);
   }
 
   private extractCurrency(text: string): string | undefined {

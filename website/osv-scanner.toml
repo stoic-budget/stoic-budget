@@ -38,3 +38,39 @@ reason = "website build only: no outside HTML reaches domutils; the fixed 4.x br
 [[IgnoredVulns]]
 id = "GHSA-pvqx-4ghw-x6gp"
 reason = "website build only: no outside HTML reaches domutils; the fixed 4.x breaks cheerio"
+
+# html-minifier-terser has no fixed release. It is here through Docusaurus (@docusaurus/bundler,
+# and html-webpack-plugin for 6.x), which minifies the site's own files at build time. The
+# findings need hostile input: this tree sees only the repo's files and the package is no part of
+# the app. Drop these once a fixed release exists.
+[[IgnoredVulns]]
+id = "GHSA-fqqw-8w82-9whr"
+reason = "website build only: minifies the repo's own files; no fixed html-minifier-terser exists"
+
+[[IgnoredVulns]]
+id = "GHSA-8qm5-hj8f-2jcg"
+reason = "website build only: minifies the repo's own files; no fixed html-minifier-terser exists"
+
+[[IgnoredVulns]]
+id = "GHSA-xj2w-hgmw-33h3"
+reason = "website build only: minifies the repo's own files; no fixed html-minifier-terser exists"
+
+[[IgnoredVulns]]
+id = "GHSA-8hjf-fpv2-qp3w"
+reason = "website build only: minifies the repo's own files; no fixed html-minifier-terser exists"
+
+[[IgnoredVulns]]
+id = "GHSA-64vc-xmc6-68xc"
+reason = "website build only: minifies the repo's own files; no fixed html-minifier-terser exists"
+
+[[IgnoredVulns]]
+id = "GHSA-w94h-pxwq-2r67"
+reason = "website build only: minifies the repo's own files; no fixed html-minifier-terser exists"
+
+[[IgnoredVulns]]
+id = "GHSA-xwg2-h89f-j6f4"
+reason = "website build only: minifies the repo's own files; no fixed html-minifier-terser exists"
+
+[[IgnoredVulns]]
+id = "GHSA-rhj3-8v7v-9x9v"
+reason = "website build only: minifies the repo's own files; no fixed html-minifier-terser exists"

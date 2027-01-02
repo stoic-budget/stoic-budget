@@ -2,8 +2,12 @@ import { ConflictException, NotFoundException } from '@nestjs/common';
 import type { EntityManager, EntityMetadata, Repository } from 'typeorm';
 import { withoutNullsOnRequired } from '../../../common/effect/without-nulls';
 import { appError } from '../../../common/errors/app-error';
+import { assertAmountsWithinLimit } from '../../../common/utils/currency-amount-fit.util';
 import { roundToCurrency } from '../../../common/utils/money.util';
-import { Transaction } from '../../../entities/transaction.entity';
+import type { UpdateTransactionBody } from '../../../contracts';
+import { Transaction, TransactionType } from '../../../entities/transaction.entity';
+import { recountStatementTotals } from '../../statements/helpers/statement-totals';
+import { assertNotConfirmingHeld } from './held-statement';
 import { rowCurrency } from './split-guards';
 
 const AMOUNT_KEYS = ['debit', 'credit', 'amount'] as const;
@@ -16,6 +20,17 @@ export function assignEdit(metadata: EntityMetadata, row: object, edit: object):
   Object.assign(row, withoutNullsOnRequired(metadata, edit));
 }
 
+/** The figures of a row before an edit, to tell a figure sent back from one that changed. */
+type StoredFigures = Partial<
+  Pick<
+    Transaction,
+    'currency' | 'amountForeign' | 'amountForeignCurrency' | (typeof AMOUNT_KEYS)[number]
+  >
+>;
+
+const sameCode = (left: unknown, right: unknown) =>
+  String(left ?? '').toUpperCase() === String(right ?? '').toUpperCase();
+
 /**
  * An amount an edit wrote, in the row's own minor units: a EUR row never
  * stores 12.3456 now that its columns keep four decimals, a KWD row keeps its
@@ -24,13 +39,21 @@ export function assignEdit(metadata: EntityMetadata, row: object, edit: object):
  *
  * A foreign amount that is cleared takes its currency with it; one that is changed keeps the
  * currency it had (null stays unknown) unless the request names one.
+ *
+ * With `stored` (the row before the edit), a figure sent back unchanged in an unchanged currency is
+ * left as stored, past its currency's limit or not: the editor sends every figure back (#1725). A
+ * figure that changes, or a new currency, is held to the limit before anything counts it.
  */
 // not money: applies the core rounding to the edited fields
 export async function roundEditedAmounts(
   manager: EntityManager,
   row: Pick<
     Transaction,
-    'currency' | 'workspaceId' | 'amountForeignCurrency' | (typeof AMOUNT_KEYS)[number]
+    | 'currency'
+    | 'workspaceId'
+    | 'amountForeign'
+    | 'amountForeignCurrency'
+    | (typeof AMOUNT_KEYS)[number]
   >,
   edited: Partial<
     Record<
@@ -38,16 +61,30 @@ export async function roundEditedAmounts(
       unknown
     >
   >,
+  stored?: StoredFigures,
 ): Promise<void> {
   if (edited.amountForeign === null && edited.amountForeignCurrency === undefined) {
     row.amountForeignCurrency = null;
   }
+  const changed = (key: keyof StoredFigures) =>
+    !stored || Number(stored[key] ?? Number.NaN) !== Number(row[key] ?? Number.NaN);
+  const foreignMoved =
+    (edited.amountForeign !== undefined && changed('amountForeign')) ||
+    (edited.amountForeignCurrency !== undefined &&
+      !sameCode(stored?.amountForeignCurrency, row.amountForeignCurrency));
+  if (foreignMoved) {
+    assertAmountsWithinLimit([row.amountForeign], row.amountForeignCurrency, 'amountForeign');
+  }
+  const newCurrency =
+    edited.currency !== undefined && (!stored || !sameCode(stored.currency, row.currency));
   // A row with no code of its own is in the workspace's currency, as the server counts it.
   const currency = await rowCurrency(manager, row);
   for (const key of AMOUNT_KEYS) {
     const value = row[key];
-    const touched = edited[key] !== undefined || edited.currency !== undefined;
+    const touched = newCurrency || (edited[key] !== undefined && changed(key));
     if (touched && value !== null && value !== undefined) {
+      // In the row's own currency, before tax counts it in minor units (#1725).
+      assertAmountsWithinLimit([value], currency, key);
       row[key] = roundToCurrency(Number(value), currency);
     }
   }
@@ -58,14 +95,46 @@ type EditedRow = Pick<
   'id' | 'workspaceId' | 'amount' | 'currency' | 'transactionType' | 'reimbursementOfId'
 >;
 
-/** Puts an edit on the row: writes it (`assignEdit`) and rounds the amounts it touched. */
+/**
+ * Puts an edit on the row: writes it (`assignEdit`) and rounds the amounts it touched. An edit
+ * that confirms a waiting row of a statement held for a check is refused (`assertNotConfirmingHeld`).
+ */
 export async function applyEdit(
   repository: Repository<Transaction>,
   row: Transaction,
-  edit: Parameters<typeof roundEditedAmounts>[2],
+  edit: Parameters<typeof roundEditedAmounts>[2] & { isVerified?: boolean | null },
 ): Promise<void> {
+  await assertNotConfirmingHeld(repository.manager, row, edit);
+  const { currency, amountForeign, amountForeignCurrency, debit, credit, amount } = row;
+  const stored = { currency, amountForeign, amountForeignCurrency, debit, credit, amount };
   assignEdit(repository.metadata, row, edit);
-  await roundEditedAmounts(repository.manager, row, edit);
+  await roundEditedAmounts(repository.manager, row, edit, stored);
+}
+
+/** An edit of debit or credit sets the amount and the type; a foreign amount and rate set the amount. */
+export function deriveEditedAmount(
+  row: Pick<Transaction, 'debit' | 'credit'>,
+  edit: Pick<
+    UpdateTransactionBody,
+    'debit' | 'credit' | 'amount' | 'amountForeign' | 'exchangeRate' | 'transactionType'
+  >,
+): void {
+  if (edit.debit !== undefined || edit.credit !== undefined) {
+    const debit = edit.debit !== undefined ? edit.debit : row.debit;
+    const credit = edit.credit !== undefined ? edit.credit : row.credit;
+    edit.amount = debit || credit || 0;
+    if (debit && debit > 0) {
+      edit.transactionType = TransactionType.EXPENSE;
+    } else if (credit && credit > 0) {
+      edit.transactionType = TransactionType.INCOME;
+    }
+  } else if (
+    edit.amountForeign !== undefined &&
+    edit.exchangeRate !== undefined &&
+    edit.amount === undefined
+  ) {
+    edit.amount = Number(edit.amountForeign) * Number(edit.exchangeRate);
+  }
 }
 
 /** What `link` and `unlink` write on a row; an edit never sets them. */
@@ -84,7 +153,7 @@ const CATEGORY_KEYS = ['categoryId', 'categorySource', 'categoryReason'] as cons
  * under the lock: a link or unlink that committed after the edit read it is
  * kept (with the category it filed, unless the edit picks one), and the check
  * sees it. `before` is brought up to the row as locked, since the caller writes it
- * to the history.
+ * to the history. A changed amount recounts the row's statement in the same transaction.
  */
 export function saveEdit(
   repository: Repository<Transaction>,
@@ -122,7 +191,15 @@ export function saveEdit(
       { ...before, reimbursementOfId: current.reimbursementOfId },
       row,
     );
-    return rows.save(row);
+    const saved = await rows.save(row);
+    // The statement's stored totals follow the row's new amount or type, locked after
+    // the row as every writer of a statement's rows does (#1722). An edit that left
+    // both sides alone (a category, a note) cannot move them.
+    const moved = (['debit', 'credit'] as const).some(
+      side => Number(current[side] ?? 0) !== Number(saved[side] ?? 0),
+    );
+    if (moved) await recountStatementTotals(manager, row.workspaceId, [row.statementId]);
+    return saved;
   });
 }
 

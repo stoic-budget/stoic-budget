@@ -6,6 +6,7 @@ import toast from 'react-hot-toast';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
+import type { InvestmentAccount } from '@/app/lib/contracts';
 import type { ContractInput } from '@/app/lib/query-fn-schema';
 import { apiQueryDecoded, checkContract } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
@@ -15,13 +16,7 @@ export type { InvestmentAccount, InvestmentHolding } from '@/app/lib/contracts';
 
 /** Coins are not here: they live on the crypto page, as wallets. */
 export type InvestmentAssetClass =
-  | 'stock'
-  | 'etf'
-  | 'fund'
-  | 'bond'
-  | 'cash'
-  | 'real_estate'
-  | 'other';
+  'stock' | 'etf' | 'fund' | 'bond' | 'cash' | 'real_estate' | 'other';
 
 export const ASSET_CLASSES: InvestmentAssetClass[] = [
   'stock',
@@ -72,12 +67,14 @@ export function useInvestments() {
 
   const createAccount = useCallback(
     (name: string, kind: 'investment' | 'retirement') =>
-      mutation.mutateAsync(() =>
-        apiClient.post('/investments/accounts', {
+      mutation.mutateAsync(async () => {
+        const url = '/investments/accounts';
+        const response = await apiClient.post(url, {
           name,
           kind,
-        } satisfies ContractInput<'CreateInvestmentAccountBody'>),
-      ),
+        } satisfies ContractInput<'CreateInvestmentAccountBody'>);
+        return checkContract('InvestmentAccount', response.data, url);
+      }) as Promise<InvestmentAccount>,
     [mutation.mutateAsync],
   );
   const deleteAccount = useCallback(
@@ -140,6 +137,7 @@ export function useInvestments() {
   return {
     accounts: query.data ?? [],
     isPending: query.isPending,
+    error: query.isError,
     saving: mutation.isPending,
     createAccount,
     deleteAccount,

@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { assertAmountsWithinLimit } from '../../common/utils/currency-amount-fit.util';
 import type { CreateManualExpenseBody } from '../../contracts';
 import { formatDay } from '../../contracts/money/day';
 import type { Category } from '../../entities';
@@ -41,6 +42,8 @@ export async function readManualExpenseInput(
   if (!currency) {
     throw new BadRequestException(appError('EXPENSE_CURRENCY_REQUIRED'));
   }
+  // The schema let through what any currency takes; this one may take less (#1725).
+  assertAmountsWithinLimit([amountValue], currency, 'amount');
 
   const parsedDate = new Date(payload.date);
   if (Number.isNaN(parsedDate.getTime())) {

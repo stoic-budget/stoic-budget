@@ -2,6 +2,7 @@ import Skeleton from '@mui/material/Skeleton';
 import type React from 'react';
 import { Breadcrumbs } from '@/app/components/ui/breadcrumbs';
 import { useIntlayer } from '@/app/i18n';
+import { tokens } from '@/lib/theme-tokens';
 
 const ROW_KEYS = ['row-0', 'row-1', 'row-2', 'row-3', 'row-4', 'row-5'];
 const TD = 'seneca-payable-list__td';
@@ -17,7 +18,7 @@ function RowButtons({ count }: { count: number }): React.JSX.Element {
           variant="rounded"
           width={64}
           height={32}
-          sx={{ borderRadius: '12px' }}
+          sx={{ borderRadius: tokens.radius.md }}
         />
       ))}
     </div>
@@ -39,7 +40,12 @@ export function InvoiceRowsSkeleton(): React.JSX.Element {
           <td className={TD}>{text(88)}</td>
           <td className={TD}>{text(88)}</td>
           <td className={TD}>
-            <Skeleton variant="rounded" width={44} height={22} sx={{ borderRadius: '999px' }} />
+            <Skeleton
+              variant="rounded"
+              width={44}
+              height={22}
+              sx={{ borderRadius: tokens.radius.full }}
+            />
           </td>
           <td className={TD} style={{ textAlign: 'right' }}>
             {text(80)}
@@ -90,7 +96,7 @@ export function AgeingRowsSkeleton(): React.JSX.Element {
 }
 
 const field = (height: number): React.JSX.Element => (
-  <Skeleton variant="rounded" height={height} sx={{ borderRadius: '12px' }} />
+  <Skeleton variant="rounded" height={height} sx={{ borderRadius: tokens.radius.md }} />
 );
 
 /** A labelled field of the read-only invoice form: the real label over a field-sized block. */
@@ -119,7 +125,12 @@ export function InvoiceDetailSkeleton(): React.JSX.Element {
           className="seneca-invoice-detail__crumbs"
         />
         <Skeleton variant="text" width={86} sx={{ fontSize: 22 }} />
-        <Skeleton variant="rounded" width={42} height={22} sx={{ borderRadius: '999px' }} />
+        <Skeleton
+          variant="rounded"
+          width={42}
+          height={22}
+          sx={{ borderRadius: tokens.radius.full }}
+        />
         <div className="seneca-invoice-detail__actions">
           {[135, 155, 131, 146].map(width => (
             <Skeleton
@@ -127,7 +138,7 @@ export function InvoiceDetailSkeleton(): React.JSX.Element {
               variant="rounded"
               width={width}
               height={40}
-              sx={{ borderRadius: '12px' }}
+              sx={{ borderRadius: tokens.radius.md }}
             />
           ))}
         </div>
@@ -147,7 +158,12 @@ export function InvoiceDetailSkeleton(): React.JSX.Element {
           <Field label={t.detail.recurring} height={48} />
         </div>
         <div>
-          <Skeleton variant="rounded" width={24} height={24} sx={{ borderRadius: '6px' }} />
+          <Skeleton
+            variant="rounded"
+            width={24}
+            height={24}
+            sx={{ borderRadius: tokens.radius.xs }}
+          />
           <span className="seneca-payable-drawer__field-label">{t.detail.pricesIncludeTax}</span>
         </div>
         <table className="seneca-invoice-lines__table">

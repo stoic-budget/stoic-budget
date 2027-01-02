@@ -1,4 +1,5 @@
 import { In, type Repository } from 'typeorm';
+import { readablePrivateSql } from '../../common/utils/transaction-privacy.util';
 import { Payable, PayableDirection } from '../../entities/payable.entity';
 import { PayablePayment } from '../../entities/payable-payment.entity';
 import type { Receipt } from '../../entities/receipt.entity';
@@ -63,11 +64,17 @@ export interface RecentRowLink {
   statementId: string | null;
   statementStatus: Statement['status'];
   parsingDetails: Statement['parsingDetails'];
+  /** `readableRowSql`: false or null for a row private to someone else. */
+  readable: boolean | null;
 }
+
+/** The `readable` column of a link row, for a query that binds `:privacyViewerId`. */
+export const readableRowSql = (alias: string): string => readablePrivateSql(alias);
 
 /**
  * Each row's link, by position: its document, by the same rule as a click in
  * the Documents list; for one entered by hand the bill it settled; else none.
+ * Someone else's private row keeps its document to itself, as it keeps its name.
  */
 export async function recentRowHrefs(
   receipts: Repository<Receipt>,
@@ -88,6 +95,9 @@ export async function recentRowHrefs(
   ]);
   return index => {
     const document = documents[index];
+    if (!rows[index].readable) {
+      return null;
+    }
     return document ? documentHref(document, scanReceipts) : billHref(rows[index].id);
   };
 }

@@ -23,6 +23,10 @@ describe('withoutPrivateFigures', () => {
       'Rs 500.00 debited from A/c XX0001 at ACME Store. Not you? Use code 482913 to block.',
       'Rs 500.00 debited from A/c XX0001 at ACME Store. Not you? Use code ••• to block.',
     ],
+    [
+      'Spent KWD 12.500 at ACME Store. Avl Bal 1234.567 KWD',
+      'Spent KWD 12.500 at ACME Store. Avl Bal ••• KWD',
+    ],
   ])('hides the balance, the limit and a code of %s', (message, kept) => {
     expect(withoutPrivateFigures(message)).toBe(kept);
   });

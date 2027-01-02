@@ -92,10 +92,12 @@ export const Invoice = Schema.Struct({
   subtotal: DecimalString,
   taxTotal: DecimalString,
   total: DecimalString,
-  /** Paid so far, taken back by credit notes, and still owed. */
+  /** Paid so far, taken back by credit notes, and still owed (never below zero). */
   amountPaid: Schema.Number,
   amountCredited: Schema.Number,
   amountDue: Schema.Number,
+  /** Paid and credited past the total: a refund the issuer owes the client; 0 otherwise. */
+  amountOwedBack: Schema.Number,
   notes: Schema.NullOr(Schema.String),
   payableId: Schema.NullOr(Schema.String),
   journalEntryId: Schema.NullOr(Schema.String),
@@ -227,13 +229,25 @@ export type CreditNoteList = Wire<typeof CreditNoteList>;
  */
 export const PublicInvoiceView = Schema.Struct({
   number: Schema.String,
-  status: Schema.Literals(['sent', 'paid', 'overdue']),
+  /** The status the invoice page shows: late wins over part paid (#1753). */
+  status: Schema.Literals(['sent', 'partially_paid', 'paid', 'overdue']),
   issueDate: Schema.String,
   dueDate: Schema.String,
   currency: Schema.String,
   subtotal: Schema.String,
   taxTotal: Schema.String,
   total: Schema.String,
+  /** What has arrived against the invoice. */
+  amountPaid: Schema.String,
+  /** What issued credit notes took back off it: not owed and never paid. */
+  amountCredited: Schema.String,
+  /** What the client still owes: the total less what was paid and credited, never below zero. */
+  amountDue: Schema.String,
+  /**
+   * What the issuer owes the client back when payments and credit notes
+   * together exceed the total; "0.00" otherwise. Never a negative amount due.
+   */
+  amountOwedBack: Schema.String,
   pricesIncludeTax: Schema.Boolean,
   pricingVersion: Schema.Number,
   notes: Schema.NullOr(Schema.String),
