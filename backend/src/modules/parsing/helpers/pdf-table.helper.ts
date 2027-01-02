@@ -68,7 +68,7 @@ export function mapPdfTableRowsToTransactions(
       break;
     }
 
-    const parsedDate = rowDate(pickDateValue(row, columnMap));
+    const parsedDate = rowDate(pickDateValue(row, columnMap, header.length));
 
     if (parsedDate) {
       if (current) {
@@ -428,6 +428,7 @@ function buildColumnStats(dataRows: string[][]): Array<{
 function pickDateValue(
   row: string[],
   columnMap: Partial<Record<TableColumnKey, number>>,
+  width: number,
 ): string | null {
   if (columnMap.date !== undefined) {
     const value = row[columnMap.date];
@@ -436,8 +437,7 @@ function pickDateValue(
     }
   }
 
-  const text = [columnMap.purpose, columnMap.counterparty];
-  return paddedDateOutside(row, text, [columnMap.debit, columnMap.credit]) ?? null;
+  return paddedDateOutside(row, columnMap, width) ?? null;
 }
 
 function buildTransactionFromRow(

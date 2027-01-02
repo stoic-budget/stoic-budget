@@ -9,25 +9,35 @@ const DATE_REGEX = /\d{2}\.\d{2}\.\d{4}(?:\s+\d{2}:\d{2}:\d{2})?/;
  */
 const SHORT_DATE_CELL = /^\d{1,2}\.\d{1,2}\.\d{4}(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?$/;
 
-/** A cell that is a figure and nothing else ("15,00", "-1 000.50 KZT"), and not zero. */
-const FIGURE_CELL = /^[-+]?\s*\d[\d\s.,]*(?:\s*[A-Z]{3})?$/;
-const isMoney = (cell: string) => FIGURE_CELL.test(cell.trim()) && !!normalizeNumber(cell);
+/**
+ * A cell that is an amount and nothing else: "15,00", "-1 000.50 KZT", "15,00 ₸",
+ * "€15.00", "(15,00)", "15.00 CR", "15.00-".
+ */
+const FIGURE_CELL =
+  /^[-+(]?\s*(?:(?:[A-Z]{3}|[₸€$£₽])\s*)?[-+]?\d[\d\s.,']*\)?\s*(?:[A-Z]{3}|[₸€$£₽]|тг\.?)?\s*(?:-|CR|DR)?$/;
+const isMoney = (cell: string) =>
+  FIGURE_CELL.test(cell.trim()) && !DATE_REGEX.test(cell) && !!normalizeNumber(cell);
 
 /**
  * A cell holding a padded dotted date, for a row whose date column is empty.
  * A purpose or counterparty line that quotes a date ("от 01.10.2025", or
  * "01.10.2025" wrapped onto its own line) is text, not the row's date, so the
- * `text` columns are skipped. Not in a row with money of its own in an
- * `amounts` column: that is a transaction dated only in its text, as a fee
- * line ("Комиссия за перевод 04.11.2025 | 15,00") can be.
+ * purpose and counterparty columns are skipped. Not in a row with money of its
+ * own: that is a transaction dated only in its text, as a fee line ("Комиссия
+ * за перевод 04.11.2025 | 15,00") can be. Its money stands in the debit or
+ * credit column, or past the header's `width`, where a page whose columns
+ * shifted puts it.
  */
 export function paddedDateOutside(
   row: string[],
-  text: Array<number | undefined>,
-  amounts: Array<number | undefined> = [],
+  columns: { purpose?: number; counterparty?: number; debit?: number; credit?: number },
+  width = row.length,
 ): string | undefined {
-  const ownMoney = amounts.some(at => at !== undefined && isMoney(row[at] ?? ''));
-  const skip = ownMoney ? [] : text;
+  const { purpose, counterparty, debit, credit } = columns;
+  const ownMoney = row.some(
+    (cell, at) => (at === debit || at === credit || at >= width) && isMoney(cell),
+  );
+  const skip = ownMoney ? [] : [purpose, counterparty];
   return row.find((cell, index) => !skip.includes(index) && DATE_REGEX.test(cell));
 }
 

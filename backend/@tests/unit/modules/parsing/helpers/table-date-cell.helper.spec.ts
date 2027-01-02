@@ -21,19 +21,28 @@ describe('isTableDateText', () => {
     expect(isTableDateText('ACME Store - Wireless Buds')).toBe(false);
   });
 
-  it('finds a padded date anywhere in a cell, outside the skipped columns', () => {
-    expect(paddedDateOutside(['', 'DOC-2 05.11.2025', 'ACME Cafe'], [2])).toBe('DOC-2 05.11.2025');
-    expect(paddedDateOutside(['', 'DOC-2', 'от 01.10.2025 за ноябрь'], [2])).toBeUndefined();
-    expect(paddedDateOutside(['', '1.10.2025'], [])).toBeUndefined();
+  it('finds a padded date anywhere in a cell, outside the text columns', () => {
+    const columns = { purpose: 2 };
+    expect(paddedDateOutside(['', 'DOC-2 05.11.2025', 'ACME Cafe'], columns)).toBe(
+      'DOC-2 05.11.2025',
+    );
+    expect(paddedDateOutside(['', 'DOC-2', 'от 01.10.2025 за ноябрь'], columns)).toBeUndefined();
+    expect(paddedDateOutside(['', '1.10.2025'], {})).toBeUndefined();
   });
 
-  it('reads the skipped columns when the row has money of its own', () => {
+  it('reads the text columns when the row has money of its own', () => {
+    const columns = { purpose: 1, debit: 2, credit: 3 };
     const fee = ['', 'Комиссия 04.11.2025', '15,00', ''];
-    expect(paddedDateOutside(fee, [1])).toBeUndefined();
-    expect(paddedDateOutside(fee, [1], [2, 3])).toBe('Комиссия 04.11.2025');
-    expect(paddedDateOutside(['', 'от 01.10.2025', '', ''], [1], [2, 3])).toBeUndefined();
-    for (const notMoney of ['0,00', 'стр. 2', '№ 15', ',00']) {
-      expect(paddedDateOutside(['', 'от 01.10.2025', notMoney, ''], [1], [2, 3])).toBeUndefined();
+    expect(paddedDateOutside(fee, { purpose: 1 })).toBeUndefined();
+    expect(paddedDateOutside(fee, columns)).toBe('Комиссия 04.11.2025');
+    expect(paddedDateOutside(['', 'от 01.10.2025', '', ''], columns)).toBeUndefined();
+    for (const notMoney of ['0,00', 'стр. 2', '№ 15', ',00', 'No 15']) {
+      expect(paddedDateOutside(['', 'от 01.10.2025', notMoney, ''], columns)).toBeUndefined();
     }
+  });
+
+  it('counts a figure past the header as money of a shifted row', () => {
+    const row = ['', '06.11.2025', 'ACME Store', '', '500,00'];
+    expect(paddedDateOutside(row, { purpose: 1, debit: 2, credit: 3 }, 4)).toBe('06.11.2025');
   });
 });

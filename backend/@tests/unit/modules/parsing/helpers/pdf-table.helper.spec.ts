@@ -107,6 +107,37 @@ describe('pdf-table.helper', () => {
     ]);
   });
 
+  it.each(['15,00 ₸', '€15.00', '15.00 CR', '(15,00)', '15,00 тг', '15.00-'])(
+    'still takes a fee row dated only in its purpose when its amount is "%s"',
+    fee => {
+      const transactions = mapPdfTableRowsToTransactions([
+        ['Дата', 'Назначение', 'Дебет', 'Кредит'],
+        ['04.11.2025', 'Оплата по договору', '1 000,00', ''],
+        ['', 'Комиссия за перевод 04.11.2025', fee, ''],
+      ]);
+
+      expect(transactions.map(t => t.transactionDate)).toEqual([
+        new Date(2025, 10, 4),
+        new Date(2025, 10, 4),
+      ]);
+    },
+  );
+
+  it('keeps every row of a page whose columns shifted by one', () => {
+    const transactions = mapPdfTableRowsToTransactions([
+      ['Дата', 'Назначение', 'Дебет', 'Кредит'],
+      ['04.11.2025', 'Оплата по договору', '1 000,00', ''],
+      ['', '05.11.2025', 'ACME Cafe', '300,00'],
+      ['', '06.11.2025', 'ACME Store', '', '500,00'],
+    ]);
+
+    expect(transactions.map(t => t.transactionDate)).toEqual([
+      new Date(2025, 10, 4),
+      new Date(2025, 10, 5),
+      new Date(2025, 10, 6),
+    ]);
+  });
+
   it('still takes a row whose date slipped into another column beside its text', () => {
     const transactions = mapPdfTableRowsToTransactions([
       ['Дата', 'Документ', 'Назначение', 'Дебет', 'Кредит'],
