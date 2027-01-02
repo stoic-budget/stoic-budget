@@ -1,12 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
+import { getQueueToken } from '@nestjs/bullmq';
 import { type INestApplication, ValidationPipe } from '@nestjs/common';
 import type { TestingModule } from '@nestjs/testing';
+import type { Queue } from 'bullmq';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
 import { RepairLatin1FileNames1796255100000 } from '../../src/migrations/1796255100000-RepairLatin1FileNames';
 import { StatementParsingProcessor } from '../../src/modules/parsing/queue/statement-parsing.processor';
+import { STATEMENT_PARSING_QUEUE } from '../../src/modules/parsing/queue/statement-parsing.queue';
 import {
   deleteUserByEmail,
   type E2eAccount,
@@ -35,6 +38,7 @@ describe('Upload file names outside ASCII (e2e)', () => {
   let account: E2eAccount;
   const email = `upload-file-names-${Date.now()}@example.com`;
   const written: string[] = [];
+  const uploaded: string[] = [];
 
   const server = () => app.getHttpServer();
   const as = (req: request.Test) =>
@@ -43,6 +47,7 @@ describe('Upload file names outside ASCII (e2e)', () => {
     const res = await as(request(server()).post('/statements/upload'))
       .attach('files', pdf(), { filename: name, contentType: 'application/pdf' })
       .expect(201);
+    uploaded.push(res.body.data[0].id);
     return res.body.data[0];
   };
   const uploadReceipt = async (name: string) => {
@@ -170,6 +175,12 @@ describe('Upload file names outside ASCII (e2e)', () => {
     // Pausing waits for the running parses and starts no new one.
     beforeAll(async () => {
       await app.get(StatementParsingProcessor).worker.pause();
+    });
+    // The parses queued meanwhile would outlive the cleanup: they go, then parsing resumes.
+    afterAll(async () => {
+      const queue = app.get<Queue>(getQueueToken(STATEMENT_PARSING_QUEUE));
+      await Promise.all(uploaded.map(id => queue.remove(id)));
+      app.get(StatementParsingProcessor).worker.resume();
     });
 
     const migration = new RepairLatin1FileNames1796255100000();
