@@ -157,6 +157,27 @@ describe('GoalPlanService', () => {
     expect((await service.getPlan(GOAL_ID, WORKSPACE_ID, NOW)).requiredPerMonth).toBe(perMonth);
   });
 
+  it('keeps the fils of a KWD workspace in every figure and in the monthly sum (#2157)', async () => {
+    const service = createService({
+      goal: { ...relocation, currency: 'KWD', targetAmount: '10.006' },
+      workspaceCurrency: 'KWD',
+      contributed: { total: '1.002', inWindow: '0.003' },
+      income: [{ currency: 'KWD', total: '3.004' }],
+    });
+
+    const plan = await service.getPlan(GOAL_ID, WORKSPACE_ID, NOW);
+
+    expect(plan.target.declared).toBe(10.006);
+    expect(plan.saved).toBe(1.002);
+    expect(plan.remaining).toBe(9.004);
+    // 9.004 over May through December: 1.1255, counted in fils, not 1.13 in cents.
+    expect(plan.requiredPerMonth).toBe(1.126);
+    // 0.003 over the three history months.
+    expect(plan.pace.perMonth).toBe(0.001);
+    // 3.004 of income over the same three months.
+    expect(plan.capacity.income).toBe(1.001);
+  });
+
   it('reads what is in over the running month alone, at the rate of the goal', async () => {
     const monthWindow: string[] = [];
     const service = createService({
