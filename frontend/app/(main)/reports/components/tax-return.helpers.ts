@@ -5,6 +5,7 @@ import type {
   TaxReturnRecord,
   VatFilingSettings,
 } from '@/app/lib/contracts';
+import { minorUnitsOf } from '@/app/lib/currency';
 
 export type { TaxDeadline, TaxReturnLine, TaxReturnRecord };
 /** `GET /tax/returns/preview`: the period computed live. */
@@ -53,14 +54,19 @@ export function periodFor(
   return { periodStart: toDateInput(start), periodEnd: toDateInput(end) };
 }
 
+/**
+ * An amount with its currency's decimals: 12.50 EUR, 1.235 KWD, 152 JPY. Tax is
+ * kept to at least cents, so a yen amount shows cents only when it has them.
+ */
 export function formatMoney(value: string | number, currency: string): string {
   const amount = Number(value);
   if (!Number.isFinite(amount)) {
     return '—';
   }
+  const digits = minorUnitsOf(currency);
   return `${amount.toLocaleString(undefined, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+    minimumFractionDigits: digits,
+    maximumFractionDigits: Math.max(digits, 2),
   })} ${currency}`;
 }
 

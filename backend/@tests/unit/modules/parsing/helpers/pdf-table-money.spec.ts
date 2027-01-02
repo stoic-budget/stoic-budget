@@ -338,3 +338,42 @@ describe('a PDF table over two pages (#1769)', () => {
     },
   );
 });
+
+describe('a PDF table row with no amount (#2210)', () => {
+  const read = (rows: string[][]) =>
+    mapPdfTableRowsToTransactions(rows, { defaultCurrency: 'KZT' }).map(row => [
+      row.debit,
+      row.credit,
+    ]);
+  const spent = ['05.11.2025', 'ACME', 'ACME Cafe', '300,00', ''];
+
+  it('does not read the date as the amount when debit and credit are empty', () => {
+    expect(read([header, spent, ['06.11.2025', 'ACME', 'ACME Store', '', '']])).toEqual([
+      [300, undefined],
+      [undefined, undefined],
+    ]);
+  });
+
+  it('does not read the document number or the balance as the amount', () => {
+    const withDocument = ['Дата', 'Документ', 'Назначение', 'Дебет', 'Кредит', 'Остаток'];
+    expect(
+      read([
+        withDocument,
+        ['05.11.2025', '100001', 'ACME Cafe', '300,00', '', '9 700,00'],
+        ['06.11.2025', '100002', 'ACME Store', '', '', '9 700,00'],
+      ]),
+    ).toEqual([
+      [300, undefined],
+      [undefined, undefined],
+    ]);
+  });
+
+  it('does not read a number in the text as the amount', () => {
+    expect(
+      read([
+        ['Дата', 'Контрагент', 'Назначение'],
+        ['05.11.2025', 'ACME 24', 'Order 12345'],
+      ]),
+    ).toEqual([[undefined, undefined]]);
+  });
+});

@@ -24,6 +24,7 @@ import {
   takeBackStatementRows,
 } from '../transactions/helpers/take-back-rows';
 import { lockDeleteClosure } from '../transactions/helpers/transaction-delete-links';
+import { writeTrashState } from './helpers/trash-state';
 import { ensureCanModifyStatement } from './statement-access';
 import { removeStatementFile } from './statement-file-removal.util';
 
@@ -63,7 +64,7 @@ export class StatementTrashService {
     statement.deletedAt = new Date();
     await this.statementRepository.manager.transaction(async manager => {
       await setAsideStatementRows(manager, workspaceId, [statement.id]);
-      await manager.getRepository(Statement).save(statement);
+      await writeTrashState(manager, statement);
     });
 
     // Audit: record statement deletion with before snapshot.
@@ -231,7 +232,7 @@ export class StatementTrashService {
       statement.deletedAt = null;
       const copies = await this.statementRepository.manager.transaction(async manager => {
         await lockRestore(manager, workspaceId);
-        await manager.getRepository(Statement).save(statement);
+        await writeTrashState(manager, statement);
         return takeBackStatementRows(manager, workspaceId, [statement.id], trashedAt);
       });
 

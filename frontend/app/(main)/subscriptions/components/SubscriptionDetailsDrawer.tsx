@@ -184,6 +184,7 @@ export function SubscriptionDetailsDrawer({
           vendorName={subscription.vendorName}
           subscriptionId={subscription.id}
           defaultAmount={subscription.amount}
+          currency={subscription.currency}
           autoLinkPayees={detail.data?.autoLinkPayees}
           onAddManual={(chargeDate, amount) =>
             savePayment(() =>
