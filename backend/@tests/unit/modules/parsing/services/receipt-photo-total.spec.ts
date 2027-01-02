@@ -149,12 +149,18 @@ describe('the total stored for a receipt photo', () => {
     expect([total, undefined]).toContain(await totalOf(receipt));
   });
 
-  it('does not hold the server on a long scan full of totals', async () => {
-    const rows = Array.from({ length: 4000 }, (_, i) => `TOTAL ${i % 2 ? 'Rabatt' : 'Punkte'} ${10 + (i % 80)},00`);
-    // Processor time: a busy machine does not count against it.
-    const started = process.cpuUsage();
-    await totalOf([...rows, 'TOTAL 50,00'].join(' | '));
+  it('reads a long scan full of totals about as fast as one full of goods', async () => {
+    const timeOf = async (name: (i: number) => string) => {
+      const rows = Array.from({ length: 2000 }, (_, i) => `${name(i)} ${10 + (i % 80)},00`);
+      const started = performance.now();
+      await totalOf([...rows, 'TOTAL 50,00'].join(' | '));
+      return performance.now() - started;
+    };
+    await timeOf(() => 'Buds');
+    const goods = await timeOf(() => 'Buds');
+    const totals = await timeOf(i => `TOTAL ${i % 2 ? 'Rabatt' : 'Punkte'}`);
 
-    expect(process.cpuUsage(started).user / 1e6).toBeLessThan(5);
+    // Compared, not timed: a busy machine slows both. Walking back for every row took 15 times as long.
+    expect(totals / goods).toBeLessThan(6);
   }, 60_000);
 });
