@@ -255,6 +255,21 @@ describe('pdf-table.helper', () => {
     });
   });
 
+  it('does not add the next payment above its date with centred two-line cells', () => {
+    const transactions = mapPdfTableRowsToTransactions([
+      ['Дата', 'Назначение', 'Расход'],
+      ['04.11.2025', 'за ноябрь', '1 000,00'],
+      ['', '', ''],
+      ['', 'ACME Cafe', ''],
+      ['05.11.2025', 'город Алматы', '300,00'],
+      ['', '', ''],
+      ['', 'ACME Store', ''],
+      ['06.11.2025', 'склад', '200,00'],
+    ]);
+
+    expect(transactions.map(t => t.paymentPurpose)).toEqual(['за ноябрь', 'город Алматы', 'склад']);
+  });
+
   it('leaves a row without a stated currency empty when asked to, not USD (#675)', () => {
     const rows = [
       ['Date', 'Description', 'Amount'],

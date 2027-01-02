@@ -22,8 +22,8 @@ const filled = (row: string[]) => row.some(Boolean);
  * (the heading on one line or two, the page title above it).
  *
  * The text reader leaves an empty row at each gap wider than its tolerance.
- * Where wrapped lines mostly sit right under their row, line spacing is tight
- * and a gap parts two payments: it ends the continuation, so a footer or the
+ * Where wrapped lines mostly sit right under their row, or right above a dated
+ * one (centred cells), line spacing is tight and a gap parts two payments: it ends the continuation, so a footer or the
  * next payment's first line stays out. A gap next to page furniture ends
  * nothing, so a row split by a page break keeps its rest. With looser spacing
  * there is a gap between every two lines, and a gap ends nothing.
@@ -58,8 +58,10 @@ export function readAfterHeader(
     return body[next];
   };
   const wraps = body.map((_, index) => index).filter(wrapped);
-  const underRow = wraps.filter(index => filled(body[index - 1]) && !furniture(body[index - 1]));
-  const tight = underRow.length * 2 >= wraps.length;
+  const touching = wraps.filter(
+    index => dated[index + 1] || (filled(body[index - 1]) && !furniture(body[index - 1])),
+  );
+  const tight = touching.length * 2 >= wraps.length;
 
   let open = false;
   const carries = body.map((row, index) => {
