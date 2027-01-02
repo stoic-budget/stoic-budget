@@ -152,7 +152,11 @@ export function ItemsStep({ form }: { form: InvoiceForm }): React.ReactElement {
               <LineAdjustmentInput
                 value={line.adjustmentPercent}
                 errorId={invalid(index, 'adjustmentPercent')['aria-describedby']}
-                onChange={adjustmentPercent => form.updateLine(index, { adjustmentPercent })}
+                onChange={adjustmentPercent => {
+                  // A saved discount shows without a click; clearing it to retype must not hide it.
+                  setDiscountOpen(current => new Set(current).add(index));
+                  form.updateLine(index, { adjustmentPercent });
+                }}
               />
               {figureError(index, 'adjustmentPercent')}
             </WizardField>
