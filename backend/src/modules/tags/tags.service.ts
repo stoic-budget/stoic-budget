@@ -165,17 +165,21 @@ export class TagsService {
     const rows: Array<{ tagId: string; count: string }> = await this.tagRepository.query(
       `SELECT u.tag_id AS "tagId", COUNT(*) AS count
          FROM (
-           SELECT tag_id FROM statement_tags
-            WHERE tag_id IN (SELECT id FROM tags WHERE workspace_id = $1)
+           SELECT st.tag_id FROM statement_tags st
+             JOIN statements s ON s.id = st.statement_id AND s.deleted_at IS NULL
+            WHERE st.tag_id IN (SELECT id FROM tags WHERE workspace_id = $1)
            UNION ALL
            SELECT rt.tag_id FROM receipt_tags rt
              JOIN receipts r ON r.id = rt.receipt_id AND r.deleted_at IS NULL
             WHERE rt.tag_id IN (SELECT id FROM tags WHERE workspace_id = $1)
            UNION ALL
-           -- Another member's private rows stay out, as on the tag page (see perTag).
+           -- A row of a statement in the trash counts nowhere, like the statement;
+           -- another member's private rows stay out, as on the tag page (see perTag).
            SELECT tt.tag_id FROM transaction_tags tt
              JOIN transactions t ON t.id = tt.transaction_id
+             LEFT JOIN statements ts ON ts.id = t.statement_id
             WHERE tt.tag_id IN (SELECT id FROM tags WHERE workspace_id = $1)
+              AND (t.statement_id IS NULL OR ts.deleted_at IS NULL)
               AND ${readablePrivateSql('t', '$2')}
            UNION ALL
            SELECT pt.tag_id FROM payable_tags pt

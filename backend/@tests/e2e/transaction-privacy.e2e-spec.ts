@@ -3,7 +3,9 @@ import type { TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
-import { Transaction } from '../../src/entities/transaction.entity';
+import { Transaction, TransactionType } from '../../src/entities/transaction.entity';
+import { SCOPE_PRESETS } from '../../src/modules/api-keys/api-key-scopes';
+import { ApiKeysService } from '../../src/modules/api-keys/api-keys.service';
 import { SubscriptionDetectionService } from '../../src/modules/subscriptions/subscription-detection.service';
 import {
   deleteUserByEmail,
@@ -402,6 +404,195 @@ describe('Private transactions (e2e)', () => {
       ).toEqual(before);
     });
 
+    it("books nothing when another member's receipt is for a purchase on a private row", async () => {
+      const [{ id: receiptId }] = await dataSource.query(
+        `INSERT INTO receipts
+           (user_id, workspace_id, source, subject, sender, received_at, parsed_data, status)
+         VALUES ($1, $2, 'upload', 'theirs.jpg', 'me', now(), $3::jsonb, 'draft')
+         RETURNING id`,
+        [
+          partner.userId,
+          owner.workspaceId,
+          JSON.stringify({ amount: 70, currency: 'EUR', date: '2026-12-14', vendor: 'Shop' }),
+        ],
+      );
+      const matches = await both(account =>
+        as(account, request(server()).get(`/receipts/${receiptId}/transaction-matches`)),
+      );
+      expect(matches.theirs.body.suggestion).toBeNull();
+      expect(matches.theirs.body.suggestionUnavailable).toBe(true);
+      expect(matches.theirs.text).not.toContain(ids.gift);
+      const [original] = await dataSource.query(
+        'SELECT counterparty_name, transaction_date FROM transactions WHERE id = $1',
+        [ids.gift],
+      );
+      // The row's owner is offered it as the suggestion.
+      expect(matches.mine.body.suggestion.transactionIds).toEqual([ids.gift]);
+      expect(matches.mine.body).not.toHaveProperty('suggestionUnavailable');
+      // Only the fact is stored: no id of a row the uploader cannot read.
+      const [stored] = await dataSource.query('SELECT metadata FROM receipts WHERE id = $1', [
+        receiptId,
+      ]);
+      expect(stored.metadata).toMatchObject({
+        transactionMatch: null,
+        transactionMatchWithheld: true,
+      });
+      const count = async () =>
+        (
+          await dataSource.query(
+            'SELECT count(*)::int AS n FROM transactions WHERE workspace_id = $1',
+            [owner.workspaceId],
+          )
+        )[0].n;
+      const before = await count();
+      const refused = await as(partner, request(server()).post(`/receipts/${receiptId}/approve`))
+        .send({})
+        .expect(409);
+      expect(refused.body.error?.code ?? refused.body.code).toBe('RECEIPT_SUGGESTION_UNAVAILABLE');
+      const bulk = await as(partner, request(server()).post('/receipts/bulk-approve'))
+        .send({ receiptIds: [receiptId] })
+        .expect(201);
+      expect(bulk.body).toMatchObject({ approved: 0, failed: 1 });
+      expect(await count()).toBe(before);
+
+      // A payee the partner cannot read changes nothing about the answer they get.
+      await dataSource.query(
+        "UPDATE transactions SET counterparty_name = 'Shop', transaction_date = '2026-12-11' WHERE id = $1",
+        [ids.gift],
+      );
+      const shown = await as(partner, request(server()).get(`/receipts/${receiptId}/transaction-matches`));
+      await dataSource.query("UPDATE transactions SET counterparty_name = 'Zzz' WHERE id = $1", [ids.gift]);
+      const renamed = await as(partner, request(server()).get(`/receipts/${receiptId}/transaction-matches`));
+      expect(shown.body.suggestionUnavailable).toBe(true);
+      expect(renamed.body.suggestionUnavailable).toBe(true);
+      await dataSource.query(
+        'UPDATE transactions SET counterparty_name = $2, transaction_date = $3 WHERE id = $1',
+        [ids.gift, original.counterparty_name, original.transaction_date],
+      );
+
+      // A scan of the same purchase: confirming its row in Review would count it twice.
+      const [{ id: statementId }] = await dataSource.query(
+        `INSERT INTO statements
+           (user_id, workspace_id, file_name, file_path, file_type, file_size, file_hash, bank_name,
+            status, currency, parsing_details)
+         SELECT $1, $2, 'scan.jpg', '/tmp/scan-withheld.jpg', file_type, 1, 'withheld-scan', bank_name,
+            'completed', 'EUR', '{"detectedBy":"receipt-scan"}'::jsonb
+           FROM statements WHERE workspace_id = $2 LIMIT 1
+         RETURNING id`,
+        [partner.userId, owner.workspaceId],
+      );
+      const scanRow = await dataSource.getRepository(Transaction).save({
+        workspaceId: owner.workspaceId,
+        statementId,
+        transactionDate: new Date('2026-12-14'),
+        counterpartyName: 'Shop',
+        paymentPurpose: 'Shop',
+        currency: 'EUR',
+        transactionType: TransactionType.EXPENSE,
+        amount: 70,
+        debit: 70,
+        isVerified: false,
+      });
+      await dataSource.query('UPDATE receipts SET statement_id = $2 WHERE id = $1', [
+        receiptId,
+        statementId,
+      ]);
+      const confirm = (account: E2eAccount) =>
+        as(account, request(server()).post('/review-inbox/transactions/approve')).send({
+          ids: [scanRow.id],
+        });
+      const held = await confirm(partner).expect(409);
+      expect(held.body.error?.code ?? held.body.code).toBe('RECEIPT_SUGGESTION_UNAVAILABLE');
+      expect(held.text).not.toContain(ids.gift);
+      const verified = async (id: string) =>
+        (await dataSource.query('SELECT is_verified, is_duplicate FROM transactions WHERE id = $1', [id]))[0];
+      expect(await verified(scanRow.id)).toMatchObject({ is_verified: false });
+
+      // The row's owner settles it onto their own row, on the receipt page's approve too.
+      await as(owner, request(server()).post(`/receipts/${receiptId}/approve`))
+        .send({})
+        .expect(201);
+      const [settled] = await dataSource.query(
+        'SELECT transaction_id, metadata FROM receipts WHERE id = $1',
+        [receiptId],
+      );
+      expect(settled.transaction_id).toBe(ids.gift);
+      expect(settled.metadata.transactionMatch).toBeNull();
+      expect(await verified(scanRow.id)).toMatchObject({ is_duplicate: true });
+
+      // And by confirming the scan's row in Review.
+      await dataSource.query(
+        "UPDATE receipts SET transaction_id = NULL, status = 'draft' WHERE id = $1",
+        [receiptId],
+      );
+      await dataSource.query(
+        'UPDATE transactions SET is_duplicate = false, duplicate_of_id = NULL WHERE id = $1',
+        [scanRow.id],
+      );
+      await confirm(owner).expect(200);
+      expect(await verified(scanRow.id)).toMatchObject({ is_duplicate: true });
+      await dataSource.query('DELETE FROM receipts WHERE id = $1', [receiptId]);
+      await dataSource.query('DELETE FROM transactions WHERE id = $1', [scanRow.id]);
+      await dataSource.query('DELETE FROM statements WHERE id = $1', [statementId]);
+    });
+
+    it('holds a receipt back only for one private charge of its price, never for several adding up', async () => {
+      const [gift] = await dataSource.query(
+        'SELECT owner_member_id FROM transactions WHERE id = $1',
+        [ids.gift],
+      );
+      const privateRow = (amount: number, date: string) =>
+        dataSource.getRepository(Transaction).save({
+          workspaceId: owner.workspaceId,
+          transactionDate: new Date(date),
+          counterpartyName: `Private ${amount}`,
+          paymentPurpose: 'Card',
+          currency: 'EUR',
+          transactionType: TransactionType.EXPENSE,
+          amount,
+          debit: amount,
+          isPrivate: true,
+          ownerMemberId: gift.owner_member_id,
+        });
+      const receiptOf = async (amount: number) => {
+        const [{ id }] = await dataSource.query(
+          `INSERT INTO receipts
+             (user_id, workspace_id, source, subject, sender, received_at, parsed_data, status)
+           VALUES ($1, $2, 'upload', 'r.jpg', 'me', now(), $3::jsonb, 'draft')
+           RETURNING id`,
+          [
+            partner.userId,
+            owner.workspaceId,
+            JSON.stringify({ amount, currency: 'EUR', date: '2027-03-10', vendor: 'Example Market' }),
+          ],
+        );
+        await as(partner, request(server()).get(`/receipts/${id}/transaction-matches`)).expect(200);
+        return id as string;
+      };
+      const approve = (account: E2eAccount, id: string) =>
+        as(account, request(server()).post(`/receipts/${id}/approve`)).send({});
+      const rows = [
+        await privateRow(4.2, '2027-03-09'),
+        await privateRow(60.1, '2027-03-10'),
+        await privateRow(12, '2027-03-07'),
+      ];
+
+      // 4.20 + 60.10 is this receipt's price: unrelated rows, so nothing is held back.
+      const summed = await receiptOf(64.3);
+      const booked = await approve(partner, summed).expect(201);
+
+      // One charge of the price, another payee, three days off: held from who cannot read it,
+      // while its owner books the receipt as with any row too weak to suggest.
+      const single = await receiptOf(12);
+      await approve(partner, single).expect(409);
+      const own = await approve(owner, single).expect(201);
+
+      await dataSource.query('DELETE FROM receipts WHERE id = ANY($1)', [[summed, single]]);
+      await dataSource.query('DELETE FROM transactions WHERE id = ANY($1)', [
+        [...rows.map(row => row.id), booked.body.transaction.id, own.body.transaction.id],
+      ]);
+    });
+
     it('keeps the merchant out of the search box, the receipt picker and the documents list', async () => {
       const search = await both(account =>
         as(account, request(server()).get('/search?q=jewel')),
@@ -423,9 +614,181 @@ describe('Private transactions (e2e)', () => {
       const matches = await both(account =>
         as(account, request(server()).get(`/receipts/${receiptId}/transaction-matches`)),
       );
-      expect(matches.theirs.text).toContain(ids.gift);
+      // Not offered at all: an approve refuses another member's private row (#1795).
+      expect(matches.theirs.text).not.toContain(ids.gift);
       expect(named(matches.theirs)).toBe(false);
       expect(named(matches.mine)).toBe(true);
+      // The partner is told only that a suggestion exists that they cannot use, so the page does
+      // not say nothing matched; the owner is not told that at all.
+      expect(matches.theirs.body.suggestion).toBeNull();
+      expect(matches.theirs.body.suggestionUnavailable).toBe(true);
+      expect(matches.mine.body).not.toHaveProperty('suggestionUnavailable');
+      // The suggestion stored on the receipt names the owner's row; no read gives the partner its id.
+      const stored = await dataSource.query('SELECT metadata FROM receipts WHERE id = $1', [receiptId]);
+      expect(stored[0].metadata.transactionMatch.transactionIds).toContain(ids.gift);
+      const receiptReads = await both(account =>
+        as(account, request(server()).get(`/receipts/${receiptId}`)),
+      );
+      expect(receiptReads.mine.text).toContain(ids.gift);
+      expect(receiptReads.theirs.status).toBe(200);
+      expect(receiptReads.theirs.text).not.toContain(ids.gift);
+      for (const path of ['/receipts?limit=100', '/receipts/documents?limit=100']) {
+        const list = await as(partner, request(server()).get(path)).expect(200);
+        expect(list.text).toContain(receiptId);
+        expect(list.text).not.toContain(ids.gift);
+      }
+      // Nor any write's answer to the partner. Upload and scan answer only the uploader, whose own
+      // suggestion never names a row they cannot read (checked below); they pass the same filter.
+      const writes = [
+        as(partner, request(server()).patch(`/receipts/${receiptId}`)).send({
+          parsedData: { vendor: 'Shop' },
+        }),
+        as(partner, request(server()).patch(`/receipts/${receiptId}/location`)).send({
+          latitude: 52.52,
+          longitude: 13.4,
+        }),
+        as(partner, request(server()).delete(`/receipts/${receiptId}/location`)),
+      ];
+      for (const write of writes) {
+        const answer = await write;
+        expect(answer.status).toBeLessThan(300);
+        expect(answer.text).toContain(receiptId);
+        expect(answer.text).not.toContain(ids.gift);
+      }
+      const stillStored = await dataSource.query('SELECT metadata FROM receipts WHERE id = $1', [
+        receiptId,
+      ]);
+      expect(stillStored[0].metadata.transactionMatch.transactionIds).toContain(ids.gift);
+      // An approve that names no row would use that suggestion: refused without naming the row,
+      // and nothing booked, by the receipt's approve and by bulk approve alike.
+      const rowCount = async () =>
+        (
+          await dataSource.query('SELECT count(*)::int AS n FROM transactions WHERE workspace_id = $1', [
+            owner.workspaceId,
+          ])
+        )[0].n;
+      const rowsBefore = await rowCount();
+      // Even with the owner's row pending, the partner hears "unavailable", never its state.
+      await dataSource.query('UPDATE transactions SET is_pending = true WHERE id = $1', [ids.gift]);
+      const refused = await as(partner, request(server()).post(`/receipts/${receiptId}/approve`))
+        .send({})
+        .expect(409);
+      await dataSource.query('UPDATE transactions SET is_pending = false WHERE id = $1', [ids.gift]);
+      expect(refused.body.error?.code ?? refused.body.code).toBe('RECEIPT_SUGGESTION_UNAVAILABLE');
+      expect(refused.text).not.toContain(ids.gift);
+      const bulk = await as(partner, request(server()).post('/receipts/bulk-approve'))
+        .send({ receiptIds: [receiptId] })
+        .expect(201);
+      expect(bulk.body).toMatchObject({ approved: 0, failed: 1 });
+      expect(bulk.body.errors[0].error).toBe(
+        "This receipt's suggested match isn't available to you. Open the receipt to pick a bank row or book it as new",
+      );
+      expect(bulk.text).not.toContain(ids.gift);
+      expect(await rowCount()).toBe(rowsBefore);
+      const approved = await as(partner, request(server()).post(`/receipts/${receiptId}/approve`))
+        .send({ transactionId: null })
+        .expect(201);
+      expect(approved.text).toContain(receiptId);
+      expect(approved.text).not.toContain(ids.gift);
+      // The expense that approve booked is the partner's test residue, not the household's.
+      await dataSource.query(
+        "UPDATE receipts SET transaction_id = NULL, status = 'draft' WHERE id = $1",
+        [receiptId],
+      );
+      await dataSource.query('DELETE FROM transactions WHERE id = $1', [approved.body.transaction.id]);
+
+      // Approved onto the owner's private row: no answer to the partner names the row there either.
+      await dataSource.query(
+        "UPDATE receipts SET transaction_id = $2, status = 'approved' WHERE id = $1",
+        [receiptId, ids.gift],
+      );
+      const located = await as(partner, request(server()).patch(`/receipts/${receiptId}/location`))
+        .send({ latitude: 52.52, longitude: 13.4 });
+      expect(located.status).toBeLessThan(300);
+      expect(located.text).toContain(receiptId);
+      expect(located.text).not.toContain(ids.gift);
+      const again = await as(partner, request(server()).post(`/receipts/${receiptId}/approve`))
+        .send({})
+        .expect(400);
+      expect(again.text).not.toContain(ids.gift);
+      // MCP answers as its own get_receipt does: not found, without the row.
+      const partnerKey = (
+        await app.get(ApiKeysService).generate(owner.workspaceId, partner.userId, 'privacy', {
+          scopes: SCOPE_PRESETS.write as never,
+        })
+      ).key;
+      await as(owner, request(server()).patch(`/workspaces/${owner.workspaceId}`))
+        .send({ plugins: { mcp: true } })
+        .expect(200);
+      const mcpApprove = (args: Record<string, unknown>) =>
+        request(server())
+          .post('/mcp')
+          .set('x-api-key', partnerKey)
+          .set('Accept', 'application/json, text/event-stream')
+          .send({
+            jsonrpc: '2.0',
+            id: 1,
+            method: 'tools/call',
+            params: { name: 'approve_receipt', arguments: args },
+          });
+      const mcp = await mcpApprove({ id: receiptId });
+      expect(mcp.body.result?.isError).toBe(true);
+      expect(mcp.text).toContain('MCP_RECEIPT_NOT_FOUND');
+      expect(mcp.text).not.toContain(ids.gift);
+      const ownersAgain = await as(owner, request(server()).post(`/receipts/${receiptId}/approve`))
+        .send({})
+        .expect(201);
+      expect(ownersAgain.body.receipt.transactionId).toBe(ids.gift);
+      expect(await rowCount()).toBe(rowsBefore);
+      await dataSource.query(
+        "UPDATE receipts SET transaction_id = NULL, status = 'draft' WHERE id = $1",
+        [receiptId],
+      );
+      // A row the partner's MCP call books is answered, even on a receipt `get_receipt` hides
+      // from them (its statement holds the owner's private row): "not found" would invite
+      // booking the purchase again.
+      const [{ statement_id: giftStatement }] = await dataSource.query(
+        'SELECT statement_id FROM transactions WHERE id = $1',
+        [ids.gift],
+      );
+      const [{ id: onGiftStatement }] = await dataSource.query(
+        `INSERT INTO receipts
+           (user_id, workspace_id, source, subject, sender, received_at, parsed_data, status, statement_id)
+         VALUES ($1, $2, 'upload', 'probe.jpg', 'me', now(), $3::jsonb, 'draft', $4)
+         RETURNING id`,
+        [
+          owner.userId,
+          owner.workspaceId,
+          JSON.stringify({ amount: 99, currency: 'EUR', date: '2026-12-14', vendor: 'Unrelated' }),
+          giftStatement,
+        ],
+      );
+      const bookedNew = await mcpApprove({ id: onGiftStatement, transactionId: null });
+      expect(bookedNew.body.result?.isError).not.toBe(true);
+      expect(bookedNew.text).not.toContain(ids.gift);
+      const { transactionId: newRow } = JSON.parse(bookedNew.body.result.content[0].text);
+      expect(newRow).toEqual(expect.any(String));
+      expect(await rowCount()).toBe(rowsBefore + 1);
+      await dataSource.query('DELETE FROM receipts WHERE id = $1', [onGiftStatement]);
+      await dataSource.query('DELETE FROM transactions WHERE id = $1', [newRow]);
+
+      // A receipt the partner uploads never stores the owner's private row as its suggestion.
+      const [{ id: partnersReceipt }] = await dataSource.query(
+        `INSERT INTO receipts
+           (user_id, workspace_id, source, subject, sender, received_at, parsed_data, status)
+         VALUES ($1, $2, 'scan', 'probe.jpg', 'scan', now(), $3::jsonb, 'draft')
+         RETURNING id`,
+        [
+          partner.userId,
+          owner.workspaceId,
+          JSON.stringify({ amount: 70, currency: 'EUR', date: '2026-12-14', vendor: 'Shop' }),
+        ],
+      );
+      await as(owner, request(server()).get(`/receipts/${partnersReceipt}/transaction-matches`)).expect(200);
+      const partnersStored = await dataSource.query('SELECT metadata FROM receipts WHERE id = $1', [
+        partnersReceipt,
+      ]);
+      expect(partnersStored[0].metadata.transactionMatch?.transactionIds ?? []).not.toContain(ids.gift);
 
       const description = (res: request.Response) =>
         res.body.data.find((row: { id: string }) => row.id === statementId)?.transactionSummary

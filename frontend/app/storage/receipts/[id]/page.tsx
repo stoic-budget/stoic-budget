@@ -4,6 +4,7 @@ import { useParams } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import { useState } from 'react';
 import { EInvoicePanel } from '@/app/components/receipts/EInvoicePanel';
+import { useReceiptMatchCandidates } from '@/app/components/receipts/hooks/useReceiptMatchCandidates';
 import { ReceiptLocationSection } from '@/app/components/receipts/location/ReceiptLocationSection';
 import { ReceiptDateNote } from '@/app/components/receipts/ReceiptDateNote';
 import { ReceiptLinks } from '@/app/components/receipts/ReceiptLinks';
@@ -46,6 +47,8 @@ export default function ReceiptDocumentPage() {
   );
   const { saving, exportingToTable, handleApprove, handleDownload, handleExportToTable } =
     useReceiptActions(receipt, formValue, lastSavedPayloadRef);
+  // One read of the bank rows for both the match box and the header's approve.
+  const matches = useReceiptMatchCandidates(receipt);
   const [exportConfirmOpen, setExportConfirmOpen] = useState(false);
   const confirmDate = useConfirmReceiptDate(receipt, setReceipt);
 
@@ -152,12 +155,13 @@ export default function ReceiptDocumentPage() {
             exportDisabled={exportingToTable || !canExportToTable}
             onDownload={() => void handleDownload()}
             onExport={() => setExportConfirmOpen(true)}
-            onApprove={() => void handleApprove()}
+            onApprove={() => void handleApprove(matches.approveBody)}
           />
         </Box>
 
         <ReceiptTransactionMatch
           receipt={receipt}
+          matches={matches}
           categories={categories}
           saving={saving}
           onApprove={handleApprove}

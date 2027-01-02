@@ -9,6 +9,7 @@ import { SplitFormDialog } from '@/app/components/ui/split-form-dialog';
 import { TextTabs } from '@/app/components/ui/text-tabs';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { getBlobApiErrorMessage, getTranslatedApiError } from '@/app/lib/api-error';
+import { addMonthsClamped } from '@/app/lib/contracts/money/day';
 import { localToday } from '@/app/lib/local-today';
 import type { ContractInput } from '@/app/lib/query-fn-schema';
 import { useReportPreview } from '../hooks/useReportPreview';
@@ -55,11 +56,8 @@ export function ReportDialog({
   const labels = t.labels as Record<string, { value?: string } | undefined>;
   const text = (key: string, fallback: string): string => labels[key]?.value ?? fallback;
 
-  const [dateFrom, setDateFrom] = useState<string>(() => {
-    const d = new Date();
-    d.setMonth(d.getMonth() - 1);
-    return localToday(d);
-  });
+  // A month back, held to that month's last day: on 31 March, 28 February, not 3 March.
+  const [dateFrom, setDateFrom] = useState<string>(() => addMonthsClamped(localToday(), -1));
   const [dateTo, setDateTo] = useState<string>(() => localToday());
   // The clicked preset, not the one the dates match: early in a year several cover the same days.
   const [preset, setPreset] = useState<string | null>(null);

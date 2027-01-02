@@ -21,12 +21,12 @@ import { StatementParsingQueue } from '../parsing/queue/statement-parsing.queue'
 import { StatementProcessingService } from '../parsing/services/statement-processing.service';
 import { type DecimalMark, unreadFields } from './decimal-mark-answer';
 import { DroppedSampleService } from './dropped-sample.service';
+import { writeBalanceConfirmation, writeMetadata } from './helpers/statement-edit-writes';
 import { ManualExpenseService } from './manual-expense.service';
 import { clearRowsForReread, REREAD_NOT_QUEUED } from './reread-rows';
 import { ReceiptStatementService } from './services/receipt-statement.service';
 import { rereadable } from './sms-booking';
 import { ensureCanModifyStatement } from './statement-access';
-import { dateOnly } from './statement-date-only.util';
 import { StatementFilesService } from './statement-files.service';
 import { StatementListService } from './statement-list.service';
 import { StatementTrashService } from './statement-trash.service';
@@ -173,20 +173,7 @@ export class StatementsService {
         : null;
     }
 
-    if (statement.parsingDetails) {
-      statement.parsingDetails = {
-        ...statement.parsingDetails,
-        metadataExtracted: {
-          ...(statement.parsingDetails.metadataExtracted || {}),
-          balanceStart: statement.balanceStart ?? undefined,
-          balanceEnd: statement.balanceEnd ?? undefined,
-          dateFrom: dateOnly(statement.statementDateFrom),
-          dateTo: dateOnly(statement.statementDateTo),
-        },
-      };
-    }
-
-    return this.statementRepository.save(statement);
+    return writeMetadata(this.statementRepository, statement);
   }
 
   async attachFile(
@@ -290,7 +277,7 @@ export class StatementsService {
       },
     };
 
-    const saved = await this.statementRepository.save(statement);
+    const saved = await writeBalanceConfirmation(this.statementRepository, statement);
 
     await this.auditService.createEvent({
       workspaceId,

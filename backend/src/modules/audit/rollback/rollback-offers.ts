@@ -12,6 +12,7 @@ import {
   undoTrail,
 } from '../../transactions/helpers/transaction-undo-update';
 import { type Asker, rollbackForWorkspaceRoles } from './rollback-guards';
+import { openStatementTrashes } from './undo-statement-trash';
 import { holdsWhatItLeft, writableWorkspaceFields } from './workspace-rollback';
 
 type Snapshot = Record<string, unknown>;
@@ -209,6 +210,7 @@ export async function withRollbackOffers(
     ? events.filter(event => event.isUndoable && event.workspaceId === asker.workspaceId)
     : [];
   const facts = await factsFor(manager, asker.workspaceId, candidates);
+  const trashes = await openStatementTrashes(manager, asker.workspaceId, candidates);
   const asked = new Set(candidates);
   return events.map(event => {
     let canRollBack = false;
@@ -218,7 +220,10 @@ export async function withRollbackOffers(
       } else if (event.entityType === EntityType.WORKSPACE) {
         canRollBack = workspaceOffer(event, asker, manager);
       } else {
-        canRollBack = asker.serverAdmin;
+        // A statement's trash only while the statement is still in that trash.
+        const trash =
+          event.entityType === EntityType.STATEMENT && event.action === AuditAction.DELETE;
+        canRollBack = asker.serverAdmin && (!trash || trashes.has(event.id));
       }
     }
     return Object.assign(event, { canRollBack });

@@ -97,6 +97,21 @@ describe('ReportDialog', () => {
     expect(screen.getByRole('dialog', { name: 'Report' })).toBeInTheDocument();
   });
 
+  it('starts a month back on the last day of a long month, not in the same month', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    // 31 March: a month back is 28 February; setMonth rolls "31 February" on to 3 March.
+    vi.setSystemTime(new Date(2027, 2, 31, 12, 0, 0));
+    try {
+      const { onGenerate } = open();
+      generate();
+      expect(onGenerate).toHaveBeenCalledWith(
+        expect.objectContaining({ dateFrom: '2027-02-28', dateTo: '2027-03-31' }),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('hides the period for a snapshot and asks for no preview without one', () => {
     open({ period: 'none', preview: false, hint: 'A snapshot of today' });
 

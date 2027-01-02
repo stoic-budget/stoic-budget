@@ -15,7 +15,6 @@ import { appError } from '../../common/errors/app-error';
 import type { CaptureLocation } from '../../common/utils/capture-location.util';
 import { normalizePagination } from '../../common/utils/pagination.util';
 import { taxLockedConflict } from '../../common/utils/tax-lock.util';
-import { canReadPrivate } from '../../common/utils/transaction-privacy.util';
 import { assertWorkspaceOwned } from '../../common/utils/workspace-refs.util';
 import type { ReceiptsQuery } from '../../contracts';
 import {
@@ -45,11 +44,7 @@ import { TransactionAttachmentsService } from '../transactions/services/transact
 import { TransactionDeleteService } from '../transactions/services/transaction-delete.service';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { bookedRowUpdate } from './booked-row-update';
-import {
-  attachReceiptCategories,
-  type ReceiptWithCategory,
-} from './helpers/attach-receipt-categories';
-import { attachTarget } from './helpers/attach-target';
+import { attachableRow } from './helpers/attachable-row';
 import {
   attachedReceiptEdits,
   attachedRowRead,
@@ -58,6 +53,8 @@ import {
 } from './helpers/attached-row';
 import { scanTransactionUpdate, updateBookedRow, withLedgerSides } from './helpers/booked-row';
 import { changedFields } from './helpers/changed-fields';
+import { receiptsAsSeen } from './helpers/readable-match';
+import { approveChoice } from './helpers/receipt-for-approve';
 import { receiptTransactionFields, withFormEdits } from './helpers/receipt-transaction-fields';
 import { findScanTransaction, saveReceipt } from './helpers/scan-transaction';
 import { announceReceiptApproval, approvalAnswer } from './receipt-approval-events';
@@ -210,7 +207,7 @@ export class ReceiptsService {
       take: limit,
     });
 
-    return { data: await this.withCategories(data, workspaceId), total, page, limit };
+    return { data: await this.asSeen(data, workspaceId, viewerMemberId), total, page, limit };
   }
 
   async findOne(
@@ -224,7 +221,7 @@ export class ReceiptsService {
     if (!receipt) {
       return null;
     }
-    const [withCategory] = await this.withCategories([receipt], workspaceId);
+    const [withCategory] = await this.asSeen([receipt], workspaceId, viewerMemberId);
     // Whether the row it documents is split by its items, so the page offers undo.
     const transaction = receipt.transactionId
       ? await this.transactionRepository.findOne({
@@ -239,8 +236,10 @@ export class ReceiptsService {
     });
   }
 
-  private withCategories(receipts: Receipt[], workspaceId: string): Promise<ReceiptWithCategory[]> {
-    return attachReceiptCategories(receipts, this.categoryRepository, workspaceId);
+  /** With the category looked up, and no suggestion naming a row the viewer cannot read. */
+  private asSeen(receipts: Receipt[], workspaceId: string, viewer: string | null) {
+    const repos = { categories: this.categoryRepository, transactions: this.transactionRepository };
+    return receiptsAsSeen(receipts, repos, workspaceId, viewer);
   }
 
   async update(
@@ -495,13 +494,11 @@ export class ReceiptsService {
       receipt => this.buildTransactionFromReceipt(receipt, workspaceId, workspaceCurrency),
       { ...options, userId },
     );
-    if (!result) {
-      return null;
-    }
+    if (!result) return null;
     if (result.created || result.attached) {
       await this.recordAudit(this.approveEvent(result, userId, workspaceId));
     }
-    return approvalAnswer(result);
+    return { ...approvalAnswer(result), created: result.created };
   }
 
   /**
@@ -559,13 +556,11 @@ export class ReceiptsService {
       // Attach to the bank row the receipt documents (the suggestion, or the
       // one the user picked) instead of booking the expense a second time.
       // `attachTo: null` is the explicit "no, this is a new expense".
-      const attachTo = attachTarget(options.attachTo, receipt, scanTransaction);
+      const { asked, attachTo } = await approveChoice(manager, receipt, options, scanTransaction);
       if (attachTo) {
-        const target = await transactions.findOne({ where: { id: attachTo, workspaceId } });
-        // Another member's private row is not found here either: its category is its owner's.
-        if (!(target && canReadPrivate(target, options.viewerMemberId ?? null))) {
-          throw new NotFoundException(appError('RECEIPT_ATTACH_TARGET_NOT_FOUND'));
-        }
+        const found = await transactions.findOne({ where: { id: attachTo, workspaceId } });
+        // Another member's private row is not found; a row picked by hand the picker never offers is refused.
+        const target = await attachableRow(manager, found, asked, options);
         const taken = await receipts.findOne({
           where: { transactionId: attachTo, workspaceId },
           select: { id: true },

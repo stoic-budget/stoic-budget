@@ -5,6 +5,7 @@ import { assertFound } from '../../common/utils/assert-found.util';
 import { flowsSql, incomeSideSql } from '../../common/utils/counted-transactions.util';
 import { clockDate } from '../../common/utils/workspace-clock.util';
 import { type PayPeriodContext, periodOf } from '../../contracts';
+import { amountScaleOf } from '../../contracts/common/currency-minor-units';
 import { Goal } from '../../entities';
 import { Transaction } from '../../entities/transaction.entity';
 import { DAY_SQL } from '../exchange-rates/day-converter';
@@ -59,7 +60,12 @@ export class GoalPaceService {
     const payPeriod = await this.payPeriods?.contextFor(workspaceId);
     const target = plan.target.declared ?? 0;
     const rate = target / (toNumber(goal.targetAmount) || 1);
-    const payment = { target, unit: rate * smallestPayment(goal.currency) };
+    const payment = {
+      target,
+      unit: rate * smallestPayment(goal.currency),
+      step: 10 ** -amountScaleOf(plan.currency),
+      converted: goal.currency !== plan.currency,
+    };
     const evidence = await this.evidence(goal, now, payment, payPeriod);
     return {
       plan,
@@ -71,7 +77,7 @@ export class GoalPaceService {
   private async evidence(
     goal: Goal,
     now: Date,
-    payment: Pick<PaymentRounding, 'target' | 'unit'>,
+    payment: Pick<PaymentRounding, 'target' | 'unit' | 'step' | 'converted'>,
     payPeriod?: PayPeriodContext,
   ): Promise<GoalPaceEvidence> {
     const { workspaceId } = goal;
