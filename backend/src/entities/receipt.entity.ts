@@ -144,6 +144,8 @@ export class Receipt {
       score: number;
       computedAt: string;
     } | null;
+    /** The best match is a private row the uploader cannot read: no id is kept, only this (#1795). */
+    transactionMatchWithheld?: boolean;
     /**
      * Raw point captured with the photo, kept apart from the resolved location
      * so a reset to automatic can recompute without the upload request.
