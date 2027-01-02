@@ -97,9 +97,10 @@ const plain = (text: string, cyrillic: boolean) =>
  * The text reader's total words count too: a list that misses one stops at the sum above it. They
  * are weaker, as they also head a price, a count of goods or the money handed over.
  */
-function markClosingTotals(lines: Line[]): Line[] {
+function markClosingTotals(lines: Line[], rows: Row[]): Line[] {
+  // Several figures on a row are the sums of a VAT table, printed below the total.
   const total = lines
-    .map(l => l.total && !l.tax && !l.discount && l.last !== undefined)
+    .map((l, i) => l.total && !l.tax && !l.discount && !l.payment && rows[i].money.length === 1)
     .lastIndexOf(true);
   const paidPart = lines.findIndex(l => W.PAID_PART.test(l.text) && (l.amount ?? 0) < 0);
   lines.forEach((l, i) => {
@@ -169,5 +170,5 @@ export function toLines(rows: Row[]): Line[] {
       heading: W.HEADING.test(r.text),
     };
   });
-  return markClosingTotals(lines);
+  return markClosingTotals(lines, rows);
 }

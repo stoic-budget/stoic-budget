@@ -13,7 +13,7 @@ export const SUBTOTAL = word(
 );
 export const SUBTOTAL_CJK = /小\s?計|小计/u;
 export const TAX = word(
-  'vat|tax|mwst|ptu|iva|tva|btw|ндс|пдв|ддс|moms|pdv|ddv|dph|gst|hst|pst|alv|vsk|mva|sprzeda|kwota|steuer|מע.{0,2}מ|חייב',
+  'vat|tax|mwst|ptu|iva|tva|btw|ндс|пдв|ддс|moms|pdv|ddv|dph|gst|hst|pst|ust(?!\\p{L})|alv|vsk|mva|sprzeda|kwota|steuer|מע.{0,2}מ|חייב',
 );
 export const TAX_CJK = /外税|内税|税额|消費税|対象/u;
 export const DISCOUNT = word(
@@ -33,9 +33,9 @@ export const PAYMENT = word(
 export const PAYMENT_CJK = /クレジット|お預|お釣|現金|支付|找零/u;
 /** Cash given back, on a row of its own: "Change due 10.00". */
 export const CHANGE =
-  /^\P{L}*(?:change|rückgeld|wisselgeld|resto|rendu|cambio|troco|reszta|решта|сдача|ресто|עודף)(?!\p{L})|お釣|找零/iu;
+  /^\P{L}*(?:(?:your )?change|rückgeld|wechselgeld|zurück|wisselgeld|resto|rendu|cambio(?! de )|troco|reszta|решта|сдача|ресто|עודף)(?!\p{L})|お釣|找零/iu;
 /** Points or a gift card that pay a part of the total. */
-export const PAID_PART = word('points|punkt|punten|gift ?card|geschenkkarte|cadeaukaart');
+export const PAID_PART = word('points|punkt|punten|payback|gift ?card|geschenkkarte|cadeaukaart');
 /** "Gesamt" is the total only where it opens the row: "Artikel gesamt 2" counts goods. */
 export const GESAMT = /(?<!\p{L})gesamt(?:preis)?(?!\p{L})/iu;
 export const GESAMT_FIRST = /^\P{L}*gesamt(?:preis)?(?!\p{L})/iu;
