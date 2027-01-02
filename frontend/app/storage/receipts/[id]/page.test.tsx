@@ -24,6 +24,7 @@ const apiMocks = vi.hoisted(() => ({
   mockApiGet: vi.fn(),
   mockApiPatch: vi.fn(),
   mockApiPost: vi.fn(),
+  mockTransactionMatches: vi.fn(),
 }));
 
 const routerMocks = vi.hoisted(() => ({
@@ -60,6 +61,8 @@ vi.mock('@/app/lib/api', async () => {
     },
     receiptsApi: {
       approveReceipt: apiMocks.mockApiPost,
+      // No bank row near any receipt here, unless a test says otherwise: the page offers none to pick.
+      transactionMatches: apiMocks.mockTransactionMatches,
     },
     apiBaseUrl: 'http://localhost:3000',
   };
@@ -187,6 +190,8 @@ describe('ReceiptDocumentPage', () => {
     apiMocks.mockApiGet.mockReset();
     apiMocks.mockApiPatch.mockReset();
     apiMocks.mockApiPost.mockReset();
+    apiMocks.mockTransactionMatches.mockReset();
+    apiMocks.mockTransactionMatches.mockResolvedValue({ suggestion: null, data: [] });
     vi.mocked(toast.error).mockReset();
     vi.mocked(toast.success).mockReset();
     vi.stubGlobal('fetch', vi.fn());
@@ -655,7 +660,8 @@ describe('ReceiptDocumentPage', () => {
       approveButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
 
-    expect(apiMocks.mockApiPost).toHaveBeenCalledWith('receipt-1', {});
+    // No bank row near it, so the rows are offered and "Approve receipt" books a new one (#1795).
+    expect(apiMocks.mockApiPost).toHaveBeenCalledWith('receipt-1', { transactionId: null });
     expect(routerMocks.push).toHaveBeenCalledWith('/statements/submit');
   });
 
@@ -1046,7 +1052,8 @@ describe('ReceiptDocumentPage', () => {
       approveButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
 
-    expect(apiMocks.mockApiPost).toHaveBeenCalledWith('receipt-1', {});
+    // No bank row near it, so the rows are offered and "Approve receipt" books a new one (#1795).
+    expect(apiMocks.mockApiPost).toHaveBeenCalledWith('receipt-1', { transactionId: null });
     expect(routerMocks.push).toHaveBeenCalledWith('/review');
   });
 
@@ -1671,6 +1678,68 @@ describe('ReceiptDocumentPage', () => {
       await clickButton('Approve');
 
       expect(toast.error).toHaveBeenCalledTimes(1);
+      expect(routerMocks.push).not.toHaveBeenCalled();
+    });
+
+    it("shows the server's reason when it refuses the approve (#1795)", async () => {
+      await open();
+      apiMocks.mockApiPatch.mockResolvedValue({ data: {} });
+      const reason = 'Another receipt is already attached to that transaction';
+      apiMocks.mockApiPost.mockRejectedValue({
+        isAxiosError: true,
+        message: 'Request failed with status code 409',
+        response: { status: 409, data: { error: { code: 'RECEIPT_TRANSACTION_TAKEN', message: reason } } },
+      });
+
+      await clickButton('Approve');
+
+      await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith(reason));
+      expect(routerMocks.push).not.toHaveBeenCalled();
+    });
+
+    it("leaves the row to the server when the bank rows could not load, and shows why it refused (#1795)", async () => {
+      apiMocks.mockTransactionMatches.mockRejectedValue(new Error('offline'));
+      await open();
+      apiMocks.mockApiPatch.mockResolvedValue({ data: {} });
+      const reason =
+        "The suggested bank transaction can't take this receipt any more. Open the receipt to pick a bank row or book it as new";
+      apiMocks.mockApiPost.mockRejectedValue({
+        isAxiosError: true,
+        message: 'Request failed with status code 409',
+        response: { status: 409, data: { error: { code: 'RECEIPT_SUGGESTION_STALE', message: reason } } },
+      });
+
+      await clickButton('Approve');
+
+      // No row named: the server checks its stored suggestion as it checks a picked row.
+      expect(apiMocks.mockApiPost).toHaveBeenCalledWith('receipt-1', {});
+      await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith(reason));
+      expect(routerMocks.push).not.toHaveBeenCalled();
+    });
+
+    it("never books new from the header for a member whose suggestion they may not read (#1795)", async () => {
+      apiMocks.mockTransactionMatches.mockResolvedValue({
+        suggestion: null,
+        suggestionUnavailable: true,
+        data: [],
+      });
+      await open();
+      apiMocks.mockApiPatch.mockResolvedValue({ data: {} });
+      const reason =
+        "This receipt's suggested match isn't available to you. Open the receipt to pick a bank row or book it as new";
+      apiMocks.mockApiPost.mockRejectedValue({
+        isAxiosError: true,
+        message: 'Request failed with status code 409',
+        response: {
+          status: 409,
+          data: { error: { code: 'RECEIPT_SUGGESTION_UNAVAILABLE', message: reason } },
+        },
+      });
+
+      await clickButton('Approve receipt');
+
+      expect(apiMocks.mockApiPost).toHaveBeenCalledWith('receipt-1', {});
+      await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith(reason));
       expect(routerMocks.push).not.toHaveBeenCalled();
     });
 

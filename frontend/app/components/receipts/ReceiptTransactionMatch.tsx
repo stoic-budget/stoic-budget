@@ -8,25 +8,29 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { CategoryPickerField } from '@/app/components/categories/CategoryPickerField';
 import { PRIVATE_CLASS, PrivateAmount } from '@/app/components/ui/private-amount';
+import { useCurrencyDisplay } from '@/app/contexts/CurrencyDisplayContext';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import apiClient, {
-  type ReceiptMatchCandidate,
   type ReceiptRecord,
   type ReceiptSplitSuggestion,
   receiptsApi,
 } from '@/app/lib/api';
+import { rowCurrency } from '@/app/lib/currency';
 import { formatMoney } from '@/app/lib/format-money';
 import { invalidateFinancialData } from '@/app/lib/invalidate-document-lists';
 import { getCategoryDisplayName } from '@/app/lib/statement-categories';
-import { usePayeeName } from '@/app/lib/use-payee-name';
-import { formatStoredDate } from '@/app/lib/user-format-store';
 import { tokens } from '@/lib/theme-tokens';
 import { previewParts } from './helpers/receipt-split-groups';
 import { refusalText } from './helpers/refused-by-server';
+import type { ReceiptMatches } from './hooks/useReceiptMatchCandidates';
+import { ReceiptMatchBox } from './ReceiptMatchBox';
+import { ReceiptRowPicker } from './ReceiptRowPicker';
 import type { ReceiptCategoryOption } from './receipt-types';
 
 interface Props {
   receipt: ReceiptRecord;
+  /** The bank rows near it and the suggestion, as `useReceiptMatchCandidates` reads them for the page. */
+  matches: ReceiptMatches;
   /** The workspace's categories, for moving a line to another one before the split. */
   categories: ReceiptCategoryOption[];
   saving: boolean;
@@ -43,15 +47,15 @@ interface Props {
  */
 export function ReceiptTransactionMatch({
   receipt,
+  matches,
   categories,
   saving,
   onApprove,
   onChanged,
 }: Props) {
   const t = useIntlayer('receiptDocumentPage');
-  const payeeName = usePayeeName();
   const { locale: appLocale } = useLocale();
-  const [candidates, setCandidates] = useState<ReceiptMatchCandidate[]>([]);
+  const { workspaceCurrency } = useCurrencyDisplay();
   const [suggestion, setSuggestion] = useState<ReceiptSplitSuggestion | null>(null);
   // The suggestion's lines as the user corrects them.
   const [items, setItems] = useState<ReceiptSplitSuggestion['items']>([]);
@@ -61,27 +65,11 @@ export function ReceiptTransactionMatch({
     setSplit(Boolean(receipt.transactionSplit));
   }, [receipt.transactionSplit]);
   const [busy, setBusy] = useState(false);
-  const match = receipt.metadata?.transactionMatch ?? null;
   const approved = receipt.status === 'approved' && Boolean(receipt.transactionId);
-  const lineItems = (receipt.parsedData?.lineItems ?? []).filter(item => item.amount > 0);
+  const parsed = receipt.parsedData;
+  const { match, candidates, nearby, loaded } = matches;
+  const lineItems = (parsed?.lineItems ?? []).filter(item => item.amount > 0);
   const locale = typeof navigator === 'undefined' ? 'en' : navigator.language;
-
-  useEffect(() => {
-    if (approved || !match) {
-      setCandidates([]);
-      return;
-    }
-    let active = true;
-    receiptsApi
-      .transactionMatches(receipt.id)
-      .then(result => {
-        if (active) setCandidates(result.data.filter(row => match.transactionIds.includes(row.id)));
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [receipt.id, approved, match]);
 
   const parts = useMemo(() => previewParts(items, suggestion), [items, suggestion]);
   const categoryName = (id: string | null): string => {
@@ -144,7 +132,19 @@ export function ReceiptTransactionMatch({
     setBusy(false);
   }, [receipt.transactionId, onChanged, t.splitUndone.value, t.splitFailed.value]);
 
-  if (!(approved || match)) return null;
+  if (!(approved || match)) {
+    if (!loaded) return null;
+    return (
+      <ReceiptRowPicker
+        parsed={parsed}
+        candidates={nearby}
+        saving={saving}
+        unavailable={matches.unavailable}
+        onPick={transactionId => void onApprove({ transactionId })}
+        onBookNew={() => void onApprove({ transactionId: null })}
+      />
+    );
+  }
   if (approved && lineItems.length < 2) return null;
 
   return (
@@ -160,47 +160,12 @@ export function ReceiptTransactionMatch({
       }}
     >
       {!approved && match && (
-        <>
-          <Typography variant="subtitle2">
-            {match.kind === 'multi' ? t.matchMulti.value : t.matchTitle.value}
-          </Typography>
-          <Typography
-            variant="caption"
-            sx={{
-              color: 'text.secondary',
-            }}
-          >
-            {t.matchHelp.value}
-          </Typography>
-          {candidates.map(row => (
-            <Typography key={row.id} variant="body2">
-              {formatStoredDate(row.transactionDate.slice(0, 10))} ·{' '}
-              {payeeName(row.counterpartyName)} ·{' '}
-              <PrivateAmount>{formatMoney(row.amount, row.currency, locale)}</PrivateAmount>
-            </Typography>
-          ))}
-          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-            <Button
-              size="small"
-              variant="contained"
-              disabled={saving}
-              // The row on screen, not whatever the suggestion says by the time of the click.
-              onClick={() =>
-                void onApprove(candidates[0] ? { transactionId: candidates[0].id } : {})
-              }
-            >
-              {t.approveAttach.value}
-            </Button>
-            <Button
-              size="small"
-              variant="outlined"
-              disabled={saving}
-              onClick={() => void onApprove({ transactionId: null })}
-            >
-              {t.approveNew.value}
-            </Button>
-          </Box>
-        </>
+        <ReceiptMatchBox
+          match={match}
+          candidates={candidates}
+          saving={saving}
+          onApprove={onApprove}
+        />
       )}
 
       {approved &&
@@ -253,7 +218,12 @@ export function ReceiptTransactionMatch({
                     className={PRIVATE_CLASS}
                     sx={{ fontVariantNumeric: 'tabular-nums' }}
                   >
-                    {formatMoney(item.amount, suggestion.currency, locale)}
+                    {/* A line is the receipt's figure, in the receipt's currency; the parts are the bank row's. */}
+                    {formatMoney(
+                      item.amount,
+                      rowCurrency(parsed?.currency, workspaceCurrency),
+                      locale,
+                    )}
                   </Typography>
                   <CategoryPickerField
                     size="small"

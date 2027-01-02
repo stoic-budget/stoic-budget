@@ -23,6 +23,7 @@ import type { User } from '../../entities';
 import { StatementStage } from '../../entities/statement.entity';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { ReceiptsService } from './receipts.service';
+import { ReceiptMatchService } from './services/receipt-match.service';
 import { ReceiptStageService } from './services/receipt-stage.service';
 
 /** Moving receipts through the review stages and booking them as transactions. */
@@ -31,6 +32,7 @@ export class ReceiptApprovalsController {
   constructor(
     private readonly receiptsService: ReceiptsService,
     private readonly receiptStageService: ReceiptStageService,
+    private readonly receiptMatchService: ReceiptMatchService,
   ) {}
 
   @Post('stage')
@@ -68,7 +70,15 @@ export class ReceiptApprovalsController {
     if (!result) {
       throw new BadRequestException(appError('RECEIPT_NOT_FOUND'));
     }
-    return result;
+    const receipt = await this.receiptMatchService.seenBy(result.receipt, selfMemberId);
+    // The receipt's row is another member's private row: no answer names it. Approved onto it
+    // before (this call attached and booked nothing), the receipt is not found, as when reading it.
+    const hidden = Boolean(result.receipt.transactionId) && !receipt.transactionId;
+    if (hidden && !(result.attached || result.created)) {
+      throw new BadRequestException(appError('RECEIPT_NOT_FOUND'));
+    }
+    const { attached, rowHeld } = result;
+    return { receipt, transaction: hidden ? null : result.transaction, attached, rowHeld };
   }
 
   @Post('bulk-approve')
