@@ -191,7 +191,7 @@ function parseAnswer(bytes: Buffer): Answer | null {
 }
 
 /** The most memory a running process has held, from /proc where there is one. */
-function peakMemoryKbOf(pid: number | undefined): number | null {
+export function peakMemoryKbOf(pid: number | undefined): number | null {
   try {
     const status = readFileSync(`/proc/${pid}/status`, 'utf8');
     const peak = /^VmHWM:\s+(\d+) kB/m.exec(status);

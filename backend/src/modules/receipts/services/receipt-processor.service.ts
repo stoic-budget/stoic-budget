@@ -10,6 +10,7 @@ import { Receipt, ReceiptJobStatus, ReceiptProcessingJob, ReceiptStatus } from '
 import { readEInvoice } from '../../e-invoices/einvoice-reader';
 import { parsedDocumentOf, summarizeEInvoice } from '../../e-invoices/einvoice-summary';
 import type { ReceiptNeedsReviewEvent } from '../../notifications/events/notification-events';
+import { NOT_READ_NOTE } from '../../parsing/helpers/scan-reading-notes.helper';
 import { UniversalExtractorService } from '../../parsing/services/universal-extractor.service';
 import { ReceiptCategoryService } from './receipt-category.service';
 import { ReceiptDuplicateService } from './receipt-duplicate.service';
@@ -75,7 +76,12 @@ export class ReceiptProcessorService {
       const fileBuffer = await fs.readFile(filePath);
       const mimeType = receipt.metadata?.attachments?.[0]?.mimeType || 'application/octet-stream';
       const isPdf = mimeType === 'application/pdf' || filePath.toLowerCase().endsWith('.pdf');
-      const ocrLanguages = this.resolveOcrLanguages(receipt.language, job.payload.historyId);
+      const context = {
+        fileNameHint: receipt.subject,
+        ocrLanguages: this.resolveOcrLanguages(receipt.language, job.payload.historyId),
+        // Taken for a statement, a photographed receipt with a total would be booked as income.
+        scanType: 'receipt' as const,
+      };
 
       job.progress = 35;
       await this.jobRepository.save(job);
@@ -86,14 +92,8 @@ export class ReceiptProcessorService {
       const parsed = einvoice
         ? parsedDocumentOf(einvoice.invoice)
         : isPdf
-          ? await this.extractor.extractFromPdf(fileBuffer, {
-              fileNameHint: receipt.subject,
-              ocrLanguages,
-            })
-          : await this.extractor.extractFromImage(fileBuffer, mimeType, {
-              fileNameHint: receipt.subject,
-              ocrLanguages,
-            });
+          ? await this.extractor.extractFromPdf(fileBuffer, context)
+          : await this.extractor.extractFromImage(fileBuffer, mimeType, context);
 
       job.progress = 70;
       await this.jobRepository.save(job);
@@ -108,6 +108,7 @@ export class ReceiptProcessorService {
         taxRate: parsed.taxRate,
         subtotal: parsed.subtotal,
         lineItems: parsed.lineItems,
+        ...(parsed.draftLineItems?.length ? { draftLineItems: parsed.draftLineItems } : {}),
         transactionType: parsed.transactionType,
         confidence: parsed.confidence,
         validationIssues: parsed.validationIssues,
@@ -148,10 +149,12 @@ export class ReceiptProcessorService {
 
       const savedReceipt = await this.receiptRepository.save(receipt);
 
-      job.status = ReceiptJobStatus.COMPLETED;
+      // Kept for a person to fill in, with the note saying so; the reading itself failed.
+      const notRead = parsed.validationIssues.includes(NOT_READ_NOTE);
+      job.status = notRead ? ReceiptJobStatus.FAILED : ReceiptJobStatus.COMPLETED;
       job.progress = 100;
       job.result = { receiptId: savedReceipt.id };
-      job.error = null;
+      job.error = notRead ? 'The receipt could not be read' : null;
       await this.jobRepository.save(job);
 
       if (reviewReasons.length > 0) {

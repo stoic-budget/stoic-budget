@@ -17,6 +17,13 @@ const PAGE_TEXT: Record<number, string> = {
   1: 'ACME Store\n18.11.2026\nWireless Buds 40.00\nCharging Case 10.00',
   2: 'Gift wrap 5.00\nTOTAL 55.00 USD',
 };
+/** A scan of one page, and one OCR makes nothing of. */
+const ONE_PAGE = { 1: `${PAGE_TEXT[1]}\nTOTAL 50.00 USD` };
+const UNREADABLE = {};
+/** What OCR reads on each page. */
+let pages: Record<number, string> = PAGE_TEXT;
+/** What a person does while a page is being read. */
+let meanwhile = async (): Promise<void> => undefined;
 const PAGE_COUNT = 8;
 const NOTE = `scan_pages_not_read:${OcrService.MAX_SCANNED_PDF_PAGES}:${PAGE_COUNT}`;
 
@@ -39,8 +46,9 @@ describe('a long scanned receipt says which pages were read', () => {
     // OCR itself is not under test: each page reads as its invented text.
     vi.spyOn(moduleFixture.get(OcrService), 'extractTextFromImage').mockImplementation(
       async image => {
+        await meanwhile();
         const page = Number(/^page-(\d+)$/.exec(image.toString())?.[1]);
-        const text = PAGE_TEXT[page] ?? '';
+        const text = pages[page] ?? '';
         return { text, confidence: text ? 0.9 : 0, language: 'eng', preprocessed: true };
       },
     );
@@ -87,5 +95,101 @@ describe('a long scanned receipt says which pages were read', () => {
     await auth(api().post(`/statements/${statementId}/recheck`)).expect(200);
     const rechecked = await auth(api().get(`/statements/${statementId}`)).expect(200);
     expect((rechecked.body.data ?? rechecked.body).parsingDetails.warnings).toContain(NOTE);
+  });
+
+  /** Uploads one file again and again. */
+  async function scanOf(filename: string, width: number) {
+    const pdf = await PDFDocument.create();
+    pdf.addPage([300, 400]).drawRectangle({ x: 20, y: 20, width, height: 50 });
+    const bytes = Buffer.from(await pdf.save());
+    return async () => {
+      const answer = await auth(api().post('/statements/upload-receipt'))
+        .attach('files', bytes, { filename, contentType: 'application/pdf' })
+        .expect(201);
+      const id: string = answer.body.data[0].id;
+      const receipts = await dataSource.query(
+        'SELECT id, parsed_data FROM receipts WHERE statement_id = $1 AND deleted_at IS NULL',
+        [id],
+      );
+      expect(receipts).toHaveLength(1);
+      return { id, receipt: receipts[0], alreadyFiled: answer.body.alreadyFiled ?? [] };
+    };
+  }
+  const liveReceipts = async () =>
+    (
+      await dataSource.query(
+        'SELECT id FROM receipts WHERE workspace_id = $1 AND deleted_at IS NULL',
+        [workspaceId],
+      )
+    ).length;
+
+  it('reads a scan that could not be read again when its file is uploaded again', async () => {
+    const upload = await scanOf('again.pdf', 50);
+
+    pages = UNREADABLE;
+    const unread = await upload();
+    expect(unread.receipt.parsed_data.validationIssues).toContain('scan_not_read');
+    expect(await upload()).toMatchObject({ id: unread.id, alreadyFiled: [unread.id] });
+
+    pages = ONE_PAGE;
+    const read = await upload();
+    expect(read.id).not.toBe(unread.id);
+    expect(read.alreadyFiled).toEqual([]);
+    expect(read.receipt.parsed_data).toMatchObject({ amount: 50, currency: 'USD' });
+    expect((await upload()).id).toBe(read.id);
+
+    // The unread document waits in the trash, and only the read one is live.
+    const live = await dataSource.query(
+      'SELECT id FROM statements WHERE workspace_id = $1 AND file_name = $2 AND deleted_at IS NULL',
+      [workspaceId, 'again.pdf'],
+    );
+    expect(live).toEqual([{ id: read.id }]);
+    const [old] = await dataSource.query(
+      'SELECT deleted_at FROM receipts WHERE statement_id = $1',
+      [unread.id],
+    );
+    expect(old.deleted_at).not.toBeNull();
+  });
+
+  it.each([
+    [
+      'filled in and approved',
+      60,
+      async ({ receipt }: { receipt: { id: string } }) => {
+        const parsedData = { amount: 49.5, currency: 'USD', date: '2026-11-18', vendor: 'ACME' };
+        await auth(api().patch(`/receipts/${receipt.id}`)).send({ parsedData }).expect(200);
+        await auth(api().post(`/receipts/${receipt.id}/approve`)).send({}).expect(({ status }) => expect(status).toBeLessThan(300));
+      },
+    ],
+    [
+      'given a row by hand',
+      70,
+      async ({ id }: { id: string }) => {
+        await auth(api().post(`/statements/${id}/rows`))
+          .send({ transactionDate: '2026-11-18', counterpartyName: 'ACME', amount: -49.5 })
+          .expect(200);
+      },
+    ],
+  ])('keeps an unread document that is %s while its file is read again', async (_case, width, work) => {
+    const upload = await scanOf(`meanwhile-${width}.pdf`, width);
+    pages = UNREADABLE;
+    const unread = await upload();
+    const before = await liveReceipts();
+
+    pages = ONE_PAGE;
+    let pending = true;
+    meanwhile = async () => {
+      if (pending) {
+        await work(unread);
+        pending = false;
+      }
+    };
+    const again = await upload();
+
+    expect(pending).toBe(false);
+    expect(again.id).toBe(unread.id);
+    expect(await liveReceipts()).toBe(before);
+    // And the next time it is not read at all.
+    expect((await upload()).id).toBe(unread.id);
   });
 });

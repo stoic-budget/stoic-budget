@@ -80,6 +80,19 @@ describe('ReceiptSplitService', () => {
     expect((await byLine(true).suggest('r1', 'w1')).splittable).toBe(false);
   });
 
+  it('offers no split by lines read off a photo that nobody confirmed', async () => {
+    const { service, receiptRepository } = setup();
+    const { lineItems, ...parsedData } = receipt.parsedData;
+    receiptRepository.findOne.mockResolvedValue({
+      ...receipt,
+      parsedData: { ...parsedData, lineItems: [], draftLineItems: lineItems },
+    } as never);
+
+    await expect(service.suggest('r1', 'w1')).rejects.toThrow(
+      'The receipt needs at least two line items',
+    );
+  });
+
   it('says a split transaction is split', async () => {
     const { service } = setup({ splitGroupId: 'g1' });
 

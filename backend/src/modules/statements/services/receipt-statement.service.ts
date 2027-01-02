@@ -20,7 +20,7 @@ import { todayInZone } from '../../../common/utils/workspace-time-zone.util';
 import { Category, WorkspaceMember } from '../../../entities';
 import { ActorType, AuditAction, EntityType, Severity } from '../../../entities/audit-event.entity';
 import { ReceiptStatus } from '../../../entities/receipt.entity';
-import { BankName, FileType, Statement, StatementStatus } from '../../../entities/statement.entity';
+import { FileType, Statement, StatementStatus } from '../../../entities/statement.entity';
 import { TaxRate } from '../../../entities/tax-rate.entity';
 import { Transaction, TransactionType } from '../../../entities/transaction.entity';
 import { User } from '../../../entities/user.entity';
@@ -34,7 +34,9 @@ import { partyOf } from '../../tax/assignment-party';
 import { assignmentAmount, TaxAssignmentService } from '../../tax/tax-assignment.service';
 import { WorkspaceCurrencyService } from '../../workspaces/workspace-currency.service';
 import { normalizePositiveAmount, receiptIssuesOf } from './receipt-amount.util';
+import { bankOfVendor } from './receipt-bank.util';
 import { receiptScanFailure } from './receipt-scan-failure';
+import { isUnread, isUntouched, unreadReceiptOf } from './unread-scan.util';
 
 @Injectable()
 export class ReceiptStatementService {
@@ -138,23 +140,6 @@ export class ReceiptStatementService {
     });
   }
 
-  private static readonly VENDOR_TO_BANK: { pattern: RegExp; bank: BankName }[] = [
-    { pattern: /\bkaspi\b/i, bank: BankName.KASPI },
-    { pattern: /\bкаспи/i, bank: BankName.KASPI },
-    { pattern: /\bbereke\b/i, bank: BankName.BEREKE_NEW },
-    { pattern: /\bбереке/i, bank: BankName.BEREKE_NEW },
-    { pattern: /\bhapoalim\b/i, bank: BankName.HAPOALIM },
-  ];
-
-  private static detectBankFromVendor(vendor: string): BankName {
-    for (const { pattern, bank } of ReceiptStatementService.VENDOR_TO_BANK) {
-      if (pattern.test(vendor)) {
-        return bank;
-      }
-    }
-    return BankName.OTHER;
-  }
-
   /**
    * An e-invoice names its seller's country and VAT id. A payee that has
    * neither takes them, and the row is assessed again with them — which is
@@ -206,9 +191,11 @@ export class ReceiptStatementService {
     const fileHash = await calculateFileHash(file.path);
     // The same file again is the same document: hand back the one already
     // filed instead of booking its expense a second time. The copy sent goes,
-    // and with a JPEG made from a HEIC photo, the photo as sent too.
+    // and with a JPEG made from a HEIC photo, the photo as sent too. A document
+    // whose photo could not be read is the exception: its file is read again.
     const filed = await this.findFiledStatement(this.statementRepository, workspaceId, fileHash);
-    if (filed) return unlinkAll(withHeicOriginals([file])).then(() => filed);
+    const unread = filed && (await unreadReceiptOf(this.statementRepository.manager, filed));
+    if (filed && !unread) return unlinkAll(withHeicOriginals([file])).then(() => filed);
     const fileData = await fs.promises.readFile(file.path);
     const receipt = await this.receiptsService.createFromScan({
       userId: user.id,
@@ -221,13 +208,22 @@ export class ReceiptStatementService {
     if (receipt.status === ReceiptStatus.FAILED) {
       throw new BadRequestException(appError(...receiptScanFailure(receipt)));
     }
+    if (filed && unread) {
+      if (isUnread(receipt)) {
+        await this.receiptsService.delete(receipt.id, workspaceId, user.id, { permanent: true });
+        return filed;
+      }
+      // Read this time: the unread document goes to the trash, and this one takes its place.
+      // Filled in meanwhile, it stays, and `saveUnlessFiled` drops this one.
+      await this.receiptsService.delete(unread.id, workspaceId, user.id, { onlyIf: isUntouched });
+    }
 
     const parsed = receipt.parsedData ?? {};
     const amountValue = normalizePositiveAmount(bookedAmountOf(parsed));
 
     const merchant =
       String(parsed.vendor || receipt.subject || fileName).trim() || 'Unknown merchant';
-    const detectedBankName = ReceiptStatementService.detectBankFromVendor(merchant);
+    const detectedBankName = bankOfVendor(merchant);
     // No currency on the receipt: the workspace's, not the installation's (#685).
     const currency = await this.workspaceCurrency.resolveFor(workspaceId, parsed.currency);
     // A scan without a date is today on the workspace's clock, not the server's.

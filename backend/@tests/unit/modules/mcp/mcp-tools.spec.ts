@@ -219,7 +219,7 @@ describe('review tools', () => {
 });
 
 describe('receipt tools', () => {
-  const receipts = { approve: vi.fn(), findOne: vi.fn() };
+  const receipts = { approve: vi.fn(), findOne: vi.fn(), findAll: vi.fn() };
   const tools = receiptTools(receipts as never);
 
   it('attaches a receipt to the bank row it names', async () => {
@@ -234,6 +234,26 @@ describe('receipt tools', () => {
 
     expect(receipts.approve).toHaveBeenCalledWith('r1', 'ws-1', 'user-1', { attachTo: 't1', viewerMemberId: 'member-1' });
     expect(result).toEqual({ receiptId: 'r1', status: 'approved', transactionId: 't1', attached: true });
+  });
+
+  it('leaves out the lines read off a photo that nobody confirmed', async () => {
+    const receipt = {
+      id: 'r1',
+      parsedData: {
+        vendor: 'ACME Store',
+        lineItems: [],
+        draftLineItems: [{ description: 'Wireless Buds', amount: 40 }],
+      },
+    };
+    const shown = { id: 'r1', parsedData: { vendor: 'ACME Store', lineItems: [] } };
+    receipts.findOne.mockResolvedValue(receipt);
+    receipts.findAll.mockResolvedValue({ data: [receipt, { id: 'r2', parsedData: null }], total: 2 });
+
+    expect(await tool(tools, 'get_receipt').run(ctx, { id: 'r1' })).toEqual(shown);
+    expect(await tool(tools, 'list_receipts').run(ctx, {})).toEqual({
+      data: [shown, { id: 'r2', parsedData: null }],
+      total: 2,
+    });
   });
 
   it("answers as get_receipt does when the receipt's row is another member's private row (#1795)", async () => {

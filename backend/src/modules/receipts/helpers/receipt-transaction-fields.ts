@@ -8,6 +8,7 @@ import {
   TransactionType,
 } from '../../../entities/transaction.entity';
 import { bookedAmountOf } from '../../e-invoices/einvoice-summary';
+import { NOT_READ_NOTE } from '../../parsing/helpers/scan-reading-notes.helper';
 
 /**
  * The row a receipt books, from its fields as they stand. Without a date the
@@ -66,15 +67,16 @@ const cents = (value: unknown) => Math.round(Number(value) * 100);
 
 /**
  * The receipt's fields with an edit applied. The e-invoice summary is read
- * from the XML, never taken from the client. An e-invoice whose amount is
- * changed by hand books what was entered: the XML's amount due and prepaid no
- * longer describe it, so the prepaid rule is dropped (#1130).
+ * from the XML and the draft lines from the photo, never taken from the client.
+ * An e-invoice whose amount is changed by hand books what was entered: the
+ * XML's amount due and prepaid no longer describe it, so the prepaid rule is
+ * dropped (#1130).
  *
  * A receipt with no currency of its own is in `workspaceCurrency`, as the form shows it.
  */
 export function withReceiptEdits(
   parsed: Receipt['parsedData'] | null | undefined,
-  { einvoice: _einvoice, ...edits }: Record<string, unknown>,
+  { einvoice: _einvoice, draftLineItems: _draft, ...edits }: Record<string, unknown>,
   workspaceCurrency: string,
 ): NonNullable<Receipt['parsedData']> {
   const next = { ...(parsed ?? {}), ...edits } as NonNullable<Receipt['parsedData']>;
@@ -85,6 +87,10 @@ export function withReceiptEdits(
   const amountEdited = edits.amount !== undefined && cents(edits.amount) !== cents(parsed?.amount);
   if (amountEdited && next.einvoice) {
     next.einvoice = { ...next.einvoice, amountDue: null, prepaid: null };
+  }
+  // "Could not be read, fill it in" has been done once the amount and the date are there.
+  if (next.amount && next.date && next.validationIssues?.includes(NOT_READ_NOTE)) {
+    next.validationIssues = next.validationIssues.filter(issue => issue !== NOT_READ_NOTE);
   }
   return next;
 }

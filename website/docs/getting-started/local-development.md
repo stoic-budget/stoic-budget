@@ -81,6 +81,19 @@ another one is read in English and the backend logs a warning. To have every lan
 npm --prefix backend run ocr:data
 ```
 
+## Optional: receipt photo models
+
+Receipt photos are read by PP-OCR, whose models (about 45 MB) the backend image ships. On the host, fetch
+them once into `backend/ocr-models`; without them receipts are read by Tesseract, which misses most item
+lines, and the backend logs one warning:
+
+```bash
+npm --prefix backend run ocr:models
+```
+
+On Linux, run `npm install` in `backend` with `ONNXRUNTIME_NODE_INSTALL=skip`: otherwise the package
+that runs the models also downloads its CUDA build, which the app does not use.
+
 ## Optional: seed demo data
 
 ```bash

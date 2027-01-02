@@ -69,6 +69,10 @@ export const ParsedDocumentResult = Schema.Struct({
       tax: Schema.optional(Schema.Number),
     }),
   ),
+  /** Lines read off a photo or a scan, for a person to confirm; `lineItems` is then empty. */
+  draftLineItems: Schema.optional(
+    Schema.Array(Schema.Struct({ description: Schema.String, amount: Schema.Number })),
+  ),
   categoryHint: Schema.optional(Schema.String),
   paymentMethod: Schema.optional(Schema.String),
   documentNumber: Schema.optional(Schema.String),

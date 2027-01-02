@@ -1,4 +1,5 @@
 import { resolveFileType } from '../../../common/utils/file-validator.util';
+import { onePhotoAtATime } from '../../../common/utils/one-photo-at-a-time.util';
 import { ocrPdfLayout } from '../../../common/utils/pdf-ocr.util';
 import {
   extractTextAndLayoutFromPdf,
@@ -48,7 +49,10 @@ export async function isBankStatementScan(
 
   const text = await extractTextLayerFromPdf(file.path).catch(() => '');
   if (!text.trim()) {
-    const firstPage = await ocrPdfLayout(file.path, 1).catch(() => ({ text: '' }));
+    // A receipt until it is known to be a statement, so it waits its turn with the receipts.
+    const firstPage = await onePhotoAtATime(() => ocrPdfLayout(file.path, 1)).catch(() => ({
+      text: '',
+    }));
     const { documentType } = new DocumentClassifierService().classify(firstPage.text, {
       fileNameHint: file.originalname ?? undefined,
     });

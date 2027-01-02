@@ -22,5 +22,6 @@
 .audit-logs
 backend/golden-private
 backend/tessdata
+backend/ocr-models
 backend/golden
 backend/@tests

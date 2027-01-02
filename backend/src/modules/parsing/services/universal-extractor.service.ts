@@ -23,13 +23,17 @@ import {
   withRegisterTotal,
 } from '../../../common/utils/receipt-figures.util';
 import { purchaseLines } from '../helpers/page-number-line.helper';
+import { documentOfScan, emptyDocument } from '../helpers/scanned-document.helper';
+import { settledList } from '../helpers/settled-receipt-list.helper';
 import type {
   DocumentType,
   LineItem,
   ParsedDocument,
 } from '../interfaces/parsed-document.interface';
+import type { ReceiptLines } from '../receipt-lines/receipt-lines';
 import { DocumentClassifierService } from './document-classifier.service';
-import { OcrService, withOcrReading } from './ocr.service';
+import { OcrService } from './ocr.service';
+import { type ReceiptScan, ReceiptScanReader } from './receipt-scan-reader';
 import { TransactionTypeDetectorService } from './transaction-type-detector.service';
 import { UniversalAmountParser } from './universal-amount-parser.service';
 
@@ -39,6 +43,12 @@ export interface ExtractorContext {
   fileNameHint?: string;
   emailBody?: string;
   ocrLanguages?: string[];
+  /** The goods and total as read from where they stand on the photo: they decide over the text. */
+  receiptLines?: ReceiptLines;
+  /** What the document is known to be; otherwise its text decides. */
+  documentType?: DocumentType;
+  /** What a photo or scan is known to be: its rows of figures look like a statement's. */
+  scanType?: DocumentType;
 }
 
 type AmountCandidate = {
@@ -54,6 +64,7 @@ const US_DOCUMENT_PATTERN = /\b(?:united\s+states|usa)\b/i;
 export class UniversalExtractorService {
   private readonly logger = new Logger(UniversalExtractorService.name);
   private readonly amountHelpers = createReceiptAmountHelpers(this.amountParser, NUMBER_PATTERN);
+  private readonly scans = new ReceiptScanReader(this.ocrService);
 
   constructor(
     private readonly amountParser: UniversalAmountParser,
@@ -64,14 +75,14 @@ export class UniversalExtractorService {
 
   async extractFromText(text: string, context: ExtractorContext = {}): Promise<ParsedDocument> {
     if (!text?.trim()) {
-      return this.emptyResult();
+      return emptyDocument();
     }
 
-    const classification = this.classifier.classify(text, {
-      fileNameHint: context.fileNameHint,
-    });
+    const documentType =
+      context.documentType ??
+      this.classifier.classify(text, { fileNameHint: context.fileNameHint }).documentType;
 
-    const regexResult = await this.extractWithRegex(text, classification.documentType, context);
+    const regexResult = await this.extractWithRegex(text, documentType, context);
     return this.validate(regexResult);
   }
 
@@ -80,12 +91,8 @@ export class UniversalExtractorService {
     _mimeType: string,
     context: ExtractorContext = {},
   ): Promise<ParsedDocument> {
-    const ocrResult = await this.ocrService.extractTextFromImage(imageBuffer, {
-      languages: context.ocrLanguages,
-      preprocess: true,
-    });
-
-    return withOcrReading(await this.extractFromText(ocrResult.text, context), ocrResult);
+    const scan = await this.scans.readImage(imageBuffer, context.ocrLanguages);
+    return this.documentOf(scan, context);
   }
 
   async extractFromPdf(pdfBuffer: Buffer, context: ExtractorContext = {}): Promise<ParsedDocument> {
@@ -100,17 +107,13 @@ export class UniversalExtractorService {
       this.logger.warn('Failed to extract text from PDF via pdf.js', error);
     }
 
-    const ocrResult = await this.ocrService.extractTextFromScannedPdf(pdfBuffer, {
-      languages: context.ocrLanguages,
-      preprocess: true,
-    });
+    return this.documentOf(await this.scans.readPdf(pdfBuffer, context.ocrLanguages), context);
+  }
 
-    if (ocrResult.text.trim().length) {
-      return withOcrReading(await this.extractFromText(ocrResult.text, context), ocrResult);
-    }
-
-    // Nothing read, but the pages left unread are still worth saying.
-    return { ...this.emptyResult(), validationIssues: [...(ocrResult.notes ?? [])] };
+  private documentOf(scan: ReceiptScan, context: ExtractorContext): Promise<ParsedDocument> {
+    return documentOfScan(scan, (text, receiptLines) =>
+      this.extractFromText(text, { ...context, receiptLines, documentType: context.scanType }),
+    );
   }
 
   private async extractWithRegex(
@@ -121,25 +124,26 @@ export class UniversalExtractorService {
     const lines = purchaseLines(text);
 
     const amount = await this.extractAmountWithCurrency(lines, text);
-    const statedCurrency = amount?.currency || this.extractCurrency(text);
+    const list = settledList(context.receiptLines, text, amount, t => this.extractCurrency(t));
     // Only what the document states: without it the workspace's currency
     // applies downstream, not the installation's USD (#685).
-    const currency = statedCurrency;
+    const currency = list ? list.currency : amount?.currency || this.extractCurrency(text);
     const documentDate = findDocumentDate(text, {
       // The currency the page states, not the fallback: that says nothing about the document.
-      monthFirst: statedCurrency === 'USD' || US_DOCUMENT_PATTERN.test(text),
+      monthFirst: currency === 'USD' || US_DOCUMENT_PATTERN.test(text),
     });
     const date = documentDate?.date;
     const vendor = this.extractVendor(lines, context.sender, text);
     const merchantAddress = extractMerchantAddress(lines);
     const tax = readTaxFigure(text);
     const subtotal = readSubtotalFigure(text);
-    const lineItems = await this.extractLineItems(lines, amount?.amount);
+    const totalAmount = list ? list.total : amount?.amount;
+    const lineItems = list ? [] : await this.extractLineItems(lines, totalAmount);
 
     const transactionType = this.typeDetector.detect({
       text,
       documentType,
-      amount: amount?.amount,
+      amount: totalAmount,
       sender: context.sender,
       subject: context.subject,
     });
@@ -150,7 +154,7 @@ export class UniversalExtractorService {
     }
 
     const fieldConfidence = {
-      totalAmount: amount ? 0.85 : 0,
+      totalAmount: totalAmount === undefined ? 0 : 0.85,
       transactionType: transactionType.confidence,
       // Day and month that could be either way round are worth a second look.
       date: documentDate ? (documentDate.ambiguous ? 0.5 : 0.8) : 0,
@@ -163,7 +167,7 @@ export class UniversalExtractorService {
     return {
       documentType,
       transactionType: transactionType.direction,
-      totalAmount: amount?.amount,
+      totalAmount,
       currency,
       date,
       vendor,
@@ -172,6 +176,7 @@ export class UniversalExtractorService {
       taxRate,
       subtotal,
       lineItems,
+      draftLineItems: list?.items,
       confidence: this.calculateOverallConfidence(fieldConfidence),
       extractionMethod: 'regex',
       rawText: text,
@@ -427,18 +432,5 @@ export class UniversalExtractorService {
       Object.keys(DEFAULT_RECEIPT_SYMBOL_TO_CURRENCY),
       this.amountParser.getSupportedCurrencies(),
     );
-  }
-
-  private emptyResult(): ParsedDocument {
-    return {
-      documentType: 'unknown',
-      transactionType: 'unknown',
-      lineItems: [],
-      confidence: 0,
-      extractionMethod: 'regex',
-      fieldConfidence: {},
-      validationIssues: [],
-      language: undefined,
-    };
   }
 }

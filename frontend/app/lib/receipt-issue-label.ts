@@ -7,6 +7,7 @@ export type ReceiptIssueLabels = {
   potentialDuplicate: string;
   pagesNotRead: string;
   pageUnreadable: string;
+  notRead: string;
   moreThanOneReceipt: string;
 };
 
@@ -36,6 +37,7 @@ export function receiptIssueLabel(issue: string, labels: ReceiptIssueLabels): st
     missing_amount: labels.missingAmount,
     missing_date: labels.missingDate,
     potential_duplicate: labels.potentialDuplicate,
+    scan_not_read: labels.notRead,
     scan_more_than_one_receipt: labels.moreThanOneReceipt,
   };
   return fixed[issue] ?? issue;
@@ -60,6 +62,7 @@ export function useReceiptIssueLabel(): (issue: string) => string {
       potentialDuplicate: t.potentialDuplicate.value,
       pagesNotRead: t.pagesNotRead.value,
       pageUnreadable: t.pageUnreadable.value,
+      notRead: t.notRead.value,
       moreThanOneReceipt: t.moreThanOneReceipt.value,
     });
   };

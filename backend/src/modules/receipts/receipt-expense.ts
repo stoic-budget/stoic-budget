@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs';
 import { NotFoundException } from '@nestjs/common';
-import type { Repository } from 'typeorm';
+import type { EntityManager, Repository } from 'typeorm';
 import { assertApiKeyScopes, type PermissionSubject } from '../../common/authz/request-permissions';
 import { Permission } from '../../common/enums/permissions.enum';
 import type { Receipt } from '../../entities/receipt.entity';
@@ -15,6 +15,8 @@ export interface ExpenseDeleteOptions {
   apiKey?: PermissionSubject['apiKey'];
   /** Delete for good (no trash): a receipt that was never shown, such as a scan of a filed file. */
   permanent?: boolean;
+  /** Asked of the locked receipt: when it answers no, the receipt and its document stay. */
+  onlyIf?: (manager: EntityManager, receipt: Receipt) => Promise<boolean>;
 }
 
 /**

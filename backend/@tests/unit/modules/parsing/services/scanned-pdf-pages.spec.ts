@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { PDFDocument, rgb } from 'pdf-lib';
+import type { ParsedDocument } from '@/modules/parsing/interfaces/parsed-document.interface';
 import { DocumentClassifierService } from '@/modules/parsing/services/document-classifier.service';
 import { OcrService } from '@/modules/parsing/services/ocr.service';
 import { TransactionTypeDetectorService } from '@/modules/parsing/services/transaction-type-detector.service';
@@ -84,7 +85,11 @@ const extractor = new UniversalExtractorService(
   ocr,
 );
 const readScan = async (count: number) => extractor.extractFromPdf(await scannedPdf(count));
-const amounts = (items: { amount: number }[]) => items.map(item => item.amount);
+/** The items read off a scan: a draft, never the receipt's own list. */
+const amounts = ({ lineItems, draftLineItems }: ParsedDocument) => {
+  expect(lineItems).toEqual([]);
+  return draftLineItems?.map(item => item.amount);
+};
 
 describe('scanned PDF receipt pages', () => {
   // Language data the workers may load: only that the files are there matters.
@@ -95,9 +100,12 @@ describe('scanned PDF receipt pages', () => {
       fs.writeFileSync(path.join(langDir, `${language}.traineddata`), '');
     }
     process.env.OCR_LANG_PATH = langDir;
+    // Without the photo reader's models Tesseract reads receipts too.
+    process.env.RECEIPT_OCR_MODELS_PATH = path.join(langDir, 'none');
   });
   afterAll(() => {
     process.env.OCR_LANG_PATH = previousLangPath;
+    delete process.env.RECEIPT_OCR_MODELS_PATH;
     fs.rmSync(langDir, { recursive: true, force: true });
   });
 
@@ -115,7 +123,7 @@ describe('scanned PDF receipt pages', () => {
     expect(parsed.totalAmount).toBe(55);
     expect(parsed.currency).toBe('USD');
     expect(parsed.vendor).toBe('ACME Store');
-    expect(amounts(parsed.lineItems)).toEqual([40, 10, 5]);
+    expect(amounts(parsed)).toEqual([40, 10, 5]);
     expect(parsed.validationIssues).toEqual([]);
   });
 
@@ -155,7 +163,7 @@ describe('scanned PDF receipt pages', () => {
     const parsed = await readScan(2);
 
     expect(parsed.totalAmount).toBe(55);
-    expect(amounts(parsed.lineItems)).toEqual([40, 10, 5]);
+    expect(amounts(parsed)).toEqual([40, 10, 5]);
     expect(parsed.validationIssues).toEqual([]);
   });
 
@@ -168,7 +176,7 @@ describe('scanned PDF receipt pages', () => {
 
     expect(rasterizePdfPage).toHaveBeenCalledTimes(OcrService.MAX_SCANNED_PDF_PAGES);
     expect(parsed.totalAmount).toBe(55);
-    expect(amounts(parsed.lineItems)).toEqual([40, 10, 5]);
+    expect(amounts(parsed)).toEqual([40, 10, 5]);
     expect(parsed.validationIssues).toEqual([
       `scan_pages_not_read:${OcrService.MAX_SCANNED_PDF_PAGES}:${count}`,
     ]);
@@ -253,7 +261,7 @@ describe('scanned PDF receipt pages', () => {
     const parsed = await readScan(2);
 
     expect(parsed.totalAmount).toBe(40);
-    expect(amounts(parsed.lineItems)).toEqual([40]);
+    expect(amounts(parsed)).toEqual([40]);
     expect(parsed.validationIssues).toEqual(['scan_more_than_one_receipt']);
   });
 
@@ -303,15 +311,13 @@ describe('scanned PDF receipt pages', () => {
     expect(parsed.validationIssues?.filter(issue => !isDateReadingNote(issue))).toEqual([]);
   });
 
-  it('keeps the page-limit note when no text is found at all', async () => {
+  it('says the scan could not be read when no text is found at all', async () => {
     pages = {};
     const count = OcrService.MAX_SCANNED_PDF_PAGES + 3;
     const parsed = await readScan(count);
 
     expect(parsed.totalAmount).toBeUndefined();
-    expect(parsed.validationIssues).toEqual([
-      `scan_pages_not_read:${OcrService.MAX_SCANNED_PDF_PAGES}:${count}`,
-    ]);
+    expect(parsed.validationIssues).toEqual(['scan_not_read']);
   });
 
   it('books the final total over a running total on page 1 when both name the currency', async () => {

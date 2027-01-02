@@ -5,7 +5,7 @@ import { Receipt } from '../../entities/receipt.entity';
 import { Statement } from '../../entities/statement.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import type { TransactionDeleteService } from '../transactions/services/transaction-delete.service';
-import { unlinkReceiptFiles } from './receipt-expense';
+import { type ExpenseDeleteOptions, unlinkReceiptFiles } from './receipt-expense';
 import { assertNotBeingRestored, isBeingRestored, trashReceipt } from './receipt-trash';
 import { trashScanStatement } from './trash-scan-statement';
 
@@ -18,7 +18,7 @@ import { trashScanStatement } from './trash-scan-statement';
  * without the audit ids a restore needs. What waits for the commit (reports
  * cache, notice) and a permanent delete's files follow the commit. Answers null
  * when there was nothing to do: the receipt is trashed already (a repeated or
- * simultaneous delete answers like the first), otherwise whether the scan's
+ * simultaneous delete answers like the first) or `onlyIf` refused, otherwise whether the scan's
  * statement went with it.
  */
 export async function deleteReceiptSteps(
@@ -31,6 +31,7 @@ export async function deleteReceiptSteps(
     receipt,
     expenseIds,
     permanent,
+    onlyIf,
   }: {
     id: string;
     workspaceId: string;
@@ -39,6 +40,7 @@ export async function deleteReceiptSteps(
     receipt: Receipt | null;
     expenseIds: readonly string[];
     permanent?: boolean;
+    onlyIf?: ExpenseDeleteOptions['onlyIf'];
   },
 ): Promise<boolean | null> {
   if (!receipt) {
@@ -63,6 +65,7 @@ export async function deleteReceiptSteps(
       throw new ConflictException(appError('RECEIPT_RESTORE_IN_PROGRESS'));
     }
     if (!locked || (locked.deletedAt && !permanent)) return null;
+    if (onlyIf && !(await onlyIf(tx, locked))) return null;
     const statementDeleted = receipt.statementId
       ? await trashScanStatement(
           tx.getRepository(Statement),

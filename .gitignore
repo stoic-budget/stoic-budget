@@ -10,6 +10,8 @@ backend/tessdata/*
 !backend/tessdata/eng.traineddata
 !backend/tessdata/heb.traineddata
 backend/*.traineddata
+# Models that read receipt photos (npm --prefix backend run ocr:models); the backend image ships its own.
+backend/ocr-models/
 
 # Testing
 coverage/

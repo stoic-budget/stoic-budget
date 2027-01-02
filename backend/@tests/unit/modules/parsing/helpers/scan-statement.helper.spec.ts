@@ -1,5 +1,13 @@
+import { onePhotoAtATime } from '@/common/utils/one-photo-at-a-time.util';
 import type { PdfTextRow } from '@/common/utils/pdf-parser.util';
-import { datedMoneyLines } from '@/modules/parsing/helpers/scan-statement.helper';
+import { datedMoneyLines, isBankStatementScan } from '@/modules/parsing/helpers/scan-statement.helper';
+
+const ocrPdfLayout = vi.hoisted(() => vi.fn());
+vi.mock('@/common/utils/pdf-ocr.util', () => ({ ocrPdfLayout }));
+vi.mock('@/common/utils/pdf-parser.util', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/common/utils/pdf-parser.util')>()),
+  extractTextLayerFromPdf: async () => '',
+}));
 
 /** A word is [text, x]. */
 const row = (y: number, words: [string, number][]): PdfTextRow => ({
@@ -28,5 +36,23 @@ describe('datedMoneyLines', () => {
         row(80, [['Total', 40], ['12.50', 300]]),
       ]),
     ).toBe(0);
+  });
+});
+
+describe('isBankStatementScan of a scan without text', () => {
+  it('reads its first page in turn with the receipts', async () => {
+    ocrPdfLayout.mockResolvedValue({ text: 'Account statement\nOpening balance 100.00\nClosing balance 50.00' });
+    let done = () => {};
+    const other = onePhotoAtATime(() => new Promise<void>(resolve => (done = resolve)));
+    const answer = isBankStatementScan(
+      { path: '/tmp/scan.pdf', mimetype: 'application/pdf', originalname: 'scan.pdf' },
+      {} as never,
+    );
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(ocrPdfLayout).not.toHaveBeenCalled();
+
+    done();
+    await other;
+    expect(await answer).toBe(true);
   });
 });

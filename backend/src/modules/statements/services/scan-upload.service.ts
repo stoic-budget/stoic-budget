@@ -84,17 +84,17 @@ export class ScanUploadService {
             deletedAt: IsNull(),
           },
         });
-        if (filed) {
+        const scanned = await this.receiptStatementService.createFromReceiptScan({
+          ...params,
+          files: [file],
+        });
+        // Not when the file was read again because its first reading failed.
+        if (filed && scanned[0]?.id === filed.id) {
           onAlreadyFiled?.(filed.id);
           // The receipt scan drops the copy it was sent; the HEIC behind it goes too.
           await removeHeicOriginals([file]);
         }
-        results.push(
-          ...(await this.receiptStatementService.createFromReceiptScan({
-            ...params,
-            files: [file],
-          })),
-        );
+        results.push(...scanned);
       }
     }
     return results;

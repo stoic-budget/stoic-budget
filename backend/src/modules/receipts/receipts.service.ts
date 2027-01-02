@@ -56,7 +56,7 @@ import { changedFields } from './helpers/changed-fields';
 import { receiptsAsSeen } from './helpers/readable-match';
 import { approveChoice } from './helpers/receipt-for-approve';
 import { receiptTransactionFields, withFormEdits } from './helpers/receipt-transaction-fields';
-import { findScanTransaction } from './helpers/scan-transaction';
+import { findScanTransaction, saveReceipt } from './helpers/scan-transaction';
 import { announceReceiptApproval, approvalAnswer } from './receipt-approval-events';
 import {
   categoryChangesOnly,
@@ -295,7 +295,7 @@ export class ReceiptsService {
     if (parsedEdits) {
       await this.syncBookedTransaction(receipt, workspaceId, parsedEdits);
     }
-    const saved = await this.receiptRepository.save(receipt);
+    const saved = await saveReceipt(this.receiptRepository, receipt);
     if (
       parsedEdits?.categoryId !== undefined ||
       saved.parsedData?.categoryId !== categoryBefore ||

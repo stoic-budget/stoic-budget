@@ -309,7 +309,8 @@ async function installDependenciesIfNeeded() {
   }
   console.log('Installing npm dependencies...');
   await run('npm', ['install']);
-  await run('npm', ['--prefix', 'backend', 'install']);
+  // onnxruntime-node would otherwise fetch its CUDA build on Linux; the CPU one is in the package.
+  await run('npm', ['--prefix', 'backend', 'install'], { env: { ONNXRUNTIME_NODE_INSTALL: 'skip' } });
   await run('npm', ['--prefix', 'frontend', 'install']);
 }
 

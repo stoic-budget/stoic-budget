@@ -6,6 +6,7 @@ import type { EditableReceiptParsedData } from '@/app/components/receipts/receip
 import { useWorkspaceCurrency } from '@/app/components/transactions/hooks/useRowCurrency';
 import { useIntlayer } from '@/app/i18n';
 import apiClient, { type ReceiptRecord } from '@/app/lib/api';
+import type { ReceiptRecordUpdate } from '@/app/lib/contracts';
 import { invalidateDocumentLists } from '@/app/lib/invalidate-document-lists';
 import type { ContractInput } from '@/app/lib/query-fn-schema';
 import { buildInitialForm, buildParsedDataPayload } from '../receipt-form';
@@ -54,9 +55,10 @@ export function useReceiptAutosave(
       }
 
       await (async () => {
-        await apiClient.patch(`/receipts/${receipt.id}`, {
+        const response = await apiClient.patch(`/receipts/${receipt.id}`, {
           parsedData: nextPayload,
         } satisfies ContractInput<'UpdateReceiptBody'>);
+        const saved = (response?.data as ReceiptRecordUpdate | undefined)?.parsedData;
         lastSavedPayloadRef.current = serializedPayload;
         invalidateDocumentLists();
         setReceipt(currentReceipt =>
@@ -66,6 +68,8 @@ export function useReceiptAutosave(
                 parsedData: {
                   ...currentReceipt.parsedData,
                   ...nextPayload,
+                  // The server's to say: it drops "could not be read" once filled in.
+                  ...(saved && { validationIssues: saved.validationIssues }),
                 },
                 // A pick is copied to the attached row: the field and the notice now show it,
                 // and the next comparison starts from it, so picking the old one again is sent.

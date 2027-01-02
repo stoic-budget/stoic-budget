@@ -115,3 +115,38 @@ describe('useReceiptAutosave on an attached receipt (#1804)', () => {
     expect(container.textContent).toContain('filed under Gifts');
   });
 });
+
+it('takes the reading notes from the saved receipt', async () => {
+  vi.useFakeTimers();
+  patch.mockResolvedValue({ data: { parsedData: { validationIssues: [] } } });
+  const unread = receiptRecord({
+    id: 'receipt-2',
+    parsedData: { validationIssues: ['scan_not_read'] },
+  });
+  let issues: readonly string[] | undefined;
+  let fill = () => {};
+  function Unread() {
+    const [receipt, setReceipt] = useState<ReceiptRecord | null>(unread);
+    const { handleFormChange } = useReceiptAutosave(receipt, setReceipt, () => {});
+    issues = receipt?.parsedData?.validationIssues;
+    fill = () =>
+      handleFormChange({ ...buildInitialForm(unread, 'EUR'), amount: 12, date: '2026-09-14' });
+    return null;
+  }
+  const root = createRoot(document.createElement('div'));
+  await act(async () =>
+    root.render(
+      <IntlayerProviderContent locale="en">
+        <Unread />
+      </IntlayerProviderContent>,
+    ),
+  );
+  await act(async () => {
+    fill();
+    await vi.advanceTimersByTimeAsync(300);
+  });
+
+  expect(issues).toEqual([]);
+  act(() => root.unmount());
+  vi.useRealTimers();
+});
