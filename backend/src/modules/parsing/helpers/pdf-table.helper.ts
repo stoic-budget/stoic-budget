@@ -3,7 +3,7 @@ import { normalizeNumber } from '../../../common/utils/number-normalizer.util';
 import type { ParsedTransaction } from '../interfaces/parsed-statement.interface';
 import { codeColumn, tableFigure, tableRowCurrency } from './pdf-table-money.helper';
 import { rowDate } from './row-date.helper';
-import { hasPaddedTableDate, isTableDateText as isDateText } from './table-date-cell.helper';
+import { isTableDateText as isDateText, paddedDateOutside } from './table-date-cell.helper';
 
 type TableColumnKey =
   | 'date'
@@ -68,7 +68,7 @@ export function mapPdfTableRowsToTransactions(
       break;
     }
 
-    const parsedDate = rowDate(pickDateValue(row, columnMap));
+    const parsedDate = rowDate(pickDateValue(row, columnMap, header.length));
 
     if (parsedDate) {
       if (current) {
@@ -428,6 +428,7 @@ function buildColumnStats(dataRows: string[][]): Array<{
 function pickDateValue(
   row: string[],
   columnMap: Partial<Record<TableColumnKey, number>>,
+  width: number,
 ): string | null {
   if (columnMap.date !== undefined) {
     const value = row[columnMap.date];
@@ -436,8 +437,7 @@ function pickDateValue(
     }
   }
 
-  const fallback = row.find(cell => hasPaddedTableDate(cell));
-  return fallback || null;
+  return paddedDateOutside(row, columnMap, width) ?? null;
 }
 
 function buildTransactionFromRow(
