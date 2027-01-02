@@ -786,8 +786,10 @@ describe('StatementsService', () => {
 
       expect(deleteTxSpy).not.toHaveBeenCalled();
       expect(removeSpy).not.toHaveBeenCalled();
-      expect(statementRepository.save).toHaveBeenCalledWith(
-        expect.objectContaining({ id: '1', deletedAt: expect.any(Date) }),
+      // Only the trash state is written: a parse may have stored its result meanwhile.
+      expect(statementRepository.update).toHaveBeenCalledWith(
+        expect.objectContaining({ id: '1' }),
+        { deletedAt: expect.any(Date) },
       );
     });
 
