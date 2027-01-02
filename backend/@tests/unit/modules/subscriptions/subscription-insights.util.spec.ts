@@ -1,13 +1,22 @@
 import { SubscriptionFrequency } from '../../../../src/entities/subscription.entity';
 import {
+  annualCost,
   costPerUse,
   describePriceChange,
   findDuplicateGroups,
+  monthlyCost,
   monthlySetAside,
   vendorKey,
 } from '../../../../src/modules/subscriptions/subscription-insights.util';
 
 describe('subscription insights', () => {
+  it('makes twelve monthly costs add up to the year at every frequency', () => {
+    for (const frequency of Object.values(SubscriptionFrequency)) {
+      expect(monthlyCost(12, frequency) * 12).toBeCloseTo(annualCost(12, frequency), 10);
+    }
+    expect(monthlyCost(12, SubscriptionFrequency.WEEKLY)).toBe(52);
+  });
+
   it('describes a price change with its yearly effect, ignoring noise under 5%', () => {
     expect(describePriceChange(10, 10.4, SubscriptionFrequency.MONTHLY)).toBeNull();
     expect(describePriceChange(9.99, 12.99, SubscriptionFrequency.MONTHLY, new Date('2026-06-01'))).toEqual({

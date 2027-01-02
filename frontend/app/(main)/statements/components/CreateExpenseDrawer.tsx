@@ -45,7 +45,7 @@ import { useTypedAmountLabel } from './hooks/useTypedAmountLabel';
 import { useWindowFileDrop } from './hooks/useWindowFileDrop';
 import { RecentEntryChips } from './RecentEntryChips';
 import { ScanImportLinks } from './ScanImportLinks';
-import { formatTaxPercent, taxRateLabel } from './tax-rate-label';
+import { formatTaxPercent, parseTaxPercent, taxRateLabel } from './tax-rate-label';
 import { UploadFileSize } from './UploadFileSize';
 
 type Props = {
@@ -238,14 +238,14 @@ export default function CreateExpenseDrawer({
 
   const handleCreateTaxRate = async (): Promise<void> => {
     const name = taxRateName.trim();
-    const rate = Number(taxRateValue);
+    const rate = parseTaxPercent(taxRateValue);
 
     if (!name) {
       setTaxRateError(t.taxRateNameRequired.value);
       return;
     }
 
-    if (!Number.isFinite(rate) || rate < 0 || rate > 100) {
+    if (rate === null || rate < 0 || rate > 100) {
       setTaxRateError(t.taxPercentageRange.value);
       return;
     }

@@ -20,6 +20,20 @@ const STAKED_CODES: Record<string, string> = {
 };
 
 /**
+ * Kraken's first coins with an X in front that `normalizeAsset` does not map (its pairs read
+ * XXMRZUSD, XETCXXBT). Like the staked codes, they only rename the coin: the reference keeps
+ * the code as before. XTZ is Tezos's own ticker.
+ */
+const LEGACY_CODES: Record<string, string> = {
+  XXLM: 'XLM',
+  XXMR: 'XMR',
+  XZEC: 'ZEC',
+  XETC: 'ETC',
+  XMLN: 'MLN',
+  XREP: 'REP',
+};
+
+/**
  * Subtypes that move the user's own coins between Kraken balances, from "How to interpret
  * Ledger history fields" (support.kraken.com/articles/360001169383); `autoallocation` is how
  * the CSV itself spells what that page calls `autoallocate`.
@@ -48,7 +62,7 @@ export function kraken(columns: Map<string, number>, rows: string[][]): Exchange
     const subtype = cell(row, columns, 'subtype').toLowerCase();
     // The reference keeps the code as before: a file read earlier must stay a repeat.
     const code = normalizeAsset(cell(row, columns, 'asset'));
-    const asset = STAKED_CODES[code] ?? code;
+    const asset = STAKED_CODES[code] ?? LEGACY_CODES[code] ?? code;
     const amount = toNumber(cell(row, columns, 'amount'));
     const fee = toNumber(cell(row, columns, 'fee'));
     const txid = cell(row, columns, 'txid');

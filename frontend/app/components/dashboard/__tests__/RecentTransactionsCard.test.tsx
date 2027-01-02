@@ -192,7 +192,7 @@ describe('RecentTransactionsCard', () => {
     expect(screen.queryByText(/Bank/)).not.toBeInTheDocument();
   });
 
-  it('lists six at half width, and all with category and account columns at full width', () => {
+  it('lists five at half width, and all with category and account columns at full width', () => {
     const transactions = Array.from({ length: 12 }, (_, index) => ({
       id: `tx-${index}`,
       description: `Shop ${index}`,
@@ -215,7 +215,7 @@ describe('RecentTransactionsCard', () => {
       />
     );
     const { rerender } = render(<SectionSpanProvider value={6}>{card}</SectionSpanProvider>);
-    expect(screen.getAllByText(/^Shop /)).toHaveLength(6);
+    expect(screen.getAllByText(/^Shop /)).toHaveLength(5);
     expect(screen.queryByText('Groceries')).not.toBeInTheDocument();
 
     rerender(<SectionSpanProvider value={12}>{card}</SectionSpanProvider>);
