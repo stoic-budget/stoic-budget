@@ -37,11 +37,42 @@ describe('a unit price finer than the stored hundredths', () => {
   it('refuses KWD 1.234 and USD 1.2345 on the line, instead of cutting them', () => {
     const answer = codeOf(() => assertWholeUnitLines('KWD', 3, [line(1, 5), line(1, 1.234)]));
 
-    expect(answer).toMatchObject({ code: 'REQUEST_INVALID', issues: [expect.stringContaining('lineItems.1.unitPrice')] });
+    expect(answer).toMatchObject({ code: 'INVOICE_LINE_UNIT_PRICE_DECIMALS', params: { line: 2 } });
     expect(codeOf(() => assertWholeUnitLines('USD', 3, [line(1, 1.2345)]))).toBeDefined();
   });
 
   it('takes hundredths in every currency', () => {
     expect(() => assertWholeUnitLines('KWD', 3, [line(1, 1.23), line(3, 0.1)])).not.toThrow();
+  });
+});
+
+describe('a quantity finer than the stored hundredths', () => {
+  it('refuses 0.333 hours instead of issuing the line for 0.33 (#2072)', () => {
+    const answer = codeOf(() => assertWholeUnitLines('EUR', 3, [line(1, 50), line(0.333, 90)]));
+
+    expect(answer).toMatchObject({ code: 'INVOICE_LINE_QUANTITY_DECIMALS', params: { line: 2 } });
+  });
+
+  it('names the first line that is too fine, whichever of its figures it is (#2079)', () => {
+    const answer = codeOf(() =>
+      assertWholeUnitLines('EUR', 3, [line(1, 50), line(1, 9.999), line(0.333, 90)]),
+    );
+
+    expect(answer).toMatchObject({ code: 'INVOICE_LINE_UNIT_PRICE_DECIMALS', params: { line: 2 } });
+  });
+
+  it('checks line by line, the quantity before the price, as the form shows them (#2079)', () => {
+    expect(codeOf(() => assertWholeUnitLines('EUR', 3, [line(0.333, 50), line(1, 1.234)]))).toMatchObject({
+      code: 'INVOICE_LINE_QUANTITY_DECIMALS',
+      params: { line: 1 },
+    });
+    expect(codeOf(() => assertWholeUnitLines('EUR', 3, [line(1, 1), line(0.333, 1.234)]))).toMatchObject({
+      code: 'INVOICE_LINE_QUANTITY_DECIMALS',
+      params: { line: 2 },
+    });
+  });
+
+  it('takes quantities in hundredths: 1.5 days, 0.25 and 0.1 hours', () => {
+    expect(() => assertWholeUnitLines('EUR', 3, [line(1.5, 400), line(0.25, 90), line(0.1, 90)])).not.toThrow();
   });
 });

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { PayablesSummary } from '@/app/lib/payables-api';
 import PayableSummaryCards from './PayableSummaryCards';
@@ -23,6 +23,7 @@ const summary = (overrides: Partial<PayablesSummary> = {}): PayablesSummary => (
   dueThisWeekCount: 1,
   unbookedTotal: 0,
   unbookedCount: 0,
+  overpaidTotal: 0,
   convertedCurrencies: [],
   ...overrides,
 });
@@ -94,5 +95,54 @@ describe('PayableSummaryCards: not in an account yet', () => {
     );
 
     expect(unbookedPart(container)).toBeNull();
+  });
+});
+
+/** Received counts money a client is owed back until a refund can be recorded: the card says so (#1749). */
+describe('PayableSummaryCards: owed back to clients', () => {
+  const owedBack = (container: HTMLElement) => container.querySelector('.seneca-payable-summary__owed-back');
+
+  it('names the part of Received owed back, in the summary currency', () => {
+    const { container } = render(
+      <PayableSummaryCards
+        summary={summary({ paidTotal: 615, paidTotalCount: 1, overpaidTotal: 123 })}
+        currency="USD"
+        labels={labels}
+        direction="receivable"
+      />,
+    );
+
+    expect(owedBack(container)?.textContent).toContain('$123');
+  });
+
+  it('adds no such note on the bills side, where nobody is owed back', () => {
+    const { container } = render(
+      <PayableSummaryCards
+        summary={summary({ paidTotal: 100, paidTotalCount: 1, overpaidTotal: 20 })}
+        currency="USD"
+        labels={labels}
+        direction="payable"
+      />,
+    );
+
+    expect(owedBack(container)).toBeNull();
+  });
+
+  it('says nothing while nothing is owed back, or while Received is a dash', () => {
+    const { container } = render(
+      <PayableSummaryCards summary={summary({ paidTotal: 615, paidTotalCount: 1 })} currency="USD" labels={labels} direction="receivable" />,
+    );
+    expect(owedBack(container)).toBeNull();
+    cleanup();
+
+    const dash = render(
+      <PayableSummaryCards
+        summary={summary({ paidTotal: null, paidTotalCount: 1, overpaidTotal: 123, missingRates: ['XTS'] })}
+        currency="USD"
+        labels={labels}
+        direction="receivable"
+      />,
+    );
+    expect(owedBack(dash.container)).toBeNull();
   });
 });

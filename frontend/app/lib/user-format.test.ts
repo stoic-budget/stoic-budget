@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { formatInvoiceDate } from '@/app/(main)/invoices/components/invoices-format';
 import { formatDay } from '@/app/(main)/accounts/components/account-detail-styles';
 import { statementMonth } from '@/app/(main)/statements/components/statements-list-item-parts';
-import { formatDate, toDate } from './user-format';
+import { formatDate, formatDateWithOptions, toDate } from './user-format';
 
 describe('calendar days west of Greenwich', () => {
   const zone = process.env.TZ;
@@ -40,5 +40,26 @@ describe('calendar days west of Greenwich', () => {
   it('reads an impossible day as no day, not one rolled into the next month', () => {
     expect(toDate('2026-13-01')).toBeNull();
     expect(toDate('2026-02-30')).toBeNull();
+  });
+});
+
+describe('formatDateWithOptions on another clock', () => {
+  it('takes the day and the time from the zone asked for, and names it, in a chosen date order', () => {
+    // 20:30 UTC on Dec 1 is already Dec 2 in Tokyo.
+    const label = formatDateWithOptions(
+      '2026-12-01T20:30:00.000Z',
+      { locale: 'en', dateFormat: 'dmy' },
+      {
+        year: 'numeric',
+        month: 'short',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+        timeZone: 'Asia/Tokyo',
+        timeZoneName: 'short',
+      },
+    );
+    expect(label).toBe('02.12.2026, 05:30 GMT+9');
   });
 });

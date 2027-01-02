@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { waitFor } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { type Workspace, WorkspaceDataContext } from '@/app/contexts/WorkspaceContext';
 import { renderWithQuery } from '@/app/test/query-wrapper';
 import { OverviewMonthProvider } from './overview-month';
 import { SectionSpanProvider } from './section-span';
@@ -90,7 +91,7 @@ describe('WorkspaceActivityCard', () => {
     await waitFor(() => expect(container.textContent).toContain('update transaction'));
   });
 
-  it('shows eight moves at half width and all sixteen it asked for with the row to itself', async () => {
+  it('shows five moves at half width and all sixteen it asked for with the row to itself', async () => {
     members.value = [{ memberId: 'm-1' }, { memberId: 'm-2' }];
     apiGet.mockResolvedValue({
       data: {
@@ -106,7 +107,7 @@ describe('WorkspaceActivityCard', () => {
         <WorkspaceActivityCard />
       </SectionSpanProvider>,
     );
-    await waitFor(() => expect(count(half.container.textContent ?? '')).toBe(8));
+    await waitFor(() => expect(count(half.container.textContent ?? '')).toBe(5));
     expect(apiGet).toHaveBeenCalledWith(
       '/audit-events/activity',
       expect.objectContaining({ params: { limit: 16 } }),
@@ -119,5 +120,27 @@ describe('WorkspaceActivityCard', () => {
       </SectionSpanProvider>,
     );
     await waitFor(() => expect(count(full.container.textContent ?? '')).toBe(16));
+  });
+
+  it.each([
+    ['owner', true],
+    ['admin', true],
+    ['member', false],
+    ['viewer', false],
+  ])('links to the full log for the %s only if the log is theirs to open', async (role, linked) => {
+    members.value = [{ memberId: 'm-1' }, { memberId: 'm-2' }];
+    apiGet.mockResolvedValue({ data: { items: [entry()] } });
+    const context = {
+      currentWorkspace: { id: 'ws-1', memberRole: role } as Workspace,
+    } as React.ContextType<typeof WorkspaceDataContext>;
+
+    const { container } = renderWithQuery(
+      <WorkspaceDataContext.Provider value={context}>
+        <WorkspaceActivityCard />
+      </WorkspaceDataContext.Provider>,
+    );
+
+    await waitFor(() => expect(container.textContent).toContain('Partner'));
+    expect(screen.queryByRole('link')?.getAttribute('href') ?? null).toBe(linked ? '/audit' : null);
   });
 });

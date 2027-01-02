@@ -151,10 +151,38 @@ describe('Transactions overview (e2e)', () => {
     });
   });
 
-  it('leaves transfers and other months out of the categories', async () => {
+  it('leaves transfers, income and other months out of the categories', async () => {
     const res = await as(owner, request(server()).get(october)).expect(200);
     const total = res.body.categories.reduce((sum: number, s: Slice) => sum + s.value, 0);
-    expect(total).toBe(2100);
+    // Spending only: 5 + 95. The 2,000 salary is income, not a slice beside the spending.
+    expect(total).toBe(100);
+    expect(res.body.income).toBe(2000);
+  });
+
+  it('takes a refund off its category instead of adding it', async () => {
+    const spent = 30;
+    const refunded = 10;
+    const bought = await book(owner, String(spent), merchant, '2026-11-05');
+    const refund = await book(owner, String(refunded), merchant, '2026-11-06');
+    // Income in an expense category: a refund.
+    await rows().update(refund, {
+      transactionType: TransactionType.INCOME,
+      debit: null,
+      credit: refunded,
+      amount: refunded,
+    });
+    try {
+      const november = october
+        .replace('2026-10-01', '2026-11-01')
+        .replace('2026-10-31', '2026-11-30');
+      const res = await as(owner, request(server()).get(november)).expect(200);
+      expect(res.body.categories.map((s: Slice) => s.value)).toEqual([spent - refunded]);
+      // The refund takes its share off the spending; it is not income.
+      expect(res.body.income).toBe(0);
+      expect(res.body.netRefunds).toEqual([]);
+    } finally {
+      await rows().delete([bought, refund]);
+    }
   });
 
   it('names a currency with no rate and draws no slices', async () => {

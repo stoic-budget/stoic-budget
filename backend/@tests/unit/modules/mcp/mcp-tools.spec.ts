@@ -58,9 +58,26 @@ afterAll(() => fs.rmSync(uploadsDir, { recursive: true, force: true }));
 
 describe('transaction tools', () => {
   const transactions = { update: vi.fn(), bulkUpdate: vi.fn(), findAll: vi.fn() };
-  const tools = transactionTools(transactions as never, bulk as never);
+  const rowBudgets = {
+    withBudgets: vi.fn(async (_workspaceId: string, rows: Array<{ id: string }>) =>
+      rows.map(row => ({ ...row, budget: { state: 'out' } })),
+    ),
+  };
+  const tools = transactionTools(transactions as never, bulk as never, rowBudgets as never);
 
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    transactions.findAll.mockResolvedValue({ data: [], total: 0, page: 1, limit: 50 });
+  });
+
+  it("lists each row with where it stands with the workspace's budgets", async () => {
+    transactions.findAll.mockResolvedValue({ data: [{ id: 'tx-1' }], total: 1, page: 1, limit: 50 });
+
+    const result = await tool(tools, 'list_transactions').run(ctx, {});
+
+    expect(rowBudgets.withBudgets).toHaveBeenCalledWith('ws-1', [{ id: 'tx-1' }], ctx.subject);
+    expect(result).toEqual({ data: [{ id: 'tx-1', budget: { state: 'out' } }], total: 1, page: 1, limit: 50 });
+  });
 
   it('updates one transaction as the caller, seeing it as their member', async () => {
     transactions.update.mockResolvedValue({
@@ -171,7 +188,7 @@ describe('review tools', () => {
   beforeEach(() => vi.clearAllMocks());
 
   it('approves only the previewed rows, with the category asked for', async () => {
-    review.approveTransactions.mockResolvedValue({ approved: 1 });
+    review.approveTransactions.mockResolvedValue({ approved: 1, held: 0 });
 
     await tool(tools, 'approve_transactions').run(ctx, { ids: ['a', 'b'], categoryId: 'c1' });
 

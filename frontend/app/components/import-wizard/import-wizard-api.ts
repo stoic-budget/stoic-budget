@@ -3,13 +3,7 @@ import type { BrokerStatementTable } from '@/app/lib/contracts';
 import { type ContractInput, checkContract } from '@/app/lib/query-fn-schema';
 
 export type ImportTarget =
-  | 'transactions'
-  | 'payables'
-  | 'subscriptions'
-  | 'invoices'
-  | 'budgets'
-  | 'metals'
-  | 'trades';
+  'transactions' | 'payables' | 'subscriptions' | 'invoices' | 'budgets' | 'metals' | 'trades';
 
 export const IMPORT_TARGETS: ImportTarget[] = [
   'transactions',
@@ -109,6 +103,8 @@ export interface ImportRowResult {
   index: number;
   status: ImportRowStatus;
   reason?: string;
+  /** What the reason is about, as the sheet wrote it (the word of `unknown_currency`). */
+  detail?: string;
   id?: string;
 }
 

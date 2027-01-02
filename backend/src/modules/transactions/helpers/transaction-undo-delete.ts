@@ -1,10 +1,12 @@
 import { ConflictException } from '@nestjs/common';
 import { type DeepPartial, type EntityManager, In } from 'typeorm';
+import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
 import { appError } from '../../../common/errors/app-error';
 import { Transaction, TransferPairSource } from '../../../entities/transaction.entity';
 import { lockStatements, recountStatementTotals } from '../../statements/helpers/statement-totals';
 import type { AuditWriter } from '../services/reimbursement-category';
-import { refileRepaymentsOf } from './repayments-on-delete';
+import { reattachReceipts } from './receipts-on-deleted-rows';
+import { putBackRestoredAlone, refileRepaymentsOf } from './repayments-on-delete';
 import { type DeletedRowLinks, restoreLinks } from './transaction-delete-links';
 
 /** The links a delete event recorded; an event written before they were recorded has none. */
@@ -17,6 +19,7 @@ export function recordedLinks(meta: Record<string, unknown> | null | undefined):
     reimbursements: links?.reimbursements ?? [],
     mirrors: links?.mirrors ?? [],
     feeBooked: links?.feeBooked === true,
+    receipts: links?.receipts ?? [],
   };
 }
 
@@ -32,7 +35,8 @@ export function recordedLinks(meta: Record<string, unknown> | null | undefined):
  * A link to a row that is gone meanwhile is dropped from the restored row: the
  * foreign key would refuse it, and a duplicate flag without its master would
  * hide the charge for good. A mirror leg comes back only with the row it
- * mirrors: on its own it would be income or spending nobody had.
+ * mirrors: on its own it would be income or spending nobody had. A receipt the
+ * delete sent back to Review is approved onto the row again (`reattachReceipts`).
  */
 export async function restoreDeletedTransaction(
   manager: EntityManager,
@@ -67,6 +71,8 @@ export async function restoreDeletedTransaction(
           ).map(found => found.id),
     );
     await lockStatements(tx, workspaceId, [row.statementId]);
+    // Read again under the lock: a move to the trash may have committed since the first look.
+    await refuseTrashedStatement(tx, workspaceId, row.statementId);
 
     assertMirrorHasPartner(row, links, present);
 
@@ -76,7 +82,10 @@ export async function restoreDeletedTransaction(
       row.duplicateConfidence = null;
       row.duplicateMatchType = null;
     }
-    if (row.reimbursementOfId && !present.has(row.reimbursementOfId)) {
+    // A repayment back without its expense (deleted with it, still gone) loses the link.
+    const expenseGone =
+      row.reimbursementOfId && !present.has(row.reimbursementOfId) ? row.reimbursementOfId : null;
+    if (expenseGone) {
       row.reimbursementOfId = null;
     }
 
@@ -100,12 +109,19 @@ export async function restoreDeletedTransaction(
           )
         )[0] as Array<{ id: string }>)
       : [];
-    const saved = await repo.save(row);
+    // Inserted, never saved: `save` finds a row by its id alone, so an id that
+    // exists (in any workspace) fails here instead of being written over.
+    await repo.insert(row as QueryDeepPartialEntity<Transaction>);
+    const saved = row;
     await restoreMirrors(tx, workspaceId, links);
     await restoreLinks(tx, workspaceId, saved, links);
+    await reattachReceipts(tx, workspaceId, links.receipts ?? []);
     // The delete put its repayments back under their own category; linked again, they follow it.
     if (audit && links.reimbursements.length > 0) {
       await refileRepaymentsOf(tx, audit, saved, actorId);
+    }
+    if (audit && expenseGone) {
+      await putBackRestoredAlone(tx, audit, saved, expenseGone, actorId);
     }
     if (stepped.length > 0) {
       // Back only on a copy flagged again; one split meanwhile stays without it.
@@ -117,6 +133,22 @@ export async function restoreDeletedTransaction(
     }
     await recountStatementTotals(tx, workspaceId, [saved.statementId]);
   });
+}
+
+/** A row put back into a statement in the trash would answer "rolled back" and stay out of sight. */
+async function refuseTrashedStatement(
+  manager: EntityManager,
+  workspaceId: string,
+  statementId: string | null,
+): Promise<void> {
+  if (!statementId) return;
+  const trashed = (await manager.query(
+    'SELECT 1 FROM statements WHERE id = $1 AND workspace_id = $2 AND deleted_at IS NOT NULL',
+    [statementId, workspaceId],
+  )) as unknown[];
+  if (trashed.length > 0) {
+    throw new ConflictException(appError('AUDIT_ROLLBACK_STATEMENT_IN_TRASH'));
+  }
 }
 
 /** A mirror leg comes back only next to the row it mirrors. */
@@ -139,6 +171,7 @@ async function restoreMirrors(
 ): Promise<void> {
   const repo = manager.getRepository(Transaction);
   for (const mirror of links.mirrors) {
-    await repo.save(repo.create({ ...mirror, workspaceId } as DeepPartial<Transaction>));
+    const leg = repo.create({ ...mirror, workspaceId } as DeepPartial<Transaction>);
+    await repo.insert(leg as QueryDeepPartialEntity<Transaction>);
   }
 }

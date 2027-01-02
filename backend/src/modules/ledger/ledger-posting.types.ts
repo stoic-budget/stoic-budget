@@ -13,10 +13,7 @@ export type PostingOutcome =
  * statement is restored.
  */
 export type NotBooked =
-  | SkipReason
-  | 'statement_deleted'
-  | 'no_balance_start'
-  | 'wallet_backed_by_statement';
+  SkipReason | 'statement_deleted' | 'no_balance_start' | 'wallet_backed_by_statement';
 
 /**
  * One opening balance's result. `failed` (a missing rate, usually) leaves that

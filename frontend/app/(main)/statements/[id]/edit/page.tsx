@@ -25,7 +25,7 @@ import { useAuth } from '@/app/hooks/useAuth';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { formatStoredDate } from '@/app/lib/user-format-store';
 import { tokens } from '@/lib/theme-tokens';
-import { BalanceReviewAlert, balanceReviewLabels } from './components/BalanceReviewAlert';
+import { BalanceReviewAlert, balanceReviewLabels, isUnread } from './components/BalanceReviewAlert';
 import { BulkSelectionBar } from './components/BulkSelectionBar';
 import { checkClosingBalance, toAmount } from './components/balance-check';
 import { EditStatementSkeleton } from './components/EditStatementSkeleton';
@@ -261,8 +261,8 @@ export default function EditStatementPage(): React.JSX.Element {
 
       {/* What is left before this statement can go in: a quiet panel with an
           ochre dot, and the fix right in it. Not an error banner: a missing
-          category blocks nothing yet. */}
-      {readinessSeverity !== 'success' ? (
+          category blocks nothing yet. A locked or damaged PDF says what it needs below. */}
+      {readinessSeverity !== 'success' && !isUnread(statement?.parsingDetails) ? (
         <Box
           role="status"
           sx={{
@@ -310,7 +310,7 @@ export default function EditStatementPage(): React.JSX.Element {
 
       {statement && (
         <BalanceReviewAlert
-          statement={statement}
+          statement={{ ...statement, rows: transactions }}
           parsingDetails={statement.parsingDetails}
           formatNumber={formatNumber}
           onConfirmed={LoadData}

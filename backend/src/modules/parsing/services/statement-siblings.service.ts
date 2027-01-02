@@ -56,6 +56,10 @@ export class StatementSiblingsService {
           // The upload's chosen account holds its first account only; this
           // one is matched by its own number and currency.
           walletId: null,
+          // The branch the upload named is the file's, so each account's rows go there too.
+          parsingDetails: upload.parsingDetails?.uploadBranchId
+            ? { uploadBranchId: upload.parsingDetails.uploadBranchId }
+            : null,
           sourceStatementId: upload.id,
           sourceAccountIndex: account.index,
         }),

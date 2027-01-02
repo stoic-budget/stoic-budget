@@ -5,16 +5,18 @@ import {
   BooleanInput,
   DateOnlyInput,
   IsoDateString,
+  isWithinAmountLimit,
   NumericInput,
   optionalNullable,
+  PartyName,
 } from '../common/requests';
 import type { Wire } from '../common/wire';
 import { PayableDirection, PayableSource, PayableStatus } from '../payables/payables';
 
 export const CreatePayableBody = Schema.Struct({
   direction: optionalNullable(Schema.Literals(['payable', 'receivable'])),
-  vendor: Schema.String.check(Schema.isMaxLength(255)),
-  amount: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
+  vendor: PartyName,
+  amount: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0), isWithinAmountLimit),
   currency: optionalNullable(Schema.String.check(Schema.isMaxLength(3))),
   dueDate: optionalNullable(IsoDateString),
   status: optionalNullable(
@@ -57,9 +59,11 @@ export type CreatePayableBody = Wire<typeof CreatePayableBody>;
 
 export const AddPayablePaymentBody = Schema.Struct({
   /** How much of the bill this settles, in the bill's currency. */
-  amount: NumericInput.check(Schema.isGreaterThan(0)),
+  amount: NumericInput.check(Schema.isGreaterThan(0), isWithinAmountLimit),
   /** What the processor kept: the bank received `amount - feeAmount`. */
-  feeAmount: optionalNullable(NumericInput.check(Schema.isGreaterThanOrEqualTo(0))),
+  feeAmount: optionalNullable(
+    NumericInput.check(Schema.isGreaterThanOrEqualTo(0), isWithinAmountLimit),
+  ),
   /** Day of the payment; today when omitted. */
   paidOn: optionalNullable(IsoDateString),
   /** An existing transaction this payment came from. */
@@ -90,8 +94,10 @@ export type BookPayablePaymentBody = Wire<typeof BookPayablePaymentBody>;
 
 export const TransactionAllocationInput = Schema.Struct({
   payableId: Schema.String.check(Schema.isUUID()),
-  amount: NumericInput.check(Schema.isGreaterThan(0)),
-  feeAmount: optionalNullable(NumericInput.check(Schema.isGreaterThanOrEqualTo(0))),
+  amount: NumericInput.check(Schema.isGreaterThan(0), isWithinAmountLimit),
+  feeAmount: optionalNullable(
+    NumericInput.check(Schema.isGreaterThanOrEqualTo(0), isWithinAmountLimit),
+  ),
 });
 export type TransactionAllocationInput = Wire<typeof TransactionAllocationInput>;
 
@@ -128,7 +134,7 @@ export type UpdatePayableBody = Wire<typeof UpdatePayableBody>;
 export const PayableOccurrenceBody = Schema.Struct({
   action: Schema.Literals(['skip', 'move', 'amount', 'stop']),
   dueDate: optionalNullable(DateOnlyInput),
-  amount: optionalNullable(Schema.Finite.check(Schema.isGreaterThan(0))),
+  amount: optionalNullable(Schema.Finite.check(Schema.isGreaterThan(0), isWithinAmountLimit)),
 });
 export type PayableOccurrenceBody = Wire<typeof PayableOccurrenceBody>;
 

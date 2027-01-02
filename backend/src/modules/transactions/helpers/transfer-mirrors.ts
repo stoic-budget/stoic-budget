@@ -70,9 +70,11 @@ export function foldMirrors<T extends Removed>(removed: T[]): T[] {
     mirror.row.transferPairId === entry.row.transferPairId;
   const kept = removed.filter(entry => !removed.some(other => isMirrorOf(entry, other)));
   for (const entry of kept) {
-    entry.links.mirrors = removed
-      .filter(other => isMirrorOf(other, entry))
-      .map(other => ({ ...other.row }) as Record<string, unknown>);
+    const mirrors = removed.filter(other => isMirrorOf(other, entry));
+    entry.links.mirrors = mirrors.map(other => ({ ...other.row }) as Record<string, unknown>);
+    // A receipt on a mirror leg comes back onto it with the leg.
+    const receipts = [entry, ...mirrors].flatMap(other => other.links.receipts ?? []);
+    if (receipts.length > 0) entry.links.receipts = receipts;
   }
   return kept;
 }

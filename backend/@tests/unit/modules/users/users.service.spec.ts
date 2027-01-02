@@ -4,7 +4,7 @@ import { AuditService } from '@/modules/audit/audit.service';
 import { StandingAccessService } from '@/modules/auth/standing-access/standing-access.service';
 import { AuthSession } from '@/entities/auth-session.entity';
 import { UserIdentity } from '@/entities/user-identity.entity';
-import { WorkspaceMember } from '@/entities/workspace-member.entity';
+import { WorkspaceMember, WorkspaceRole } from '@/entities/workspace-member.entity';
 import { Workspace } from '@/entities/workspace.entity';
 import { EmailChangeService } from '@/modules/users/services/email-change.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -26,7 +26,8 @@ vi.mock('bcrypt', () => ({
   hash: vi.fn(),
 }));
 
-const adminTx = { delete: vi.fn(), update: vi.fn(), findOne: vi.fn() };
+// The audit redaction runs in the deletion's transaction too.
+const adminTx = { delete: vi.fn(), update: vi.fn(), findOne: vi.fn(), query: vi.fn(async () => []) };
 
 const events = { emit: vi.fn(), emitAsync: vi.fn() };
 
@@ -65,6 +66,7 @@ describe('UsersService', () => {
               getRepository: () => identities,
               findOne: async () => null,
               query: async () => [],
+              update: async () => undefined,
               // `forgetDeletedAccount`: its soft delete lands on this repository's mock.
               transaction: (work: (tx: unknown) => Promise<void>) =>
                 work({
@@ -89,11 +91,15 @@ describe('UsersService', () => {
           useValue: {
             findOne: vi.fn(),
             save: vi.fn(),
+            update: vi.fn(),
           },
         },
         {
           provide: getRepositoryToken(WorkspaceMember),
-          useValue: { count: vi.fn(async () => 0) },
+          useValue: {
+            count: vi.fn(async () => 0),
+            findOne: vi.fn(async () => ({ role: WorkspaceRole.OWNER })),
+          },
         },
         {
           provide: getRepositoryToken(AuthSession),
@@ -573,12 +579,7 @@ describe('UsersService', () => {
         .spyOn<any, any>(service as any, 'findOneWithPassword')
         .mockResolvedValue(userWithPassword);
       vi.spyOn(workspaceRepository, 'findOne').mockResolvedValue(workspace);
-      const workspaceSaveSpy = vi.spyOn(workspaceRepository, 'save').mockResolvedValue({
-        ...workspace,
-        name: 'My workspace',
-        currency: 'USD',
-        backgroundImage: 'hero.jpg',
-      } as Workspace);
+      const workspaceSaveSpy = vi.spyOn(workspaceRepository, 'update');
       const userSaveSpy = vi.spyOn(repository, 'save').mockResolvedValue({
         ...userWithPassword,
         locale: 'en',
@@ -594,13 +595,12 @@ describe('UsersService', () => {
         workspaceBackgroundImage: 'hero.jpg',
       });
 
-      expect(workspaceSaveSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          name: 'My workspace',
-          currency: 'USD',
-          backgroundImage: 'hero.jpg',
-        }),
-      );
+      // Only what onboarding changed: never the whole row, which holds the owner (#1877).
+      expect(workspaceSaveSpy).toHaveBeenCalledWith('workspace-1', {
+        name: 'My workspace',
+        currency: 'USD',
+        backgroundImage: 'hero.jpg',
+      });
       expect(userSaveSpy).toHaveBeenCalledWith(
         expect.objectContaining({
           locale: 'en',
@@ -614,8 +614,10 @@ describe('UsersService', () => {
     it('announces a workspace currency change, as the workspace settings do (#648)', async () => {
       const user = { ...mockUser, name: 'Member One', onboardingCompletedAt: null } as User;
       vi.spyOn<any, any>(service as any, 'findOneWithPassword').mockResolvedValue(user);
-      vi.spyOn(workspaceRepository, 'findOne').mockResolvedValue({ id: '1', currency: 'EUR' } as Workspace);
-      vi.spyOn(workspaceRepository, 'save').mockImplementation(async (row: unknown) => row as Workspace);
+      // A fresh row per read: onboarding changes the one it got.
+      vi.spyOn(workspaceRepository, 'findOne').mockImplementation(
+        async () => ({ id: '1', currency: 'EUR' }) as Workspace,
+      );
       vi.spyOn(repository, 'save').mockResolvedValue(user);
       events.emit.mockClear();
 
@@ -629,6 +631,53 @@ describe('UsersService', () => {
         actorName: 'Member One',
         changedFields: ['currency'],
       });
+    });
+
+    it('lets only an owner or admin of the home workspace change it (#1947)', async () => {
+      // Signed up through an invitation: the inviter's workspace is the home one.
+      const acme = { id: 'acme-workspace', name: 'ACME Store', currency: 'EUR' } as Workspace;
+      const viewer = { ...mockUser, name: 'Member One', workspaceId: acme.id } as User;
+      vi.spyOn<any, any>(service as any, 'findOneWithPassword').mockResolvedValue(viewer);
+      vi.spyOn(workspaceRepository, 'findOne').mockResolvedValue({ ...acme });
+      const workspaceSaveSpy = vi.spyOn(workspaceRepository, 'update');
+      const userSaveSpy = vi.spyOn(repository, 'save').mockResolvedValue(viewer);
+      const members = testingModule.get(getRepositoryToken(WorkspaceMember));
+      vi.spyOn(members, 'findOne').mockResolvedValueOnce({ role: WorkspaceRole.VIEWER });
+
+      await expect(
+        service.completeOnboarding(viewer.id, { workspaceName: 'Renamed', workspaceCurrency: 'USD' }),
+      ).rejects.toThrow(ForbiddenException);
+
+      expect(members.findOne).toHaveBeenCalledWith({
+        where: { workspaceId: acme.id, userId: viewer.id },
+      });
+      expect(workspaceSaveSpy).not.toHaveBeenCalled();
+      expect(userSaveSpy).not.toHaveBeenCalled();
+      expect(events.emit).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['an admin', { role: WorkspaceRole.ADMIN }, true],
+      ['someone with no membership', null, false],
+    ])('lets %s change the home workspace: %s (#1947)', async (_who, membership, allowed) => {
+      const acme = { id: 'acme-workspace', name: 'ACME Store', currency: 'EUR' } as Workspace;
+      const user = { ...mockUser, name: 'Member One', workspaceId: acme.id } as User;
+      vi.spyOn<any, any>(service as any, 'findOneWithPassword').mockResolvedValue(user);
+      vi.spyOn(workspaceRepository, 'findOne').mockResolvedValue({ ...acme });
+      const workspaceSaveSpy = vi.spyOn(workspaceRepository, 'update').mockResolvedValue({ affected: 1 } as never);
+      vi.spyOn(repository, 'save').mockResolvedValue(user);
+      const members = testingModule.get(getRepositoryToken(WorkspaceMember));
+      vi.spyOn(members, 'findOne').mockResolvedValueOnce(membership);
+
+      const call = service.completeOnboarding(user.id, { workspaceName: 'Renamed' });
+
+      if (allowed) {
+        await call;
+        expect(workspaceSaveSpy).toHaveBeenCalledWith(acme.id, { name: 'Renamed' });
+      } else {
+        await expect(call).rejects.toThrow(ForbiddenException);
+        expect(workspaceSaveSpy).not.toHaveBeenCalled();
+      }
     });
 
     it('ensures workspace when user has none', async () => {
@@ -645,7 +694,7 @@ describe('UsersService', () => {
         .spyOn(workspacesService, 'ensureUserWorkspace')
         .mockResolvedValue({ id: 'workspace-ensured' } as Workspace);
       const workspaceFindSpy = vi.spyOn(workspaceRepository, 'findOne').mockResolvedValue(null);
-      const workspaceSaveSpy = vi.spyOn(workspaceRepository, 'save');
+      const workspaceSaveSpy = vi.spyOn(workspaceRepository, 'update');
       const userSaveSpy = vi.spyOn(repository, 'save').mockResolvedValue(alreadyCompleted);
 
       await service.completeOnboarding('1', {});

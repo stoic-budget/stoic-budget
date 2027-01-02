@@ -154,10 +154,10 @@ function EventDrawerBody({
           </span>
         </Box>
       )}
-      {event.isUndoable && (
+      {event.isUndoable && onRollback && (
         <button
           type="button"
-          onClick={() => onRollback?.(event)}
+          onClick={() => onRollback(event)}
           // Quiet terracotta words: the confirmation that follows carries the weight.
           style={{
             alignSelf: 'flex-start',

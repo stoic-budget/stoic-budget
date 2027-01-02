@@ -383,27 +383,27 @@ export const is: StoicTextMap = {
     {
       title: 'Sumri eyðslu hefur ekki enn verið mætt',
       message:
-        '{{count}} flokkar hafa engan flokk. Ákveddu í Fjárhagsáætlunum hvað er nauðsyn, vinna, dygð eða afþreying.',
+        'Flokkar án flokks: {{count}}. Ákveddu í Fjárhagsáætlunum hvað er nauðsyn, vinna, dygð eða afþreying.',
     },
     {
-      title: '{{count}} flokkar bíða dóms þíns',
+      title: 'Flokkar sem bíða dóms þíns: {{count}}',
       message:
         'Þeir hafa eyðslu en engan flokk, svo ráðin geta ekki vegið þá. Ein mínúta í Fjárhagsáætlunum leysir það.',
     },
     {
       title: 'Nefndu það sem peningarnir þjóna',
       message:
-        '{{count}} flokkar eru enn óflokkaðir. Dómgreind byrjar með því að kalla hluti réttum nöfnum.',
+        'Flokkar sem eru enn óflokkaðir: {{count}}. Dómgreind byrjar með því að kalla hluti réttum nöfnum.',
     },
     {
-      title: 'Ómetin eyðsla: {{count}} flokkar',
+      title: 'Ómetin eyðsla — flokkar: {{count}}',
       message:
         'Er það þörf, starf þitt, dygð eða nautn? Aðeins þú getur sagt það — og áætlunin skýrist þegar þú gerir það.',
     },
     {
       title: 'Nokkrir flokkar hafa engan flokk',
       message:
-        '{{count}} flokkar eru utan fjögurra flokkanna. Flokkaðu þá í Fjárhagsáætlunum svo hver kostnaður sé séður eins og hann er.',
+        'Flokkar utan fjögurra flokkanna: {{count}}. Flokkaðu þá í Fjárhagsáætlunum svo hver kostnaður sé séður eins og hann er.',
     },
   ],
   'stoic.small_purchases': [

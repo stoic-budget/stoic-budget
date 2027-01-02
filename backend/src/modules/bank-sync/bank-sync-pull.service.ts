@@ -213,11 +213,16 @@ export class BankSyncPullService {
       buffer: content,
     } as Express.Multer.File;
     try {
+      // Marked as a feed's, so the dashboard does not call it a file someone imported.
       const statement = await this.statementsService.create(
         user,
         workspaceId,
         file,
         walletId ?? undefined,
+        undefined,
+        false,
+        false,
+        true,
       );
       return statement.id;
     } catch (error) {

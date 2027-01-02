@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ShieldCheck } from '@/app/components/icons';
 import { SnapshotSkeleton } from '@/app/components/ui/snapshot-skeleton/SnapshotSkeleton';
 import { Spinner } from '@/app/components/ui/spinner';
+import { useAuth } from '@/app/hooks/useAuth';
 import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
 import { getApiErrorMessage } from '@/app/lib/api-error';
@@ -34,6 +35,7 @@ type CurrentUser = {
 export default function AcceptInvitePage() {
   const params = useParams<{ token: string }>();
   const router = useRouter();
+  const { forgetSession } = useAuth();
   const t = useIntlayer('invitePage');
   const tokenParam = params?.token;
   const token = Array.isArray(tokenParam) ? tokenParam[0] : tokenParam;
@@ -158,7 +160,8 @@ export default function AcceptInvitePage() {
     // Session cookies are httpOnly — only the server can drop them, so a local
     // cleanup is no longer enough to switch accounts.
     await apiClient.post('/auth/logout').catch(() => undefined);
-    forgetStoredUser();
+    // The app-wide user too: /login sends a signed-in person on (#1786).
+    forgetSession();
     router.push(loginHref);
   };
 

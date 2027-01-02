@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
-import { getApiErrorMessage, readBlobError } from './api-error';
+import {
+  firstRefusal,
+  getApiErrorMessage,
+  getTranslatedApiError,
+  readBlobError,
+  translatedApiError,
+} from './api-error';
 import documents from './api-errors/documents.content';
 import apiErrors from './apiErrors.content';
 import { LOCALE_COOKIE_NAME } from './locale';
@@ -45,6 +51,81 @@ describe('getApiErrorMessage', () => {
     expect(getApiErrorMessage(failure('SOMETHING_NEW', 'Something new went wrong'))).toBe(
       'Something new went wrong',
     );
+  });
+});
+
+describe('a too-large amount (#1725)', () => {
+  const tooLarge = (currency: string, max: string) => ({
+    isAxiosError: true,
+    response: {
+      status: 400,
+      data: {
+        error: {
+          code: 'AMOUNT_TOO_LARGE',
+          message: `The amount is too large: at most ${currency} ${max}`,
+          params: { field: 'amount', currency, max },
+        },
+      },
+    },
+  });
+
+  it('names the currency and the limit, formatted, to the last minor unit', () => {
+    document.cookie = `${LOCALE_COOKIE_NAME}=en`;
+
+    expect(getApiErrorMessage(tooLarge('KWD', '999999999999.999'))).toMatch(
+      /^The amount is too large: at most KWD\s999,999,999,999\.999$/,
+    );
+    expect(getApiErrorMessage(tooLarge('EUR', '9000000000000'))).toBe(
+      'The amount is too large: at most €9,000,000,000,000',
+    );
+    document.cookie = `${LOCALE_COOKIE_NAME}=; max-age=0`;
+  });
+
+  it("says so for the schema's refusal too, which names it only in the issues", () => {
+    document.cookie = `${LOCALE_COOKIE_NAME}=en`;
+    const refused = (issue: string) => {
+      const error = failure('REQUEST_INVALID', 'The request is invalid');
+      Object.assign(error.response.data.error, { details: { issues: [issue] } });
+      return error;
+    };
+
+    expect(getApiErrorMessage(refused('amount: The amount is too large'))).toBe(
+      'The amount is too large',
+    );
+    expect(getTranslatedApiError(refused('debit: The amount is too large'), 'x')).toBe(
+      'The amount is too large',
+    );
+    expect(getApiErrorMessage(refused('amount: Expected a number'))).toBe('The request is invalid');
+    document.cookie = `${LOCALE_COOKIE_NAME}=; max-age=0`;
+  });
+});
+
+describe('translatedApiError', () => {
+  afterEach(() => {
+    document.cookie = `${LOCALE_COOKIE_NAME}=; max-age=0`;
+  });
+
+  it("names the server's reason in the reader's language, or keeps the general message", () => {
+    document.cookie = `${LOCALE_COOKIE_NAME}=ru`;
+    const forbidden = failure('STATEMENTS_EDIT_FORBIDDEN', 'Not enough permissions to edit statements');
+
+    expect(translatedApiError(forbidden, 'Could not save')).toBe(
+      ru(apiErrors, 'STATEMENTS_EDIT_FORBIDDEN'),
+    );
+    expect(translatedApiError(failure('SOMETHING_NEW', 'Internal wording'), 'Could not save')).toBe(
+      'Could not save',
+    );
+    expect(translatedApiError(new Error('Network Error'), 'Could not save')).toBe('Could not save');
+  });
+
+  it('reads the first refused request of a batch', () => {
+    document.cookie = `${LOCALE_COOKIE_NAME}=ru`;
+    const results: PromiseSettledResult<unknown>[] = [
+      { status: 'fulfilled', value: undefined },
+      { status: 'rejected', reason: failure('STATEMENTS_EDIT_FORBIDDEN', 'No') },
+    ];
+
+    expect(firstRefusal(results, 'Could not save')).toBe(ru(apiErrors, 'STATEMENTS_EDIT_FORBIDDEN'));
   });
 });
 

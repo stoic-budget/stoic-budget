@@ -24,6 +24,8 @@ export const ExchangeImportResult = Schema.Struct({
   imported: Schema.Number,
   skipped: Schema.Number,
   walletId: Schema.String,
+  /** Rows stored by an earlier import that this one read differently and put right. */
+  corrected: Schema.optionalKey(Schema.Number),
   missing: Schema.optionalKey(Schema.Array(MissingRate)),
   /** Currencies without a rate that rows were left out for. */
   missingRates: Schema.optionalKey(Schema.Array(Schema.String)),

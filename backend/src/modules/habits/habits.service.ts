@@ -80,7 +80,9 @@ export class HabitsService {
           amount: string;
           count: string;
         }>(),
+      // The last purchase: a refund lowers the month but buys nothing.
       spending()
+        .andWhere(`t.transaction_type = 'expense'`)
         .select('tp.tag_id', 'tagId')
         .addSelect(`to_char(MAX(t.transaction_date), 'YYYY-MM-DD')`, 'day')
         .groupBy('1')

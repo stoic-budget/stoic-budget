@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import toast from 'react-hot-toast';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReceiptRecord, ReceiptSplitSuggestion } from '@/app/lib/api';
+import { formatStoredDate } from '@/app/lib/user-format-store';
 import { ReceiptTransactionMatch } from './ReceiptTransactionMatch';
 
 const api = vi.hoisted(() => ({
@@ -138,6 +140,73 @@ describe('ReceiptTransactionMatch split by items', () => {
     expect(onChanged).toHaveBeenCalled();
     expect(await screen.findByRole('button', { name: 'Split by line items' })).toBeTruthy();
   });
+  it("shows the server's reason when the undo is refused, and keeps the split", async () => {
+    const reason = 'Cannot unsplit a transaction whose parts are part of a filed tax return';
+    api.post.mockRejectedValue({
+      isAxiosError: true,
+      response: {
+        status: 400,
+        data: { error: { code: 'TRANSACTION_UNSPLIT_TAX_LOCKED', message: reason } },
+      },
+    });
+    const onChanged = vi.fn(async () => undefined);
+    render(
+      <ReceiptTransactionMatch
+        receipt={{ ...receipt, transactionSplit: true }}
+        categories={categories}
+        saving={false}
+        onApprove={vi.fn(async () => undefined)}
+        onChanged={onChanged}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Undo split' }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(reason));
+    expect(toast.error).not.toHaveBeenCalledWith('Failed to split');
+    expect(onChanged).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Undo split' })).toBeTruthy();
+  });
+  it('says the split could not be undone, in its own words, when no answer came', async () => {
+    api.post.mockRejectedValue({ isAxiosError: true, code: 'ERR_NETWORK', message: 'Network Error' });
+    render(
+      <ReceiptTransactionMatch
+        receipt={{ ...receipt, transactionSplit: true }}
+        categories={categories}
+        saving={false}
+        onApprove={vi.fn(async () => undefined)}
+        onChanged={vi.fn(async () => undefined)}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Undo split' }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to split'));
+    expect(toast.error).not.toHaveBeenCalledWith('Network Error');
+  });
+  it('says the split could not be undone, in its own words, when the server failed', async () => {
+    api.post.mockRejectedValue({
+      isAxiosError: true,
+      response: {
+        status: 500,
+        data: { error: { code: 'INTERNAL_SERVER_ERROR', message: 'Internal server error' } },
+      },
+    });
+    render(
+      <ReceiptTransactionMatch
+        receipt={{ ...receipt, transactionSplit: true }}
+        categories={categories}
+        saving={false}
+        onApprove={vi.fn(async () => undefined)}
+        onChanged={vi.fn(async () => undefined)}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Undo split' }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to split'));
+    expect(toast.error).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('ReceiptTransactionMatch attach', () => {
@@ -176,7 +245,10 @@ describe('ReceiptTransactionMatch attach', () => {
       />,
     );
 
-    await screen.findByText(/ACME Store/);
+    const line = await screen.findByText(/ACME Store/);
+    // The day in the reader's date format, not the stored "2026-11-01".
+    expect(line.textContent).toContain(formatStoredDate(new Date(2026, 10, 1)));
+    expect(line.textContent).not.toContain('2026-11-01');
     fireEvent.click(screen.getByRole('button', { name: 'Approve & attach' }));
 
     expect(onApprove).toHaveBeenCalledWith({ transactionId: 'bank-row' });

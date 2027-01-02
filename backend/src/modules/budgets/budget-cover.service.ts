@@ -26,8 +26,7 @@ export class BudgetCoverService {
   async cover(workspaceId: string, toId: string, body: CoverBudgetBody): Promise<void> {
     if (toId === body.fromBudgetId)
       throw new BadRequestException(appError('BUDGET_COVER_MISMATCH'));
-    const amount = roundToScale(body.amount);
-    if (amount <= 0) throw new BadRequestException(appError('BUDGET_COVER_MISMATCH'));
+    if (!(body.amount > 0)) throw new BadRequestException(appError('BUDGET_COVER_MISMATCH'));
     const day = await clockDate(this.budgets, workspaceId);
     await this.budgets.manager.transaction(async manager => {
       // Locked in id order, so two covers over the same pair cannot wait on each other.
@@ -49,11 +48,15 @@ export class BudgetCoverService {
         clampToWindow(toRange, to) !== null &&
         clampToWindow(fromRange, from) !== null;
       if (!sameSpan) throw new BadRequestException(appError('BUDGET_COVER_MISMATCH'));
+      // In the budgets' own digits, fils for KWD, as their spent and available are (#2126).
+      const amount = roundToScale(body.amount, to.currency);
+      if (amount <= 0) throw new BadRequestException(appError('BUDGET_COVER_MISMATCH'));
 
       // What the source still has: read after the lock, so a cover that just committed counts.
       const source = await this.budgetsService.findOne(from.id, workspaceId);
       const room = roundToScale(
         Math.max(0, (source.availableAmount ?? 0) - (source.spentAmount ?? 0)),
+        from.currency,
       );
       if (amount > room) {
         throw new BadRequestException(appError('BUDGET_COVER_NO_ROOM', { room }));

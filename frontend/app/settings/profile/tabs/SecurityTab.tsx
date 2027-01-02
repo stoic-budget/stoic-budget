@@ -43,8 +43,10 @@ export function SecurityTab({ section, user, setUser }: SettingsTabProps): React
     handleEmailSubmit,
   } = useEmailForm(user, {
     passwordRequired: t.validation.passwordRequiredForEmail.value,
-    successFallback: t.emailCard.successFallback.value,
     errorFallback: t.emailCard.errorFallback.value,
+    sent: t.emailCard.linkSent.value,
+    noMailServer: t.emailCard.noMailServer.value,
+    mailFailed: t.emailCard.mailFailed.value,
   });
 
   const {
@@ -171,6 +173,7 @@ export function SecurityTab({ section, user, setUser }: SettingsTabProps): React
       <SingleSignOnSection
         openSection={openSection}
         formatPreferences={formatPreferences}
+        timeZone={user?.timeZone}
         tx={tx}
       />
 
@@ -181,7 +184,12 @@ export function SecurityTab({ section, user, setUser }: SettingsTabProps): React
         icon={Fingerprint}
         defaultExpanded={openSection === 'passkeys'}
       >
-        <PasskeysSection tx={tx} passkeys={passkeys} formatPreferences={formatPreferences} />
+        <PasskeysSection
+          tx={tx}
+          passkeys={passkeys}
+          formatPreferences={formatPreferences}
+          timeZone={user?.timeZone}
+        />
       </SettingsAccordion>
 
       <SettingsAccordion
@@ -203,11 +211,13 @@ export function SecurityTab({ section, user, setUser }: SettingsTabProps): React
           handleLogoutSession={handleLogoutSession}
           handleLogoutAll={confirmLogoutAll}
           formatPreferences={formatPreferences}
+          timeZone={user?.timeZone}
         />
       </SettingsAccordion>
       {logoutAllOpen ? (
         <LogoutAllDialog
           passkeys={passkeys.passkeys}
+          zone={{ timeZone: user?.timeZone }}
           tx={tx}
           onClose={() => setLogoutAllOpen(false)}
           onLogoutAll={logoutAllConfirmed}

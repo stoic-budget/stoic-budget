@@ -15,22 +15,20 @@ import {
   type EmptyStateIllustrationName,
 } from '@/app/components/ui/EmptyStateIllustration';
 import { AppPagination } from '@/app/components/ui/pagination';
-import { PrivateAmount } from '@/app/components/ui/private-amount';
 import { ScrollRegion } from '@/app/components/ui/scroll-region';
 import { useIsMobile } from '@/app/hooks/useIsMobile';
 import { useIntlayer } from '@/app/i18n';
 import type { Payable } from '@/app/lib/payables-api';
 import { LateReasonMenuItem, LateReasonNote } from './LateReasonParts';
 import { OccurrenceMenuItems } from './OccurrenceMenuItems';
+import { PayableAmount } from './PayableAmount';
 import {
   daysOverdue,
   fillTemplate,
-  formatMoney,
   formatPayableDate,
-  isPayableOverdue,
   pageRange,
+  statusOf,
   toNumber,
-  toneOf,
 } from './payables-utils';
 
 interface PayablesListProps {
@@ -115,9 +113,7 @@ function PayablesList({
 
   /** A quiet status: a dot and a word; an overdue one says for how long, in terracotta. */
   const renderStatus = (payable: Payable): React.JSX.Element => {
-    const overdue = isPayableOverdue(payable);
-    const tone = toneOf(payable, overdue);
-    const key = overdue ? 'overdue' : payable.skippedAt ? 'skipped' : payable.status;
+    const { overdue, tone, key } = statusOf(payable);
     const label = labels.statusLabels[key] || payable.status;
     return (
       <span className={`seneca-payable-status seneca-payable-status--${tone}`}>
@@ -140,17 +136,8 @@ function PayablesList({
     );
   };
 
-  /** One line of money; a partly settled bill adds what has come in so far. */
   const renderAmount = (payable: Payable): React.JSX.Element => (
-    <>
-      <PrivateAmount>{formatMoney(payable.amount, payable.currency, locale)}</PrivateAmount>
-      {payable.status === 'partially_paid' && toNumber(payable.paidAmount) > 0 && (
-        <span className="seneca-payable-list__amount-note">
-          <PrivateAmount>{formatMoney(payable.paidAmount, payable.currency, locale)}</PrivateAmount>{' '}
-          {labels.amountPaid}
-        </span>
-      )}
-    </>
+    <PayableAmount payable={payable} locale={locale} paidLabel={labels.amountPaid} />
   );
 
   const renderActions = (payable: Payable): React.JSX.Element => {

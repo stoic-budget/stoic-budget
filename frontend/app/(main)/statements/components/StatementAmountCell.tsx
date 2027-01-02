@@ -10,6 +10,7 @@ import { canTeach } from '@/app/components/pdf-teach/teach-utils';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
 import { Spinner } from '@/app/components/ui/spinner';
 import { useIntlayer, useLocale } from '@/app/i18n';
+import { type UnreadFile, unreadFile, unreadWords } from '@/app/lib/unread-file';
 import { tokens } from '@/lib/theme-tokens';
 import { splitAmountLabel } from './filters/amount-view';
 import type { StatementListItem } from './StatementsListItem';
@@ -25,7 +26,8 @@ export function amountState(statement: StatementListItem, amountLabel: string, i
     isPendingStatement,
     isZeroAmountLabel,
     isMissingAmount,
-    danger: isNegativeAmount || hasError || isMissingAmount,
+    // A receipt with no amount read is no error: it says so in words (MissingAmount).
+    danger: isNegativeAmount || hasError || (isMissingAmount && !isReceipt),
     showAmountLoader: !isReceipt && isPendingStatement && (isZeroAmountLabel || isMissingAmount),
   };
 }
@@ -48,6 +50,9 @@ export function hasNoRows(statement: StatementListItem): boolean {
   return statement.parsingDetails?.totalLinesProcessed === 0 && statement.totalTransactions === 0;
 }
 
+/** A PDF locked with a password or damaged: nothing was read, so no figure shows. */
+export const unreadOf = (statement: StatementListItem) => unreadFile(statement.parsingDetails);
+
 export function StatusBadge({
   status,
   isProcessing,
@@ -55,6 +60,7 @@ export function StatusBadge({
   reviewFlagged = false,
   noRows = false,
   balanceMismatch = false,
+  unread = null,
 }: {
   status: string;
   isProcessing: boolean;
@@ -65,8 +71,19 @@ export function StatusBadge({
   noRows?: boolean;
   /** Held because the balance did not add up: only then is that what the row says. */
   balanceMismatch?: boolean;
+  /** A PDF that gave nothing to read: what it needs, in place of "Error". */
+  unread?: UnreadFile | null;
 }) {
   const listText = useIntlayer('statementsListUi');
+  if (unread) {
+    const words = unreadWords(unread, listText);
+    return (
+      <span className="seneca-stmt-badge-with-why">
+        <span className="seneca-stmt-badge seneca-stmt-badge--error">{words.status}</span>
+        <span className="seneca-stmt-badge-why">{words.why}</span>
+      </span>
+    );
+  }
   if (errorMessage || status === 'error') {
     return (
       <span className="seneca-stmt-badge seneca-stmt-badge--error">{listText.statusError}</span>
@@ -108,6 +125,16 @@ export function StatusBadge({
     );
   }
   return null;
+}
+
+/** A receipt whose amount was not read: a dash with the reason, in place of a red "-". */
+export function MissingAmount() {
+  const listText = useIntlayer('statementsListUi');
+  return (
+    <span className="seneca-stmt-list-item__no-total" data-testid="statement-amount-missing">
+      {'\u2014'} · {listText.amountNotRead}
+    </span>
+  );
 }
 
 /** In place of the amount of a statement the parser could not read: teach it the layout. */
@@ -152,7 +179,11 @@ export function StatementAmountCell({
 }): React.JSX.Element {
   const { resolvedTheme } = useTheme();
   const c = resolvedTheme === 'dark' ? tokens.dark.color : tokens.color;
-  const { danger, showAmountLoader } = amountState(statement, amountLabel, isReceipt);
+  const { danger, showAmountLoader, isMissingAmount } = amountState(
+    statement,
+    amountLabel,
+    isReceipt,
+  );
   const noRows = hasNoRows(statement);
   const { locale } = useLocale();
   const listText = useIntlayer('statementsListUi');
@@ -163,7 +194,7 @@ export function StatementAmountCell({
       ? `${new Intl.ListFormat(locale, { type: 'conjunction' }).format(currencies)} \u00b7 ${listText.noSingleTotal.value}`
       : null;
   const { figure: amountFigure, currency: amountCurrency } = splitAmountLabel(
-    noRows ? '' : amountLabel,
+    noRows || unreadOf(statement) ? '' : amountLabel,
   );
   return (
     <div
@@ -191,6 +222,8 @@ export function StatementAmountCell({
             <Spinner style={{ width: 16, height: 16, color: c.ink400 }} />
           ) : noTotal ? (
             <span className="seneca-stmt-list-item__no-total">{noTotal}</span>
+          ) : isReceipt && isMissingAmount ? (
+            <MissingAmount />
           ) : (
             <>
               {amountFigure}
@@ -213,6 +246,7 @@ export function StatementAmountCell({
           balanceMismatch={
             statement.parsingDetails?.validation?.reasonCodes?.includes('balance_mismatch') ?? false
           }
+          unread={unreadOf(statement)}
         />
       </div>
     </div>

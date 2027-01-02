@@ -207,3 +207,56 @@ describe('buildTagFlow', () => {
     expect(flow.total).toBe(tags.reduce((sum, tag) => sum + tag.amount, 0) + 5);
   });
 });
+
+describe('the flow in a three-decimal currency (#2119)', () => {
+  const kwd = { ...options, currency: 'KWD' };
+  // Food 12.346 + 3.457 + 0.123 + 0.111 = 16.037 (the last two are the other node, 0.234),
+  // Travel 1.001: 17.038 in all.
+  const rows = [
+    row('food', 'ACME Store', 12.346),
+    row('food', 'Example Cafe', 3.457),
+    row('food', 'Example Bakery', 0.123),
+    row('food', 'Example Diner', 0.111),
+    row('travel', 'ACME Air', 1.001),
+  ];
+  const amountOf = (flow: { nodes: Array<{ id: string; amount: number }> }, id: string) =>
+    flow.nodes.find(node => node.id === id)?.amount;
+
+  it('keeps the fils of the total, the categories, the merchants and the other node', () => {
+    const flow = buildSpendFlow(rows, categories, kwd);
+
+    expect(flow.total).toBe(17.038);
+    expect(amountOf(flow, 'cat:food')).toBe(16.037);
+    expect(amountOf(flow, 'm:food:acme store')).toBe(12.346);
+    expect(amountOf(flow, 'm:food:example cafe')).toBe(3.457);
+    expect(flow.nodes.find(node => node.kind === 'other')?.amount).toBe(0.234);
+    expect(amountOf(flow, 'cat:travel')).toBe(1.001);
+    expect(flow.links.find(link => link.target === 'cat:food')?.value).toBe(16.037);
+  });
+
+  it('keeps the fils by merchant and by tag', () => {
+    const merchants = buildSpendFlow(rows, categories, { ...kwd, groupBy: 'merchant' });
+    const tags = buildTagFlow(
+      [
+        { tagId: 't1', name: 'Trip', amount: 12.346 },
+        { tagId: 't2', name: 'Home', amount: 3.457 },
+      ],
+      { ...kwd, groupBy: 'tag' },
+    );
+
+    expect([merchants.total, amountOf(merchants, 'm:acme store')]).toEqual([17.038, 12.346]);
+    expect([tags.total, amountOf(tags, 'tag:t1'), amountOf(tags, 'tag:t2')]).toEqual([15.803, 12.346, 3.457]);
+  });
+
+  it('still rounds to cents without a three-decimal currency', () => {
+    const flow = buildSpendFlow([row('travel', 'ACME Air', 1.005)], categories, { ...options, currency: 'EUR' });
+
+    expect(flow.total).toBe(Math.round(1.005 * 100) / 100);
+  });
+
+  it('still rounds a zero-decimal currency to hundredths, as before', () => {
+    const flow = buildSpendFlow([row('travel', 'ACME Air', 1234.567)], categories, { ...options, currency: 'JPY' });
+
+    expect(flow.total).toBe(1234.57);
+  });
+});

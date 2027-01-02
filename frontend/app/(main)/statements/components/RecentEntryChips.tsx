@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react';
 import { FilterChipButton } from '@/app/components/ui/filter-chip-button';
-import { useIntlayer } from '@/app/i18n';
+import { useIntlayer, useLocale } from '@/app/i18n';
 import type { StatementCategoryNode } from '@/app/lib/statement-categories';
 import type { ManualExpenseDraft } from '@/app/lib/statement-expense-drawer';
 import { useRecentManualEntries } from './hooks/useRecentManualEntries';
@@ -25,6 +25,7 @@ function collectIds(nodes: readonly StatementCategoryNode[], into: Set<string>):
 /** Up to five recent hand-made entries; a tap fills the form, Save still decides. */
 export function RecentEntryChips({ open, categories, onPick }: Props) {
   const t = useIntlayer('statementsRecentEntryChips');
+  const { locale } = useLocale();
   const { entries, accounts } = useRecentManualEntries(open);
   const categoryIds = useMemo(() => collectIds(categories, new Set()), [categories]);
   if (entries.length === 0) {
@@ -45,7 +46,7 @@ export function RecentEntryChips({ open, categories, onPick }: Props) {
               }))
             }
           >
-            {recentEntryLabel(entry, accounts)}
+            {recentEntryLabel(entry, accounts, locale)}
           </FilterChipButton>
         ))}
       </div>

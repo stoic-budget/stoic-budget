@@ -5,7 +5,7 @@
 // node_modules: the `license` field of every package.json. SPDX expressions are
 // evaluated: `A OR B` passes if either side is allowed, `A AND B` only if both
 // are. A trailing `*` is ignored. A custom or missing license never passes, unless
-// UNDECLARED names it.
+// UNDECLARED names it. PACKAGE_EXCEPTIONS allows one license to one package only.
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -37,6 +37,29 @@ export const ALLOWED = new Set([
   // caniuse-lite, the browser data behind browserslist
   'CC-BY-4.0',
 ]);
+
+/**
+ * A license allowed for one package in one tree only, not for every dependency.
+ * Keyed by package name, so a version bump keeps it; any other package under the
+ * same license still fails.
+ */
+const PACKAGE_EXCEPTIONS = [
+  // the HEIC decoder (WebAssembly) behind heic-decode, which reads iPhone receipt
+  // photos on the server; approved by the maintainer on 2026-12-25
+  { tree: 'backend', name: 'libheif-js', license: 'LGPL-3.0' },
+];
+
+/** Whether `name@version` in `tree` may carry `license`: by ALLOWED, or by its own exception. */
+export function isAllowedFor(tree, nameAtVersion, license) {
+  const name = nameAtVersion.slice(0, nameAtVersion.lastIndexOf('@'));
+  return (
+    isAllowed(license) ||
+    PACKAGE_EXCEPTIONS.some(
+      exception =>
+        exception.tree === tree && exception.name === name && exception.license === license,
+    )
+  );
+}
 
 /** Packages that declare no license in package.json, read by hand from their files. */
 const UNDECLARED = {
@@ -134,7 +157,7 @@ function main() {
       continue;
     }
     for (const [name, license] of packages) {
-      if (!isAllowed(license)) problems.push(`${tree}: ${name} (${license})`);
+      if (!isAllowedFor(tree, name, license)) problems.push(`${tree}: ${name} (${license})`);
     }
   }
   if (problems.length > 0) {

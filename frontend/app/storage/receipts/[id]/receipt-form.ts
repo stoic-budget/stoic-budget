@@ -37,11 +37,16 @@ export function buildReceiptDisplayTitle(receipt: ReceiptRecord, titleTemplate: 
   return titleTemplate.replace('{vendor}', vendor).replace('{date}', formatStoredDate(date));
 }
 
-/** `ownCurrency` is the workspace's: a receipt with no currency of its own is in it. */
+/**
+ * `ownCurrency` is the workspace's: a receipt with no currency of its own is in it.
+ * A receipt attached to a transaction keeps its own figures (locked), and its
+ * category field shows the transaction's, where a pick is copied (#1804).
+ */
 export function buildInitialForm(
   receipt: ReceiptRecord | null,
   ownCurrency: string,
 ): EditableReceiptParsedData {
+  const row = receipt?.attachedRow;
   return {
     vendor: receipt?.parsedData?.vendor ?? '',
     amount: receipt?.parsedData?.amount ?? '',
@@ -50,7 +55,7 @@ export function buildInitialForm(
     tax: receipt?.parsedData?.tax ?? '',
     paymentMethod: receipt?.parsedData?.paymentMethod ?? '',
     transactionType: receipt?.parsedData?.transactionType ?? 'expense',
-    categoryId: receipt?.parsedData?.categoryId ?? '',
+    categoryId: (row ? row.categoryId : receipt?.parsedData?.categoryId) ?? '',
     lineItems: buildLineItems(receipt),
   };
 }
@@ -129,4 +134,31 @@ export function buildReceiptExportData(
   }
 
   return { columns, rows: [baseRow] };
+}
+
+/** The sentence under a receipt's title per way it came in; `{date}` is when it came. */
+export interface ReceiptOriginTemplates {
+  upload: string;
+  telegram: string;
+  email: string;
+  peppol: string;
+}
+
+/**
+ * How and when the receipt came in, in words: "Uploaded on Dec 23, 2026", not
+ * the stored "upload · …". A scan and an upload read alike: a file picked on the
+ * desktop goes in as a scan too.
+ */
+export function receiptOriginLine(
+  receipt: Pick<ReceiptRecord, 'source' | 'receivedAt'>,
+  templates: ReceiptOriginTemplates,
+): string {
+  const template = {
+    upload: templates.upload,
+    scan: templates.upload,
+    telegram: templates.telegram,
+    imap: templates.email,
+    peppol: templates.peppol,
+  }[receipt.source];
+  return template.replace('{date}', formatStoredDate(receipt.receivedAt));
 }

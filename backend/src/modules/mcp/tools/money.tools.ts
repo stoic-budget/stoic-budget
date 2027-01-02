@@ -39,7 +39,7 @@ export function moneyTools(deps: {
     defineTool({
       name: 'get_net_worth',
       description:
-        'Net worth now and over a period: assets, liabilities, the breakdown per account and asset class, change against the start. A total that needs a missing exchange rate is null, never a partial sum; `missingRates` names the currencies and `missing` the first day each lacks a rate for.',
+        'Net worth now and over a period: assets, liabilities, the breakdown per account and asset class, change against the start. A total that needs a missing exchange rate is null, never a partial sum; `missingRates` names the currencies and `missing` the first day each lacks a rate for. The savings line and the split of the change name their own in `savings.missing` and `attribution.missing`; `allTimeHighMissing` the gaps before the window that leave the all-time high unknown; `firstQuoteCarried` the currencies valued at a first rate stored later.',
       input: Schema.Struct({
         range: Schema.optionalKey(
           described(

@@ -99,6 +99,7 @@ export class StatementsService {
     branchId?: string,
     allowDuplicates = false,
     requireManualCategorySelection = false,
+    bankSync = false,
   ): Promise<Statement> {
     return this.uploads.create(
       user,
@@ -108,6 +109,7 @@ export class StatementsService {
       branchId,
       allowDuplicates,
       requireManualCategorySelection,
+      bankSync,
     );
   }
 

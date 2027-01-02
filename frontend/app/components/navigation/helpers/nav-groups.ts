@@ -9,11 +9,7 @@ import {
 
 /** The sidebar's folding groups; an item joins one through `NavItem.group`. */
 export type NavGroupId =
-  | 'transactions'
-  | 'classification'
-  | 'analytics'
-  | 'investments'
-  | 'business';
+  'transactions' | 'classification' | 'analytics' | 'investments' | 'business';
 
 export interface NavGroup {
   id: NavGroupId;
