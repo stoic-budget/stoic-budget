@@ -60,15 +60,23 @@ export function buildDocumentStatements({
   );
 }
 
+/** The calendar day (local midnight) a row prints, the same day Group by → Date puts it under. */
+const shownDay = (s: Statement): number => {
+  const time = resolveStatementSortDate(s);
+  return time ? new Date(time).setHours(0, 0, 0, 0) : 0;
+};
+
 function compareByDate(l: Statement, r: Statement): number {
-  const diff = resolveStatementAddedTime(l) - resolveStatementAddedTime(r);
-  if (diff !== 0) {
-    return diff;
+  // By the day the row prints, so the Date column reads in order: a receipt's own
+  // date (its upload day when none was read), a statement's period end.
+  const shown = shownDay(l) - shownDay(r);
+  if (shown !== 0) {
+    return shown;
   }
-  // Added together (the accounts of one file): the later period counts as the newer one,
-  // so the order does not hang on the ids, which are random.
-  const period = resolveStatementSortDate(l) - resolveStatementSortDate(r);
-  return period !== 0 ? period : l.id.localeCompare(r.id);
+  // The same day: the later upload counts as the newer one, so the order does not
+  // hang on the ids, which are random.
+  const diff = resolveStatementAddedTime(l) - resolveStatementAddedTime(r);
+  return diff !== 0 ? diff : l.id.localeCompare(r.id);
 }
 
 /**

@@ -164,4 +164,37 @@ describe('MonthStrip', () => {
       expect(onChange).toHaveBeenLastCalledWith(2026, 6);
     });
   });
+
+  describe('arrow keys with the current period set', () => {
+    // 23 December 2026, months from the 20th: the current period is January 2027.
+    const december23 = new Date(2026, 11, 23);
+    const renderAt = (displayMonth: Date) => {
+      const onChange = vi.fn();
+      render(
+        <MonthStrip
+          displayMonth={displayMonth}
+          onChange={onChange}
+          locale="en"
+          labels={labels}
+          current="2027-01"
+          now={december23}
+        />,
+      );
+      return onChange;
+    };
+
+    it('steps from December into the current period with the right arrow', () => {
+      const onChange = renderAt(new Date(2026, 11, 1));
+      fireEvent.keyDown(window, { key: 'ArrowRight', code: 'ArrowRight' });
+      expect(onChange).toHaveBeenCalledWith(2027, 0);
+    });
+
+    it('does not step past the current period, and steps back from it', () => {
+      const onChange = renderAt(new Date(2027, 0, 1));
+      fireEvent.keyDown(window, { key: 'ArrowRight', code: 'ArrowRight' });
+      expect(onChange).not.toHaveBeenCalled();
+      fireEvent.keyDown(window, { key: 'ArrowLeft', code: 'ArrowLeft' });
+      expect(onChange).toHaveBeenCalledWith(2026, 11);
+    });
+  });
 });

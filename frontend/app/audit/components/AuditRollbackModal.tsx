@@ -6,6 +6,7 @@ import Typography from '@mui/material/Typography';
 import ConfirmModal from '@/app/components/ConfirmModal';
 import { useIntlayer } from '@/app/i18n';
 import type { RollbackState } from '../hooks/useAuditRollback';
+import { RollbackDeleteNote } from './RollbackDeleteNote';
 
 type MsgProps = {
   rollbackTarget: NonNullable<RollbackState['rollbackTarget']>;
@@ -19,6 +20,7 @@ function RollbackMessage({ rollbackTarget, rollbackError }: MsgProps): React.JSX
         {t.rollbackAttempt}{' '}
         {rollbackTarget.description || `${rollbackTarget.entityType} ${rollbackTarget.entityId}`}.
       </Typography>
+      <RollbackDeleteNote event={rollbackTarget} />
       {rollbackTarget.diff && (
         <Alert severity="warning" sx={{ fontSize: 12 }}>
           {t.rollbackDiffWarning}

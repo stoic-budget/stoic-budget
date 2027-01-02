@@ -33,6 +33,18 @@ export const outstandingOf = (
 ): number =>
   roundToScale(Number(payable.amount) - Number(payable.paidAmount ?? 0), payable.currency);
 
+/**
+ * What a bill brought in. A paid bill counts what its payments brought, or its
+ * amount when it was marked paid without them; a credit note lowers the amount
+ * after the money came in, and the money that came in stays what it was
+ * (#1749). An open bill counts its payments, up to its amount.
+ */
+export const receivedOf = (payable: Pick<Payable, 'status' | 'amount' | 'paidAmount'>): number => {
+  const amount = Number(payable.amount || 0);
+  const paid = Number(payable.paidAmount || 0);
+  return payable.status === PayableStatus.PAID ? Math.max(amount, paid) : Math.min(paid, amount);
+};
+
 /** Midnight UTC of the day. */
 export const startOfDay = (date: Date): Date => {
   const copy = new Date(date);

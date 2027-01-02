@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { assertAmountsWithinLimit } from '../../common/utils/currency-amount-fit.util';
 import { roundToScale } from '../../common/utils/money.util';
 import { amountScaleOf } from '../../contracts/common/currency-minor-units';
 import type { Payable } from '../../entities/payable.entity';
@@ -17,6 +18,9 @@ export function assertPaymentFits(
   outstanding: number,
   currency?: string | null,
 ): void {
+  // Even against a bill stored past the limit: the payment becomes a row tax counts (#1725).
+  assertAmountsWithinLimit([amount], currency, 'amount');
+  assertAmountsWithinLimit([fee], currency, 'feeAmount');
   if (amount <= 0) {
     throw new BadRequestException(appError('PAYABLE_PAYMENT_NOT_POSITIVE'));
   }

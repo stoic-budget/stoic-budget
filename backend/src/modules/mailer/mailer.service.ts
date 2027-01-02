@@ -64,6 +64,14 @@ export class MailerService {
     return Boolean((smtp?.host || process.env.SMTP_HOST) && (smtp?.from || process.env.SMTP_FROM));
   }
 
+  /**
+   * Whether the server itself has mail set up (SMTP_* variables), whatever any
+   * workspace saved. The same for every address, so a public page may say it.
+   */
+  isServerMailConfigured(): boolean {
+    return Boolean(process.env.SMTP_HOST && process.env.SMTP_FROM);
+  }
+
   async send(params: SendMailParams): Promise<boolean> {
     const smtp = await this.smtpFor(params);
     const host = smtp?.host || process.env.SMTP_HOST;

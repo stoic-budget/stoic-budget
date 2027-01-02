@@ -451,20 +451,11 @@ function buildTransactionFromRow(
     tableRowCurrency(row, columnMap) || (options?.defaultCurrency ?? appDefaultCurrency());
   const figure = (index?: number) =>
     index === undefined ? undefined : (tableFigure(row[index], currency) ?? undefined);
-  let debit = figure(columnMap.debit);
-  let credit = figure(columnMap.credit);
-
-  // If only one amount was detected, try to infer debit/credit based on sign
-  if (debit === undefined && credit === undefined) {
-    const amounts = row.map(cell => tableFigure(cell, currency)).filter(v => v !== null);
-    if (amounts.length === 1) {
-      const value = amounts[0];
-      if (value !== 0) {
-        debit = value > 0 ? value : undefined;
-        credit = value < 0 ? Math.abs(value) : undefined;
-      }
-    }
-  }
+  // A row whose debit and credit cells hold no figure states no amount. Any
+  // other figure in it is a date ("06.11.2025" reads as 611.2025), a document
+  // number or text, never the amount (#2210).
+  const debit = figure(columnMap.debit);
+  const credit = figure(columnMap.credit);
 
   const documentNumber = valueAt(row, columnMap.document) || extractDocument(row);
   // The mapped cell can hold more than the value ("БИН: 5305… KZ38…").

@@ -55,6 +55,18 @@ export const UserPermissionsUpdate = Schema.Struct({
 });
 export type UserPermissionsUpdate = Wire<typeof UserPermissionsUpdate>;
 
+/**
+ * `PATCH /users/me/email`: the address waits for its confirmation link, and
+ * `mail` says what became of that link (#1782): `sent`, `no-mail-server` (no
+ * SMTP set up, nothing went out) or `failed` (the mail server refused it).
+ */
+export const EmailChangeRequested = Schema.Struct({
+  email: Schema.String,
+  mail: Schema.Literals(['sent', 'no-mail-server', 'failed']),
+  message: Schema.String,
+});
+export type EmailChangeRequested = Wire<typeof EmailChangeRequested>;
+
 /** `POST /users/me/email/confirm`: the address the account now signs in with. */
 export const EmailChangeConfirmed = Schema.Struct({
   email: Schema.String,

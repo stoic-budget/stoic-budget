@@ -237,6 +237,7 @@ export class GoalItemsService {
       return null;
     return roundToScale(
       items.reduce((sum, item) => sum + convertWith(rates, item.estimatedAmount, item.currency), 0),
+      currency,
     );
   }
 
@@ -258,6 +259,8 @@ export class GoalItemsService {
       items.map(item => item.currency),
     ).map(code => gapOf(code, today, to));
     const { known } = rated(missing);
+    // In the goal currency's stored scale: fils for KWD, cents for EUR and JPY (#1216).
+    const money = (value: number) => known(roundToScale(value, currency));
     let estimatedTotal = 0;
     let committedTotal = 0;
     let paidTotal = 0;
@@ -289,12 +292,12 @@ export class GoalItemsService {
         createdAt: item.createdAt.toISOString(),
       })),
       summary: {
-        estimatedTotal: known(roundToScale(estimatedTotal)),
-        committedTotal: known(roundToScale(committedTotal)),
-        paidTotal: known(roundToScale(paidTotal)),
-        outstanding: known(roundToScale(Math.max(committedTotal - paidTotal, 0))),
+        estimatedTotal: money(estimatedTotal),
+        committedTotal: money(committedTotal),
+        paidTotal: money(paidTotal),
+        outstanding: money(Math.max(committedTotal - paidTotal, 0)),
         targetAmount,
-        unallocated: known(roundToScale(targetAmount - estimatedTotal)),
+        unallocated: money(targetAmount - estimatedTotal),
         missing,
       },
     };

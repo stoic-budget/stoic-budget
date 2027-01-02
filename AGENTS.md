@@ -1,7 +1,5 @@
 # CLAUDE.md
 
-Behavioral guidelines to reduce common LLM coding mistakes. Merge with project-specific instructions as needed.
-
 Tradeoff: These guidelines bias toward caution over speed. For trivial tasks, use judgment.
 
 ## 1. Think Before Coding
@@ -60,13 +58,9 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 
 ---
 
-These guidelines are working if: fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.
-
----
-
 ## 5. Code Structure
 
-- Maximum of 300 lines per file (ideally 150–250).
+- At most 300 lines of code per file (ideally 150–250), blank and comment lines excluded. Tests, translations, migrations and generated contracts are exempt (`scripts/check-file-size.mjs`).
 - One component per file.
 - Move logic into custom hooks (`/hooks`).
 - Pure functions and utilities—place them in `/lib` or `/utils`.
@@ -86,7 +80,9 @@ For code, comments, and standard agent responses, use clear, everyday language.
 
 ## Project Context (Stoic Budget)
 
-Detailed policy lives in `.claude/rules/*.md` (security, database, idempotency, api-standards, clean-architecture, frontend-perf, observability, best-practices, effect, design-tokens). Read those before changes in those domains.
+Detailed policy lives in `.claude/rules/*.md` (security, database, idempotency, api-standards, clean-architecture, frontend-perf, observability, best-practices, effect, design-tokens, review). Read those before changes in those domains; `review.md` before opening or reviewing any pull request.
+
+Also read `CLAUDE.md`: its design and product rules, quick commands and gotchas apply to every agent.
 
 **Styling:** every colour, size and weight follows the light and dark theme tokens; no raw hex, MUI colour defaults or Tailwind palette classes. See `.claude/rules/design-tokens.md`.
 

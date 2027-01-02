@@ -331,6 +331,36 @@ describe('payments marked received before the money shows up (real Postgres)', (
     expect(unbookedOf(booked.id)).toBe('0.00');
   });
 
+  // A paid bill edited down keeps what was paid: the card and its notes read the same money (#1749).
+  it('counts a paid bill edited down as what was paid, all of it not in an account yet', async () => {
+    const bill = await receivable({ vendor: 'ACME Store', amount: 100, direction: PayableDirection.PAYABLE });
+    await markReceived(bill.id);
+    await payables.update(bill.id, workspaceId, userId, { amount: 80 } as never);
+
+    const summary = await payables.getSummary(workspaceId, PayableDirection.PAYABLE);
+    expect(summary).toMatchObject({ paidTotal: 100, unbookedTotal: 100, unbookedCount: 1 });
+    // Paid past what the bill now asks: the figure is there, the pay side shows no note for it.
+    expect(summary.overpaidTotal).toBe(20);
+    const { data } = await payables.findAll(workspaceId, {
+      direction: 'payable',
+      page: 1,
+      limit: 20,
+    } as never);
+    expect(data.find(item => item.id === bill.id)).toMatchObject({
+      status: PayableStatus.PAID,
+      unbookedAmount: '100.00',
+    });
+  });
+
+  it('says what a client is owed back when a received bill is edited down', async () => {
+    const sold = await receivable({ vendor: 'Member One', amount: 100 });
+    await markReceived(sold.id);
+    await payables.update(sold.id, workspaceId, userId, { amount: 80 } as never);
+
+    const summary = await payables.getSummary(workspaceId, PayableDirection.RECEIVABLE);
+    expect(summary).toMatchObject({ paidTotal: 100, unbookedTotal: 100, overpaidTotal: 20 });
+  });
+
   describe('money taken from a wallet', () => {
     it('takes only what is still owed when the rest is marked paid from a wallet', async () => {
       const bill = await receivable({ direction: PayableDirection.PAYABLE, vendor: 'ACME Store', amount: 100 });

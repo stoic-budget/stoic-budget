@@ -150,5 +150,6 @@ export async function exportToCSV(
   const note = rateNote(reportData, locale);
   if (note) csvContent += `"${note.replace(/"/g, '""')}"\n`;
 
-  fs.writeFileSync(filePath, csvContent, 'utf-8');
+  // The BOM tells Excel the file is UTF-8, so translated headers and names read right.
+  fs.writeFileSync(filePath, `\uFEFF${csvContent}`, 'utf-8');
 }

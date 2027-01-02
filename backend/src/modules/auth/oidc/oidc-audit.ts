@@ -5,12 +5,7 @@ import type { AuditService } from '../../audit/audit.service';
 import { recordSecurityEvent } from '../security-audit.util';
 
 export type OidcEvent =
-  | 'sign_in'
-  | 'account_created'
-  | 'linked'
-  | 'unlinked'
-  | 'reauthenticated'
-  | 'refused';
+  'sign_in' | 'account_created' | 'linked' | 'unlinked' | 'reauthenticated' | 'refused';
 
 const ACTIONS: Record<OidcEvent, AuditAction> = {
   sign_in: AuditAction.UPDATE,

@@ -2,26 +2,16 @@
 
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
-import { DateOnlyInput, optionalNullable } from '../common/requests';
+import { DateOnlyInput, isAtMostThreeDecimals, optionalNullable } from '../common/requests';
 import type { Wire } from '../common/wire';
 import { WalletType } from '../reference/reference';
-
-/**
- * Fils at most (three decimals), judged on the number as written: the shared
- * `isAtMostThreeDecimals` compares `value * 1000` with a fixed tolerance, which
- * refuses some valid amounts above about 10^8 (149257142.61). The account's own
- * currency decides what it really takes, checked where the account is known.
- */
-const isFils = Schema.makeFilter<number>(value =>
-  Number(value.toFixed(3)) === value ? undefined : 'Expected at most 3 decimal places',
-);
 
 /**
  * A credit card's limit in the account's currency: above zero, cents at most,
  * and below what a `numeric(17,4)` column holds.
  */
 export const CreditLimit = Schema.Finite.check(
-  isFils,
+  isAtMostThreeDecimals,
   Schema.isGreaterThan(0),
   Schema.isLessThan(10_000_000_000_000),
 );

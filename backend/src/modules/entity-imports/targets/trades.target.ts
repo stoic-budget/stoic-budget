@@ -29,7 +29,14 @@ import {
 import { resolveWording } from '../money-wording';
 import type { ImportContext, ImportTarget, RowResult } from './target.types';
 import { balanceDifference, bookKey, coveredByLater, statedBookEnds } from './trade-balance';
-import { bySymbol, parseRatio, sameTrade } from './trade-rows';
+import {
+  bySymbol,
+  heldCurrency,
+  parseRatio,
+  sameTrade,
+  startOfRow,
+  tradeCurrency,
+} from './trade-rows';
 
 export { parseRatio } from './trade-rows';
 
@@ -91,19 +98,13 @@ export class TradesTarget implements ImportTarget {
     const statementEnds = statedBookEnds(rows, ctx, order);
 
     for (const [index, row] of rows.entries()) {
-      const stated = resolveWording('tradeKind', ctx.cell(row, 'kind')) as
-        | TradeKind
-        | 'balance'
-        | null;
-      if (!stated) {
-        results.push({ index, status: 'error', reason: 'kind' });
+      // Refused before `book()`, which may open a new holding for the row.
+      const start = startOfRow(index, row, ctx, order);
+      if ('status' in start) {
+        results.push(start);
         continue;
       }
-      const date = parseImportDate(ctx.cell(row, 'date'), order);
-      if (!date) {
-        results.push({ index, status: 'error', reason: 'date' });
-        continue;
-      }
+      const { stated, date } = start;
       const found = await this.book(row, ctx, tradable, books, dryRun);
       if (typeof found === 'string') {
         results.push({ index, status: 'error', reason: found });
@@ -127,7 +128,8 @@ export class TradesTarget implements ImportTarget {
       }
       const kind: TradeKind =
         stated === 'balance' ? ((difference ?? 0) > 0 ? 'transfer_in' : 'transfer_out') : stated;
-      const draft = this.draft(row, ctx, kind, date, order);
+      // "$" or "¥" in a price reads as the holding's currency when it is one of theirs.
+      const draft = this.draft(row, ctx, kind, date, order, heldCurrency(found, ctx.currency));
       if (difference !== null) {
         draft.fields.quantity = Math.abs(difference);
       }
@@ -136,10 +138,9 @@ export class TradesTarget implements ImportTarget {
         results.push({ index, status: 'error', reason: RULE_REASONS[normalized.error] });
         continue;
       }
-      const currency =
-        draft.currency ?? found.currency ?? found.holding.priceCurrency ?? ctx.currency;
-      if (found.currency && found.currency !== currency) {
-        results.push({ index, status: 'error', reason: 'currency' });
+      const currency = tradeCurrency(index, row, ctx, draft.money, found);
+      if (typeof currency !== 'string') {
+        results.push(currency);
         continue;
       }
       // The same sheet again: a row that is a trade already stored is skipped.
@@ -277,8 +278,9 @@ export class TradesTarget implements ImportTarget {
     kind: TradeKind,
     date: string,
     order: ReturnType<typeof detectDateOrder>,
+    held: string,
   ) {
-    const number = (field: string) => parseImportNumber(ctx.cell(row, field));
+    const number = (field: string) => parseImportNumber(ctx.cell(row, field), held);
     const quantity = Math.abs(number('quantity').value ?? 0);
     const price = number('price');
     const amount = number('amount');
@@ -291,8 +293,7 @@ export class TradesTarget implements ImportTarget {
           ? Math.abs(amount.value) / quantity
           : 0;
     return {
-      currency:
-        normalizeCurrencyCode(ctx.cell(row, 'currency')) ?? price.currency ?? amount.currency,
+      money: [price, amount],
       fields: {
         kind,
         date,

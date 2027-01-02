@@ -23,6 +23,7 @@ describe('VendorIconsService', () => {
   let service: VendorIconsService;
 
   beforeEach(() => {
+    vi.stubEnv('WEBSITE_ICONS_ENABLED', 'true');
     vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     cache = makeCache();
     service = new VendorIconsService(cache as unknown as Cache, new EffectRuntime());
@@ -31,6 +32,33 @@ describe('VendorIconsService', () => {
   afterEach(() => {
     global.fetch = originalFetch;
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  describe('switched off', () => {
+    it.each([
+      ['unset', undefined],
+      ['false', 'false'],
+      ['anything but true', '1'],
+    ])('reaches no network when WEBSITE_ICONS_ENABLED is %s', async (_label, value) => {
+      vi.stubEnv('WEBSITE_ICONS_ENABLED', value);
+      const fetchMock = vi.fn();
+      global.fetch = fetchMock as unknown as typeof fetch;
+
+      await expect(service.fetchIcon('netflix.com')).resolves.toEqual({ status: 'missing' });
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('does not serve an icon cached while it was on', async () => {
+      global.fetch = vi
+        .fn()
+        .mockResolvedValue(imageResponse(Buffer.from('png-bytes'))) as unknown as typeof fetch;
+      await service.fetchIcon('netflix.com');
+
+      vi.stubEnv('WEBSITE_ICONS_ENABLED', 'false');
+
+      await expect(service.fetchIcon('netflix.com')).resolves.toEqual({ status: 'missing' });
+    });
   });
 
   describe('input validation', () => {

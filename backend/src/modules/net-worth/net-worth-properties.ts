@@ -77,8 +77,16 @@ function debtOf(
   if (leaf.debtWalletId) {
     const wallet = walletDebts.get(leaf.debtWalletId);
     if (!wallet) return null;
-    const owed = wallet.owed ? converter.convertAllOrNull(wallet.owed, to) : 0;
-    return { kind: 'wallet', id: leaf.debtWalletId, name: wallet.name, amount: owe(owed) };
+    // Gaps of its own: a loan's missing rate is named beside this property, not the total.
+    const own = converter.withOwnGaps();
+    const owed = wallet.owed ? own.convertAllOrNull(wallet.owed, to) : 0;
+    return {
+      kind: 'wallet',
+      id: leaf.debtWalletId,
+      name: wallet.name,
+      amount: owe(owed),
+      missing: own.missingFrom,
+    };
   }
   const line = leaf.debtAccountId ? byId.get(leaf.debtAccountId) : undefined;
   if (!line) return null;
@@ -87,6 +95,8 @@ function debtOf(
     id: line.id,
     name: balanceAccountName(line, locale),
     amount: owe(valueAt(line.id, line.code, to)),
+    // A sheet line's rate gap is one of the total's, named under the headline.
+    missing: [],
   };
 }
 

@@ -88,7 +88,29 @@ export const ACCOUNTS_ERRORS = {
   WORKSPACE_REF_NOT_FOUND: 'Referenced record not found in this workspace',
   WORKSPACE_BACKGROUND_UNAVAILABLE: 'That picture is no longer available',
   // ── audit ───────────────────────────────────────────────────────────────
-  AUDIT_ROLLBACK_ADMIN_ONLY: 'Only admins can rollback audit events',
+  AUDIT_ROLLBACK_OWNER_OR_ADMIN_ONLY: 'Only the workspace owner or an admin can roll back changes',
+  AUDIT_ROLLBACK_WORKSPACE_OWNER_ONLY:
+    "Only the workspace owner can roll back a change to the workspace's own settings",
+  AUDIT_ROLLBACK_VAT_STATUS: "Change the VAT status in Tax settings; it can't be rolled back here",
+  AUDIT_ROLLBACK_NOT_HERE: "This change can't be rolled back from the activity log",
+  TRANSACTION_ALREADY_BACK: 'This transaction is already back',
+  AUDIT_ROLLBACK_PERIOD_FILED:
+    "This transaction is dated in a period whose tax return is filed, so it can't come back. Reopen the return first.",
+  AUDIT_ROLLBACK_CATEGORY_GONE: "Its category was deleted, so it can't come back",
+  AUDIT_ROLLBACK_ACCOUNT_GONE: "Its account was deleted, so it can't come back",
+  AUDIT_ROLLBACK_BRANCH_GONE: "Its branch was deleted, so it can't come back",
+  AUDIT_ROLLBACK_FAILED: "Couldn't roll back this change",
+  AUDIT_ROLLBACK_CHANGED_SINCE: 'Changed again since; roll back the later change first',
+  AUDIT_ROLLBACK_OWNER_LEFT:
+    "The person this row belonged to has left the workspace, so it can't come back",
+  AUDIT_ROLLBACK_STATEMENT_GONE: "Its statement was deleted for good, so it can't come back",
+  AUDIT_ROLLBACK_STATEMENT_IN_TRASH: 'Its statement is in the trash; restore the statement first',
+  AUDIT_ROLLBACK_PARENT_GONE:
+    "The transaction this fee or interest belonged to is gone, so it can't come back",
+  AUDIT_ROLLBACK_EARLIER_OWNER_LEFT:
+    "The person it belonged to before has left the workspace, so this change can't be rolled back",
+  AUDIT_ROLLBACK_PRIVATE_NOT_YOURS:
+    'Rolling this back would make the transaction private again, and only the person it belongs to can do that',
   AUDIT_ENTITY_ID_REQUIRED: 'Audit event requires entityId',
   AUDIT_WORKSPACE_NOT_FOUND: 'Workspace not found for audit event',
   AUDIT_EVENT_NOT_FOUND: 'Audit event not found',
@@ -108,6 +130,15 @@ export const ACCOUNTS_ERRORS = {
     'File content is not a recognised statement format (OFX/QFX, QIF, camt.053 or MT940)',
   FILE_SIGNATURE_MISMATCH: 'File content does not match its declared type ({{mimetype}})',
   FILE_RECEIPT_TYPE_UNSUPPORTED: 'Only image, PDF and e-invoice XML receipt files are supported',
+  FILE_HEIC_UNSUPPORTED:
+    "This HEIC photo couldn't be read. Save it as JPEG or PNG and upload it again",
+  FILE_HEIC_TOO_LARGE:
+    'This photo is {{megapixels}} megapixels; HEIC photos up to {{limit}} megapixels can be read. Take it at a lower resolution or save it as JPEG, then upload it again',
+  FILE_HEIC_BUSY: 'The server is busy turning photos into JPEG. Try again in a minute',
+  FILE_HEIC_CONVERT_FAILED:
+    "The server couldn't turn this photo into JPEG right now. Try again in a minute, or upload it as JPEG",
+  FILE_HEIC_OVER_MEMORY:
+    'This photo is too large for the server to turn into JPEG. Save it as JPEG and upload it again',
   FILE_CONTENT_UNAVAILABLE: 'File content is unavailable',
   FILE_PUBLIC_UPLOAD_TYPE_UNSUPPORTED: 'Unsupported public upload type',
   FILE_AVATAR_TYPE_UNSUPPORTED: 'Unsupported avatar type: {{mimetype}}',

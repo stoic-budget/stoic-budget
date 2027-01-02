@@ -26,6 +26,22 @@ const cell = (item: StatementListItem, onTeach = vi.fn(), reviewFlagged = false)
   );
 
 describe('StatementAmountCell', () => {
+  it('says a receipt has no amount read, in words and not as a red dash', () => {
+    const receipt = statement({ source: 'scan', fileType: 'receipt', fileName: 'ACME Store' });
+    render(
+      <StatementAmountCell
+        statement={receipt}
+        amountLabel="-"
+        isReceipt
+        isProcessing={false}
+        onTeach={vi.fn()}
+      />,
+    );
+    const missing = screen.getByTestId('statement-amount-missing');
+    expect(missing.textContent).toBe('\u2014 · amount not read');
+    expect(screen.queryByText('-')).toBeNull();
+  });
+
   it('shows the amount of a statement the parser read', () => {
     cell(statement());
     expect(screen.getByText('-12.50')).toBeTruthy();
@@ -61,6 +77,54 @@ describe('StatementAmountCell', () => {
     expect(flagged.container.querySelector('.seneca-stmt-badge--review')).toBeNull();
   });
 
+  it('says a PDF is locked with a password and what to do, not "Error", and offers no Teach', () => {
+    const { container } = cell(
+      statement({
+        status: 'error',
+        errorMessage: 'This PDF is locked with a password',
+        parsingDetails: { passwordRequired: true },
+      }),
+    );
+    expect(screen.getByText('Locked with a password')).toBeTruthy();
+    expect(screen.getByText('Nothing read · upload a copy without the password')).toBeTruthy();
+    expect(screen.queryByText('Error')).toBeNull();
+    expect(screen.queryByText('-12.50')).toBeNull();
+    expect(screen.queryByTestId('statement-teach')).toBeNull();
+    expect(container.querySelector('.seneca-stmt-badge--error')).toBeTruthy();
+  });
+
+  it('says a damaged PDF is damaged and what to do, not "Error", and offers no Teach', () => {
+    const { container } = cell(
+      statement({
+        status: 'error',
+        errorMessage: "This PDF is damaged and can't be read",
+        parsingDetails: { fileDamaged: true },
+      }),
+    );
+    expect(screen.getByText('File damaged')).toBeTruthy();
+    expect(screen.getByText('Nothing read · download it again from your bank')).toBeTruthy();
+    expect(screen.queryByText('Error')).toBeNull();
+    expect(screen.queryByText('-12.50')).toBeNull();
+    expect(screen.queryByTestId('statement-teach')).toBeNull();
+    expect(container.querySelector('.seneca-stmt-badge--error')).toBeTruthy();
+  });
+
+  it('says a whole PDF nothing here opens can\'t be read, and how to get one that reads', () => {
+    cell(
+      statement({
+        status: 'error',
+        errorMessage: "This PDF can't be read here",
+        parsingDetails: { fileUnreadable: true },
+      }),
+    );
+    expect(screen.getByText("PDF can't be read")).toBeTruthy();
+    expect(
+      screen.getByText('Nothing read · open it in another PDF viewer, such as Firefox, print it to a new PDF and upload that'),
+    ).toBeTruthy();
+    expect(screen.queryByText('File damaged')).toBeNull();
+    expect(screen.queryByText('-12.50')).toBeNull();
+    expect(screen.queryByTestId('statement-teach')).toBeNull();
+  });
 });
 
 describe('a file with no transactions', () => {

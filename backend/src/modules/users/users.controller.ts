@@ -42,6 +42,7 @@ import {
   DisclaimerAccepted,
   DisclaimerStatus,
   EmailChangeConfirmed,
+  EmailChangeRequested,
   MessageResult,
   PageHintsSeen,
   PageHintsSeenBody,
@@ -341,18 +342,14 @@ export class UsersController {
   // online guessing oracle for anyone holding a stolen session.
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Patch('me/email')
-  @SchemaResponse(MessageResult)
+  @SchemaResponse(EmailChangeRequested)
   async changeEmail(
     @CurrentUser() currentUser: User,
     @SchemaBody(ChangeEmailBody) dto: ChangeEmailBody,
   ) {
-    await this.usersService.requestEmailChange(currentUser.id, dto);
-
-    // The address does not change until the link lands; say so rather than
-    // reporting a success that has not happened yet.
-    return {
-      message: `Confirm the change from the link we sent to ${dto.email}.`,
-    };
+    // The address does not change until the link lands, and the answer says
+    // whether that link really went out (#1782).
+    return this.usersService.requestEmailChange(currentUser.id, dto);
   }
 
   @Public()
