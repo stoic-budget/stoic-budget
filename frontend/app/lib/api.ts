@@ -352,9 +352,7 @@ export const receiptsApi = {
     return checkContract('ReceiptApproval', response.data, '/receipts/:id/approve');
   },
 
-  transactionMatches: async (
-    id: string,
-  ): Promise<{ suggestion: ReceiptTransactionMatch | null; data: ReceiptMatchCandidate[] }> => {
+  transactionMatches: async (id: string): Promise<ReceiptTransactionMatches> => {
     const response = await apiClient.get(`/receipts/${id}/transaction-matches`);
     return checkContract(
       'ReceiptTransactionMatches',
