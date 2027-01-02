@@ -103,6 +103,39 @@ describe('evaluateFormula v2 grammar', () => {
     expect(evaluateFormula('ABS(-[qty])', row)).toBe(3);
   });
 
+  it('rounds a half away from zero, on the decimal shown, as spreadsheets do', () => {
+    const spent = { amount: -12.5, fee: -10.125 };
+    // An expense is negative: its half goes down, as a refund's goes up.
+    expect(evaluateFormula('ROUND([amount], 0)', spent)).toBe(-13);
+    expect(evaluateFormula('ROUND(-[amount], 0)', spent)).toBe(13);
+    expect(evaluateFormula('ROUND([fee], 2)', spent)).toBe(-10.13);
+    // 1.005 and 2.675 are a hair below in binary; the user sees, and rounds, the decimal.
+    expect(evaluateFormula('ROUND(1.005, 2)', spent)).toBe(1.01);
+    expect(evaluateFormula('ROUND(2.675, 2)', spent)).toBe(2.68);
+    expect(evaluateFormula('ROUNDUP(0.1 + 0.2, 1)', spent)).toBe(0.3);
+    expect(evaluateFormula('ROUNDDOWN(4.35 * 100, 0)', spent)).toBe(435);
+    expect(evaluateFormula('ROUND(-1250, -2)', spent)).toBe(-1300);
+    expect(evaluateFormula('ROUNDDOWN(1299, -2)', spent)).toBe(1200);
+    // A small negative rounded away is 0, not -0.
+    expect(Object.is(evaluateFormula('ROUND(-0.4)', spent), 0)).toBe(true);
+    expect(Object.is(evaluateFormula('ROUNDDOWN(-0.4)', spent), 0)).toBe(true);
+  });
+
+  it('leaves a value with nothing to round as it is', () => {
+    expect(evaluateFormula('ROUND(1234567890123456, 0)', row)).toBe(1234567890123456);
+    expect(evaluateFormula('ROUND(1.5, 400)', row)).toBe(1.5);
+    expect(evaluateFormula('ROUND(-1200, -2)', row)).toBe(-1200);
+  });
+
+  it('rounds a sum whose binary noise vanishes once scaled, as the decimal it shows', () => {
+    // 1.1 + 2.2 is 3.3000000000000003, yet exactly 330 times 100.
+    const row = { net: 1.1, tax: 2.2, paid: 3.3 };
+    expect(evaluateFormula('ROUND([net] + [tax], 2)', row)).toBe(3.3);
+    expect(evaluateFormula('ROUNDUP([net] + [tax], 2)', row)).toBe(3.3);
+    expect(evaluateFormula('ROUNDDOWN([net] + [tax], 2)', row)).toBe(3.3);
+    expect(evaluateFormula('IF(ROUND([net] + [tax], 2) = [paid], "paid", "open")', row)).toBe('paid');
+  });
+
   it('aggregates its arguments and ignores blanks', () => {
     expect(evaluateFormula('SUM([amount], [qty], [empty])', row)).toBe(1253.5);
     expect(evaluateFormula('AVERAGE([qty], [empty], 5)', row)).toBe(4);

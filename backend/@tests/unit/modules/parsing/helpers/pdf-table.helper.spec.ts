@@ -21,6 +21,159 @@ describe('pdf-table.helper', () => {
     ).toEqual(new Set([0, 1, 5, 6, 7]));
   });
 
+  it('starts a row on a date printed without a leading zero, not gluing it to the row above', () => {
+    const transactions = mapPdfTableRowsToTransactions([
+      ['Дата', 'Назначение', 'Дебет', 'Кредит'],
+      ['04.11.2025', 'ACME Store - Wireless Buds', '1 250,50', ''],
+      ['5.11.2025', 'ACME Cafe - Lunch', '300,00', ''],
+      ['6.1.2025 14:05:00', 'ACME Market - Weekly', '', '75,00'],
+    ]);
+
+    expect(transactions.map(t => [t.transactionDate, t.paymentPurpose, t.debit, t.credit])).toEqual([
+      [new Date(2025, 10, 4), 'ACME Store - Wireless Buds', 1250.5, undefined],
+      [new Date(2025, 10, 5), 'ACME Cafe - Lunch', 300, undefined],
+      [new Date(2025, 0, 6, 14, 5, 0), 'ACME Market - Weekly', undefined, 75],
+    ]);
+  });
+
+  it('keeps a purpose line that quotes a date without leading zeros on the row above', () => {
+    const transactions = mapPdfTableRowsToTransactions([
+      ['Дата', 'Назначение', 'Дебет', 'Кредит'],
+      ['04.11.2025', 'Оплата по договору', '1 000,00', ''],
+      ['', 'от 1.10.2025 за ноябрь', '', ''],
+      ['05.11.2025', 'ACME Cafe', '300,00', ''],
+    ]);
+
+    expect(transactions.map(t => [t.transactionDate, t.debit])).toEqual([
+      [new Date(2025, 10, 4), 1000],
+      [new Date(2025, 10, 5), 300],
+    ]);
+  });
+
+  it('keeps a purpose wrapped just before an unpadded date on the row above', () => {
+    const transactions = mapPdfTableRowsToTransactions([
+      ['Дата', 'Назначение', 'Дебет', 'Кредит'],
+      ['04.11.2025', 'Оплата по счету 15 от', '1 000,00', ''],
+      ['', '1.10.2025', '', ''],
+      ['05.11.2025', 'ACME Cafe', '300,00', ''],
+    ]);
+
+    expect(transactions.map(t => [t.transactionDate, t.debit])).toEqual([
+      [new Date(2025, 10, 4), 1000],
+      [new Date(2025, 10, 5), 300],
+    ]);
+  });
+
+  it('keeps a purpose line that quotes a padded date on the row above', () => {
+    const transactions = mapPdfTableRowsToTransactions([
+      ['Дата', 'Назначение', 'Дебет', 'Кредит'],
+      ['04.11.2025', 'Оплата по договору', '1 000,00', ''],
+      ['', 'от 01.10.2025 за ноябрь', '', ''],
+      ['05.11.2025', 'ACME Cafe', '300,00', ''],
+    ]);
+
+    expect(transactions.map(t => [t.transactionDate, t.debit])).toEqual([
+      [new Date(2025, 10, 4), 1000],
+      [new Date(2025, 10, 5), 300],
+    ]);
+  });
+
+  it('keeps a purpose wrapped just before a padded date on the row above', () => {
+    const transactions = mapPdfTableRowsToTransactions([
+      ['Дата', 'Назначение', 'Дебет', 'Кредит'],
+      ['04.11.2025', 'Оплата по счету 15 от', '1 000,00', ''],
+      ['', '01.10.2025 за ноябрь', '', ''],
+      ['05.11.2025', 'ACME Cafe', '300,00', ''],
+    ]);
+
+    expect(transactions.map(t => [t.transactionDate, t.debit])).toEqual([
+      [new Date(2025, 10, 4), 1000],
+      [new Date(2025, 10, 5), 300],
+    ]);
+  });
+
+  it('still takes a row with its own amount whose date is only in the purpose', () => {
+    const transactions = mapPdfTableRowsToTransactions([
+      ['Дата', 'Назначение', 'Дебет', 'Кредит'],
+      ['04.11.2025', 'Оплата по договору', '1 000,00', ''],
+      ['', 'Комиссия за перевод 04.11.2025', '15,00', ''],
+      ['05.11.2025', 'ACME Cafe', '300,00', ''],
+    ]);
+
+    expect(transactions.map(t => [t.transactionDate, t.debit])).toEqual([
+      [new Date(2025, 10, 4), 1000],
+      [new Date(2025, 10, 4), 15],
+      [new Date(2025, 10, 5), 300],
+    ]);
+  });
+
+  it.each([
+    '15,00 ₸',
+    '€15.00',
+    '15.00 CR',
+    '(15,00)',
+    '15,00 тг',
+    '15.00-',
+    '15,00 руб.',
+    '15,00 тенге',
+    '15,00 р.',
+    '15,00 грн',
+    '15,00 ₴',
+    '15,00 сом',
+    '15,00 zł',
+    '15,00 Kč',
+    '15,00 ₪',
+    'US$ 15.00',
+    '15,00 kzt',
+    '15.00 Dr',
+    '15.00 cr',
+    '15,00*',
+    '−15,00',
+    '–15,00',
+  ])(
+    'still takes a fee row dated only in its purpose when its amount is "%s"',
+    fee => {
+      const transactions = mapPdfTableRowsToTransactions([
+        ['Дата', 'Назначение', 'Дебет', 'Кредит'],
+        ['04.11.2025', 'Оплата по договору', '1 000,00', ''],
+        ['', 'Комиссия за перевод 04.11.2025', fee, ''],
+      ]);
+
+      expect(transactions.map(t => t.transactionDate)).toEqual([
+        new Date(2025, 10, 4),
+        new Date(2025, 10, 4),
+      ]);
+    },
+  );
+
+  it('keeps every row of a page whose columns shifted by one', () => {
+    const transactions = mapPdfTableRowsToTransactions([
+      ['Дата', 'Назначение', 'Дебет', 'Кредит'],
+      ['04.11.2025', 'Оплата по договору', '1 000,00', ''],
+      ['', '05.11.2025', 'ACME Cafe', '300,00'],
+      ['', '06.11.2025', 'ACME Store', '', '500,00'],
+    ]);
+
+    expect(transactions.map(t => t.transactionDate)).toEqual([
+      new Date(2025, 10, 4),
+      new Date(2025, 10, 5),
+      new Date(2025, 10, 6),
+    ]);
+  });
+
+  it('still takes a row whose date slipped into another column beside its text', () => {
+    const transactions = mapPdfTableRowsToTransactions([
+      ['Дата', 'Документ', 'Назначение', 'Дебет', 'Кредит'],
+      ['04.11.2025', 'DOC-1', 'ACME Store', '1 000,00', ''],
+      ['', 'DOC-2 05.11.2025', 'ACME Cafe', '300,00', ''],
+    ]);
+
+    expect(transactions.map(t => [t.transactionDate, t.debit])).toEqual([
+      [new Date(2025, 10, 4), 1000],
+      [new Date(2025, 10, 5), 300],
+    ]);
+  });
+
   it('keeps the second line of a wrapped purpose', () => {
     const transactions = mapPdfTableRowsToTransactions([
       ['Дата', 'Назначение', 'Дебет', 'Кредит'],

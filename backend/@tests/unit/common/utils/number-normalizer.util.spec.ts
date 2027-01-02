@@ -233,6 +233,14 @@ describe('normalizeDate', () => {
     expect(result!.getMinutes()).toBe(30);
   });
 
+  it('keeps the time of a dotted date printed without leading zeros', () => {
+    expect(normalizeDate('6.1.2025 14:05:00')).toEqual(new Date(2025, 0, 6, 14, 5, 0));
+    expect(normalizeDate('5.11.2025 9:22')).toEqual(new Date(2025, 10, 5, 9, 22, 0));
+    // A middle part over 12 swaps, as without the time; an impossible day is no date.
+    expect(normalizeDate('5.13.2025 14:05')).toEqual(new Date(2025, 4, 13, 14, 5, 0));
+    expect(normalizeDate('45.1.2025 10:00')).toBeNull();
+  });
+
   it('parses a one-digit hour and a time without seconds', () => {
     // Kaspi prints "08.12.2025 0:20:11", Bereke "27.11.2025 09:22".
     expect(normalizeDate('08.12.2025 0:20:11')).toEqual(new Date(2025, 11, 8, 0, 20, 11));
