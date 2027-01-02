@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import { buildReleaseNotes, latestEntry } from './changelog-lib.mjs';
 
@@ -175,4 +180,101 @@ test('latestEntry picks the newest entry by date and leaves its commits out', ()
   assert.equal(latest.id, 'changelog-2026-04-03-3333333');
   assert.equal('commits' in latest, false);
   assert.equal(latestEntry([]), null);
+});
+
+const SCRIPT = fileURLToPath(new URL('./generate-changelog.mjs', import.meta.url));
+
+// A repository with a committed changelog.json that ends before the first commit
+// of v2.0.0, like the one this script extends in CD.
+const releaseRepo = t => {
+  const dir = mkdtempSync(join(tmpdir(), 'changelog-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const env = {
+    ...process.env,
+    GIT_CONFIG_GLOBAL: '/dev/null',
+    GIT_AUTHOR_NAME: 'Dev',
+    GIT_AUTHOR_EMAIL: 'dev@example.com',
+    GIT_COMMITTER_NAME: 'Dev',
+    GIT_COMMITTER_EMAIL: 'dev@example.com',
+  };
+  const git = (...args) => execFileSync('git', args, { cwd: dir, env }).toString().trim();
+  const commit = (subject, date) => {
+    execFileSync('git', ['commit', '--allow-empty', '-m', subject], {
+      cwd: dir,
+      env: { ...env, GIT_COMMITTER_DATE: date },
+    });
+    return git('rev-parse', 'HEAD');
+  };
+  git('init', '--initial-branch=main');
+  const cursor = commit('feat: already listed', '2026-01-01T10:00:00+00:00');
+  git('tag', 'v1.0.0');
+  const old = { id: 'changelog-2026-01-01-0000000', date: '2026-01-01T10:00:00.000Z' };
+  const committed = JSON.stringify({
+    meta: { lastProcessedCommitByBranch: { main: cursor } },
+    entries: [old],
+  });
+  const path = join(dir, 'changelog.json');
+  const latestPath = join(dir, 'latest.json');
+  // Every CD run starts from the committed file again.
+  const generate = () => {
+    writeFileSync(path, committed);
+    execFileSync('node', [SCRIPT], {
+      cwd: dir,
+      env: { ...env, CHANGELOG_PATH: path, CHANGELOG_LATEST_PATH: latestPath },
+      stdio: 'pipe',
+    });
+    return {
+      entries: JSON.parse(readFileSync(path, 'utf8')).entries,
+      latest: JSON.parse(readFileSync(latestPath, 'utf8')).entry,
+    };
+  };
+  return { git, commit, generate, old };
+};
+
+test('each release tag gets its own entry, the same in every later build', t => {
+  const { git, commit, generate, old } = releaseRepo(t);
+  commit('feat: budgets', '2026-02-01T12:00:00+02:00');
+  git('tag', '-a', 'v2.0.0', '-m', 'v2.0.0');
+
+  const second = generate();
+  assert.deepEqual(
+    second.entries.map(entry => entry.version),
+    ['v2.0.0', undefined],
+  );
+  assert.equal(second.latest.date, '2026-02-01T10:00:00.000Z');
+  assert.deepEqual(second.entries[1], old);
+
+  // A single commit is enough for a release to be listed.
+  commit('fix: rounding', '2026-03-01T10:00:00+00:00');
+  git('tag', 'v3.0.0');
+  const third = generate();
+
+  assert.deepEqual(third.entries.slice(1), second.entries);
+  assert.equal(third.latest.version, 'v3.0.0');
+  assert.match(third.latest.markdown, /Rounding/);
+  assert.doesNotMatch(third.latest.markdown, /Budgets/);
+  assert.equal('commits' in third.entries[0], false);
+});
+
+test('a build of an untagged commit lists what came after the last release', t => {
+  const { git, commit, generate } = releaseRepo(t);
+  commit('feat: budgets', '2026-02-01T10:00:00+00:00');
+  git('tag', 'v2.0.0');
+  const head = commit('feat: goals', '2026-02-02T10:00:00+00:00');
+  git('tag', 'v3.0.0-rc.1');
+
+  const { entries, latest } = generate();
+
+  assert.equal(entries.length, 3);
+  assert.equal(latest.version, `sha-${head.slice(0, 7)}`);
+  assert.match(latest.markdown, /Goals/);
+  assert.doesNotMatch(latest.markdown, /Budgets/);
+});
+
+test('generation fails when the history does not reach the committed changelog', t => {
+  const { git, commit, generate } = releaseRepo(t);
+  git('checkout', '--orphan', 'other');
+  commit('feat: unrelated', '2026-02-01T10:00:00+00:00');
+
+  assert.throws(generate, /not in the history of HEAD/);
 });

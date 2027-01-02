@@ -57,11 +57,13 @@ environments and no smoke tests. It runs on `v*.*.*` tags or manual dispatch:
 
 1. Conftest policies
 2. Waits for CI to succeed on the commit
-3. Builds multi-arch (amd64, arm64) backend, frontend, and combined images and pushes them to GHCR, tagged
+3. Generates the in-app changelog (`scripts/generate-changelog.mjs`): one entry per release tag since the
+   committed `frontend/public/changelog.json`, which the images extend and nothing commits back
+4. Builds multi-arch (amd64, arm64) backend, frontend, and combined images and pushes them to GHCR, tagged
    `sha-<commit>` plus the version and `latest` on release tags
-4. SLSA provenance attestation and a Trivy scan of the pushed image
-5. SPDX SBOM with attestation, and a cosign attestation
-6. On tags, a GitHub release with the SBOM attached
+5. SLSA provenance attestation and a Trivy scan of the pushed image
+6. SPDX SBOM with attestation, and a cosign attestation
+7. On tags, a GitHub release with the SBOM attached
 
 ## Other workflows
 
@@ -71,6 +73,5 @@ environments and no smoke tests. It runs on `v*.*.*` tags or manual dispatch:
 - `makefile.yml` - checks that `make build` works
 - `docs.yml` - builds this site and deploys it to GitHub Pages when `website/` changes on `main`
 - `release-please.yml` - semantic versioning and releases
-- `changelog.yml` - regenerates the in-app changelog data (`frontend/public/changelog.json`) on `main`
 
 Next: [Makefile Reference](../reference/makefile)
