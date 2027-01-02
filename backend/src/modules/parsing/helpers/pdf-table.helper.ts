@@ -3,6 +3,7 @@ import { normalizeNumber } from '../../../common/utils/number-normalizer.util';
 import type { ParsedTransaction } from '../interfaces/parsed-statement.interface';
 import { codeColumn, tableFigure, tableRowCurrency } from './pdf-table-money.helper';
 import { rowDate } from './row-date.helper';
+import { readAfterHeader, withContinuation } from './table-continuation.helper';
 import { isTableDateText as isDateText, paddedDateOutside } from './table-date-cell.helper';
 
 type TableColumnKey =
@@ -44,9 +45,11 @@ export function mapPdfTableRowsToTransactions(
   tableRows: string[][],
   options?: TableParsingOptions,
 ): ParsedTransaction[] {
-  const normalized = (tableRows || [])
+  // Empty rows stay in `rows`: an unruled table's text reader leaves one at each visible gap.
+  const rows = (tableRows || [])
     .map(row => (row || []).map(cell => sanitizeCell(cell)))
-    .filter(row => row.some(cell => cell) && !isColumnNumberingRow(row));
+    .filter(row => !isColumnNumberingRow(row));
+  const normalized = rows.filter(row => row.some(cell => cell));
 
   if (!normalized.length) {
     return [];
@@ -54,35 +57,29 @@ export function mapPdfTableRowsToTransactions(
 
   const headerIndex = findHeaderIndex(normalized);
   const header = normalized[headerIndex];
-  const dataRows = normalized.slice(headerIndex + 1);
 
-  const columnMap = enhanceColumnMap(buildColumnMap(header), dataRows);
+  const columnMap = enhanceColumnMap(buildColumnMap(header), normalized.slice(headerIndex + 1));
   const stopWords = options?.stopWords?.map(w => w.toLowerCase()) || DEFAULT_STOP_WORDS;
 
   const transactions: ParsedTransaction[] = [];
   let current: ParsedTransaction | null = null;
+  // A row in a date's shape, a real day or not (#2172), starts a row: it is never a continuation.
+  const isDated = (row: string[]) => Boolean(rowDate(pickDateValue(row, columnMap, header.length)));
+  const { body, carries } = readAfterHeader(rows, header, isDated, stopWords);
 
-  for (const row of dataRows) {
-    const rowText = row.join(' ').toLowerCase();
-    if (stopWords.some(word => rowText.includes(word))) {
-      break;
-    }
-
+  for (const [index, row] of body.entries()) {
     const parsedDate = rowDate(pickDateValue(row, columnMap, header.length));
 
     if (parsedDate) {
-      if (current) {
-        transactions.push(current);
-      }
+      if (current) transactions.push(current);
       current = buildTransactionFromRow(row, parsedDate, columnMap, options);
       continue;
     }
 
-    if (current) {
+    if (current && carries[index]) {
       const continuation = collectContinuation(row, columnMap);
-      if (continuation) {
-        current.paymentPurpose = `${current.paymentPurpose} ${continuation}`.trim();
-      }
+      if (continuation)
+        current.paymentPurpose = withContinuation(current.paymentPurpose, continuation);
     }
   }
 
@@ -493,7 +490,6 @@ function collectContinuation(
     'document',
     'debit',
     'credit',
-    'purpose',
   ]);
 
   const parts = row
