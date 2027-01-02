@@ -267,6 +267,21 @@ describe('the total words of the text reader', () => {
     expect({ total: result.total, goods: result.items.length }).toEqual({ total: 50, goods: 2 });
   });
 
+  it.each<[string, [string, string][]]>([
+    ['Summe', [['Summe A inkl. 19% MwSt', '40,00'], ['Summe B inkl. 7% MwSt', '10,00']]],
+    ['Totaal', [['Totaal incl. BTW laag', '10,00'], ['Totaal incl. BTW hoog', '40,00']]],
+    ['Total', [['Total 19% incl. VAT', '40,00'], ['Total 7% incl. VAT', '10,00']]],
+    ['Gesamt', [['Gesamt 19% inkl. MwSt', '40,00'], ['Gesamt 7% inkl. MwSt', '10,00']]],
+  ])('does not take the part of one VAT rate for the total: "%s"', (word, rates) => {
+    expect(read(['ACME Store', ...GOODS, [word, '50,00'], ...rates]).total).toBe(50);
+  });
+
+  it('takes a total "incl. VAT" that a discount made smaller than the sum above', () => {
+    const rows: [string, string][] = [['Summe', '50,00'], ['Rabatt', '-10,00'], ['Gesamt inkl. MwSt', '40,00']];
+
+    expect(read(['ACME Store', ...GOODS, ...rows]).total).toBe(40);
+  });
+
   it('takes what was charged when no total is printed', () => {
     const rows: [string, string][] = [['Subtotal', '50,00'], ['Tip', '10,00'], ['Amount charged', '60,00']];
 

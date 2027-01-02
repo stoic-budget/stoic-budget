@@ -95,20 +95,45 @@ const plain = (text: string, cyrillic: boolean) =>
     : text;
 
 /**
+ * "Gesamtbetrag inkl. MwSt 59,50" names the tax, but its figure is the whole. Under a larger total
+ * it is the part of one VAT rate ("Summe B inkl. 7% MwSt 10,00"), unless a reduction stands between.
+ */
+function isWhole(lines: Line[], at: number): boolean {
+  const { total, text, last = 0 } = lines[at];
+  if (!(total && W.INCLUDED.test(text))) {
+    return false;
+  }
+  for (let i = at - 1; i >= 0; i -= 1) {
+    const l = lines[i];
+    if (l.discount || (l.amount ?? 0) < 0) {
+      return true;
+    }
+    if (l.total && !l.tax && !l.payment && l.last !== undefined) {
+      return last >= l.last;
+    }
+  }
+  return true;
+}
+
+/**
  * The text reader's total words count too: a list that misses one stops at the sum above it. They
  * are weaker, as they also head a price, a count of goods or the money handed over.
  */
 function markClosingTotals(lines: Line[], rows: Row[]): Line[] {
+  lines.forEach((l, i) => {
+    l.tax &&= !isWhole(lines, i);
+  });
   // Several figures on a row are the sums of a VAT table, printed below the total.
   const total = lines
     .map((l, i) => l.total && !l.tax && !l.discount && !l.payment && rows[i].money.length === 1)
     .lastIndexOf(true);
   const paidPart = lines.findIndex(l => W.PAID_PART.test(l.text) && (l.amount ?? 0) < 0);
   lines.forEach((l, i) => {
-    const closes = i > total && (paidPart < 0 || i < paidPart) && !l.subtotal && !l.payment;
+    const closes =
+      !l.total && i > total && (paidPart < 0 || i < paidPart) && !l.subtotal && !l.payment;
     if (closes && namesClosingTotal(l.text)) {
-      l.total ||= !W.GESAMT.test(l.text) || W.GESAMT_FIRST.test(l.text);
-      l.tax &&= !(l.total && W.INCLUDED.test(l.text));
+      l.total = !W.GESAMT.test(l.text) || W.GESAMT_FIRST.test(l.text);
+      l.tax &&= !isWhole(lines, i);
     }
   });
   return lines;
@@ -159,7 +184,6 @@ export function toLines(rows: Row[]): Line[] {
     const said = plain(r.text, cyrillic);
     const is = (a: RegExp, b?: RegExp) => a.test(said) || a.test(r.text) || Boolean(b?.test(said));
     const subtotal = is(W.SUBTOTAL, W.SUBTOTAL_CJK);
-    const total = !subtotal && is(W.TOTAL, W.TOTAL_CJK);
     return {
       row,
       text: r.text,
@@ -169,9 +193,9 @@ export function toLines(rows: Row[]): Line[] {
       less: r.money.filter(m => m.negative && m !== last).map(m => m.cents),
       name: isRealName(name) ? name : '',
       bare: !isRealName(name),
-      total,
+      total: !subtotal && is(W.TOTAL, W.TOTAL_CJK),
       subtotal,
-      tax: is(W.TAX, W.TAX_CJK) && !(total && is(W.INCLUDED)),
+      tax: is(W.TAX, W.TAX_CJK),
       discount: is(W.DISCOUNT, W.DISCOUNT_CJK),
       deposit: is(W.DEPOSIT),
       payment: is(W.PAYMENT, W.PAYMENT_CJK),
