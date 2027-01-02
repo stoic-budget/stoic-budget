@@ -7,6 +7,7 @@ import { PRIVATE_CLASS, PrivateAmount } from '@/app/components/ui/private-amount
 import type { DashboardCashFlowEntry } from '@/app/hooks/useDashboard';
 import { useLocale } from '@/app/i18n';
 import type { KnownFlowDay } from '@/app/lib/known-flow';
+import { useUserFormat } from '@/app/lib/user-format-store';
 import { ListRow } from './ui';
 
 interface CashFlowCalendarProps {
@@ -42,11 +43,14 @@ const parseIso = (iso: string): Date => {
   return new Date(year, month - 1, day);
 };
 
-/** The weeks the month touches, Monday first; days of the neighbouring months are null. */
-function monthGrid(firstDay: string): Array<string | null> {
+/**
+ * The weeks the month touches, starting on `weekStart` (0 Sunday … 6 Saturday, Monday by
+ * default); days of the neighbouring months are null.
+ */
+export function monthGrid(firstDay: string, weekStart = 1): Array<string | null> {
   const start = parseIso(firstDay);
   const daysInMonth = new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate();
-  const leading = (start.getDay() + 6) % 7;
+  const leading = (start.getDay() - weekStart + 7) % 7;
   const weeks = Math.ceil((leading + daysInMonth) / 7);
   return Array.from({ length: weeks * 7 }, (_, index) => {
     const day = index - leading + 1;
@@ -67,12 +71,16 @@ export function CashFlowCalendar({
   formatAmount,
 }: CashFlowCalendarProps): React.JSX.Element | null {
   const { locale } = useLocale();
+  // The profile's first day of the week; Monday without one.
+  const weekStart = useUserFormat().preferences.firstDayOfWeek ?? 1;
   const [selected, setSelected] = useState<string | null>(null);
   const weekdays = useMemo(() => {
     const formatter = new Intl.DateTimeFormat(locale, { weekday: 'short' });
-    // 2024-01-01 is a Monday.
-    return Array.from({ length: 7 }, (_, index) => formatter.format(new Date(2024, 0, 1 + index)));
-  }, [locale]);
+    // 2023-12-31 is a Sunday.
+    return Array.from({ length: 7 }, (_, index) =>
+      formatter.format(new Date(2023, 11, 31 + weekStart + index)),
+    );
+  }, [locale, weekStart]);
   const dayName = useMemo(
     () => new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long' }),
     [locale],
@@ -99,7 +107,7 @@ export function CashFlowCalendar({
         ))}
       </div>
       <div className="seneca-spend-calendar__grid">
-        {monthGrid(`${days[0].date.slice(0, 7)}-01`).map((iso, index) => {
+        {monthGrid(`${days[0].date.slice(0, 7)}-01`, weekStart).map((iso, index) => {
           if (!iso) {
             // biome-ignore lint/suspicious/noArrayIndexKey: blank cells have no other identity
             return <div key={`blank-${index}`} aria-hidden />;

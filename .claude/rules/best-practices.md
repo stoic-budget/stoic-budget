@@ -24,7 +24,7 @@
 - **Don't Repeat Yourself**: Extract common logic into Shared Modules or Utility libraries.
 
 ## NestJS Specifics
-- Use **Pipes** for input validation.
+- Validate input with the schema decorators (`@SchemaBody`, `@SchemaQuery`, `@SchemaParams`; see `effect.md`).
 - Use **Interceptors** for response formatting.
 - Use **Guards** for authentication and permission checks.
 - Keep Controllers thin; move all logic to Services.

@@ -21,6 +21,8 @@ vi.mock('@/app/i18n', () => ({
 
 const LINK = 'https://budget.example.com/invite/0b9d6f2e-3c1a-4e7b-9a52-6d8f1c4e7a30';
 
+const answers = { locale: 'en' as const, timeZone: 'UTC', dateFormat: 'auto' as const, firstDayOfWeek: null };
+
 describe('OnboardingInvite', () => {
   beforeEach(() => {
     join.run.mockReset();
@@ -28,7 +30,7 @@ describe('OnboardingInvite', () => {
   });
 
   it('shows only a quiet line until it is opened, then joins with what was pasted', () => {
-    render(<OnboardingInvite locale="en" timeZone="UTC" />);
+    render(<OnboardingInvite answers={answers} />);
     expect(screen.queryByLabelText('Invitation link')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Were you invited?' }));
@@ -41,7 +43,7 @@ describe('OnboardingInvite', () => {
 
   it('tells what went wrong under the field', () => {
     join.error = 'Not a link';
-    render(<OnboardingInvite locale="en" timeZone="UTC" />);
+    render(<OnboardingInvite answers={answers} />);
     fireEvent.click(screen.getByRole('button', { name: 'Were you invited?' }));
     expect(screen.getByText('Not a link')).toBeTruthy();
   });

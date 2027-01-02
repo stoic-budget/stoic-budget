@@ -70,7 +70,7 @@ export function chargeAt(anchor: Date, frequency: SubscriptionFrequency, index: 
  * How many charges of one subscription land in each of the next `months`
  * calendar months, starting with the month `from` falls in.
  *
- * Deliberately not the service's `normalizeToMonthly`: that smears an annual
+ * Deliberately not `monthlyCost` (subscription-insights.util): that smears an annual
  * charge across twelve months, while a calendar has to place it in the single
  * month it is actually billed. A weekly subscription lands 4 or 5 times
  * depending on the month, which is exactly what the calendar should show.
