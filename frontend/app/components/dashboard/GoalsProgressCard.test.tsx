@@ -171,6 +171,23 @@ describe('GoalsProgressCard', () => {
     expect(screen.queryByText(/taken out/)).not.toBeInTheDocument();
   });
 
+  it.each([
+    [6, 2],
+    [12, 4],
+  ])('at %i columns draws %i of four goals', async (span, shown) => {
+    apiGet.mockResolvedValue({
+      data: [1, 2, 3, 4].map(index => goal({ id: `goal-${index}`, name: `Goal ${index}` })),
+    });
+
+    renderWithQuery(
+      <SectionSpanProvider value={span}>
+        <GoalsProgressCard month="2026-09" monthLabel="September 2026" />
+      </SectionSpanProvider>,
+    );
+
+    await waitFor(() => expect(screen.getAllByText(/^Goal \d$/)).toHaveLength(shown));
+  });
+
   it('leaves the editing buttons to the goals page', async () => {
     apiGet.mockResolvedValue({ data: [goal()] });
 

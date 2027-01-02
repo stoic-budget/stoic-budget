@@ -1,21 +1,10 @@
 'use client';
 
-import Box from '@mui/material/Box';
-import Checkbox from '@mui/material/Checkbox';
-import ListItemText from '@mui/material/ListItemText';
-import MenuItem from '@mui/material/MenuItem';
-import Select from '@mui/material/Select';
 import type React from 'react';
-import { useEffect, useState } from 'react';
+import { FilterDrawerField } from '@/app/(main)/custom-tables/components/FilterDrawerField';
+import { CategoriesFilterField } from '@/app/(main)/custom-tables/components/filter-picker-fields';
 import { useIntlayer } from '@/app/i18n';
-import { apiQueryDecoded } from '@/app/lib/query-fn-schema';
-import { useCategoryName } from '@/app/lib/use-category-name';
-import { tokens } from '@/lib/theme-tokens';
-
-interface NamedOption {
-  id: string;
-  name: string;
-}
+import { useReportScopeOptions } from '../hooks/useReportScopeOptions';
 
 export interface ReportScope {
   walletIds: string[];
@@ -27,20 +16,6 @@ interface ReportScopeFiltersProps {
   onChange: (scope: ReportScope) => void;
 }
 
-const selectSx = {
-  height: 36,
-  fontSize: 12,
-  bgcolor: 'var(--card)',
-  borderRadius: tokens.radius.md,
-  '& .MuiOutlinedInput-notchedOutline': { borderColor: 'var(--border)' },
-};
-
-const fieldLabelStyle: React.CSSProperties = {
-  fontSize: 12,
-  fontWeight: 500,
-  color: 'var(--muted-foreground)',
-};
-
 export function ReportScopeFilters({
   value,
   onChange,
@@ -48,108 +23,58 @@ export function ReportScopeFilters({
   const t = useIntlayer('reportsPage');
   const labels = t.labels as Record<string, { value?: string } | undefined>;
   const text = (key: string, fallback: string): string => labels[key]?.value ?? fallback;
-  const categoryName = useCategoryName();
+  // The drawer's own words are the ones of the same filter in "New table".
+  const drawer = useIntlayer('customTablesPage').createFromSource.filters;
+  const { wallets, categories, refreshCategories } = useReportScopeOptions();
 
-  const [wallets, setWallets] = useState<NamedOption[]>([]);
-  const [categories, setCategories] = useState<NamedOption[]>([]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    // Either list may fail on its own (no permission): the other still fills.
-    void Promise.all([
-      apiQueryDecoded({ url: '/wallets', contract: 'WalletList' }).catch(() => []),
-      apiQueryDecoded({ url: '/categories', contract: 'CategoryList' }).catch(() => []),
-    ]).then(([wallets, categories]) => {
-      if (cancelled) {
-        return;
-      }
-      setWallets(wallets.map(({ id, name }) => ({ id, name })));
-      setCategories(categories.map(({ id, name }) => ({ id, name })));
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const renderSelect = (
-    options: NamedOption[],
-    selected: string[],
-    onSelect: (ids: string[]) => void,
-    allLabel: string,
-  ): React.JSX.Element => (
-    <Select
-      multiple
-      displayEmpty
-      size="small"
-      value={selected}
-      onChange={event => {
-        const next = event.target.value;
-        onSelect(typeof next === 'string' ? next.split(',') : next);
-      }}
-      renderValue={ids =>
-        ids.length === 0
-          ? allLabel
-          : ids
-              .map(id => options.find(option => option.id === id)?.name)
-              .filter(Boolean)
-              .join(', ')
-      }
-      sx={selectSx}
-    >
-      {options.map(option => (
-        <MenuItem key={option.id} value={option.id} sx={{ fontSize: 12 }}>
-          <Checkbox size="small" checked={selected.includes(option.id)} />
-          <ListItemText
-            primary={option.name}
-            slotProps={{
-              primary: { sx: { fontSize: 12 } },
-            }}
-          />
-        </MenuItem>
-      ))}
-    </Select>
-  );
-
-  // Nothing to scope by yet (fresh workspace) — don't show empty dropdowns.
+  // Nothing to scope by yet (fresh workspace) — don't show empty pickers.
   if (wallets.length === 0 && categories.length === 0) {
     return null;
   }
 
   return (
-    <Box
-      sx={{
-        display: 'grid',
-        gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)' },
-        gap: 2,
-        mb: 2.5,
-      }}
+    <div
+      className="seneca-ct__source-filters seneca-ct__field--wide"
       data-tour-id="reports-scope-filters"
     >
       {wallets.length > 0 && (
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
-          <span style={fieldLabelStyle}>{text('filterAccounts', 'Accounts')}</span>
-          {renderSelect(
-            wallets,
-            value.walletIds,
-            walletIds => onChange({ ...value, walletIds }),
-            text('filterAllAccounts', 'All accounts'),
-          )}
-        </Box>
+        <div className="seneca-ct__field">
+          <span className="seneca-ct__label">{text('filterAccounts', 'Accounts')}</span>
+          <FilterDrawerField
+            multiple
+            label={text('filterAccounts', 'Accounts')}
+            options={wallets.map(wallet => ({ value: wallet.id, label: wallet.name }))}
+            value={value.walletIds}
+            onChange={walletIds => onChange({ ...value, walletIds })}
+            labels={{
+              any: text('filterAllAccounts', 'All accounts'),
+              selected: drawer.selected.value,
+              search: drawer.search.value,
+              noMatches: drawer.noMatches.value,
+            }}
+          />
+        </div>
       )}
-
       {categories.length > 0 && (
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
-          <span style={fieldLabelStyle}>{text('filterCategories', 'Categories')}</span>
-          {renderSelect(
-            categories.map(category => ({ ...category, name: categoryName(category.name) })),
-            value.categoryIds,
-            categoryIds => onChange({ ...value, categoryIds }),
-            text('filterAllCategories', 'All categories'),
-          )}
-        </Box>
+        <div className="seneca-ct__field">
+          <span className="seneca-ct__label">{text('filterCategories', 'Categories')}</span>
+          <CategoriesFilterField
+            label={text('filterCategories', 'Categories')}
+            value={value.categoryIds}
+            categories={categories}
+            onChange={categoryIds => {
+              onChange({ ...value, categoryIds });
+              // One created in the drawer is not in the list yet.
+              if (categoryIds.some(id => !categories.some(item => item.id === id))) {
+                refreshCategories();
+              }
+            }}
+            anyLabel={text('filterAllCategories', 'All categories')}
+            emptyLabel={text('filterAllCategories', 'All categories')}
+            selectedLabel={drawer.selected.value}
+          />
+        </div>
       )}
-    </Box>
+    </div>
   );
 }
