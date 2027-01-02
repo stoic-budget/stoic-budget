@@ -130,17 +130,25 @@ export function isContested(
   const points = standsBetween(rows, row => row.points);
   const below = rows.slice(at + 1);
   const figuresBelow = new Set(below.flatMap(row => row.figures));
-  // The change stands close to the cash, if not right under it.
-  const next = below.slice(0, 3).find(row => row.cents) ?? below[0];
-  const changeBelow = new Set(next?.tax ? [] : next?.figures);
+  // The change stands close to the cash: as far as the first figure with cents.
+  const first = below.slice(0, 3).findIndex(row => row.cents);
+  const changeBelow = new Set(
+    below.slice(0, Math.max(first, 0) + 1).flatMap(row => (row.tax ? [] : row.figures)),
+  );
 
   const laterCounts = (row: Row, i: number) => {
     if (row.paid && rows[at].states && points(at, i)) {
       return false;
     }
     const steps = stepsBetween(rows, at, i, between => !(row.paid && between.tip));
+    // "Cash 70, change 13.90": what was kept is printed nowhere.
+    const beside = row.paid
+      ? [rows[i - 1], rows[i + 1]].flatMap(other => other?.figures ?? [])
+      : [];
+    const kept = row.figures.flatMap(cash => beside.map(change => cash - change));
     return (
       row.figures.some(figure => steps.has(figure - total)) ||
+      kept.some(figure => Math.abs(figure - total) > COIN && steps.has(figure - total)) ||
       (row.states && (!row.paid || reduced(at, i)) && (!agreed || row.figures[0] > total))
     );
   };

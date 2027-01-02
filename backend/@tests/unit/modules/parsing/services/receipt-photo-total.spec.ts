@@ -141,6 +141,9 @@ const UNSURE: [string, number][] = [
   [fifty('Summe 50,00 | Rabatt -5,00 | Kasse 3 | Rabatt -2,00 | Endpreis 43,00'), 43],
   [usd('Total before savings 50.00 | Savings -5.00 | Total after savings 45.00'), 45],
   // Cash and change under a word for a total.
+  [fifty('Endpreis 50,00 | Summe Bar 60,00 | Rückgeld 10 | MwSt 7,98'), 50],
+  [usd('Total 50.00 | Sales tax 6.10 | Cash 70.00 | Change 13.90'), 56.1],
+  [fifty('Summe 50,00 | Liefergebühr 4,90 | Bar 70,00 | Rückgeld 15,10'), 54.9],
   [fifty('Endpreis 50,00 | Summe Bar 60,00 | Beleg 12 | Rückgeld 10,00'), 50],
   ['Buds 40,00 | Case 9,98 | Summe 49,98 | Rundung 0,02 | Total paid 60,00 | Change 10,00', 49.98],
   ['Buds 40,00 | Case 10,02 | Summe 50,02 | Rundung -0,02 | Summe Bar 60,00 | Rückgeld 10,00', 50],
