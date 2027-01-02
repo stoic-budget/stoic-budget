@@ -152,8 +152,9 @@ describe('Receipts on fees, unlinks and racing approves (e2e)', () => {
   it('unlinking a transfer sends the receipt on its mirror leg back to Review', async () => {
     const a = await rowOnStatement(61, '2026-07-02');
     const mirror = await rowOnStatement(61.5, '2026-07-02');
-    await pair(a.rowId, mirror.rowId, mirror.rowId);
+    // Paired after the approve: a transfer leg takes no receipt.
     const receiptId = await approvedOnto(mirror.rowId, 61.5, '2026-07-02');
+    await pair(a.rowId, mirror.rowId, mirror.rowId);
 
     await call('post', `/transactions/${a.rowId}/unlink-transfer`).expect(200);
 
@@ -307,7 +308,7 @@ describe('Receipts on fees, unlinks and racing approves (e2e)', () => {
     expect(await receiptOf(receiptId)).toEqual(backInReview);
   });
 
-  it("Approve with no row picked leaves another member's private row alone and books the expense", async () => {
+  it("Approve with no row picked leaves another member's private row alone and books nothing beside it", async () => {
     const other = await registerAccount(ctx.app, memberEmail, 'Member Two');
     const [{ id: memberId }] = await ctx.dataSource.query(
       `INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'member')
@@ -322,16 +323,19 @@ describe('Receipts on fees, unlinks and racing approves (e2e)', () => {
     const one = await receipt(64, '2026-07-04');
     const bulk = await receipt(64, '2026-07-04');
 
-    const approved = await call('post', `/receipts/${one}/approve`, {}).expect(201);
+    // The row could be the purchase: a new expense would count it twice.
+    const refused = await call('post', `/receipts/${one}/approve`, {}).expect(409);
     const result = await call('post', '/receipts/bulk-approve', { receiptIds: [bulk] }).expect(201);
 
-    expect(approved.body).toMatchObject({ attached: false });
-    expect(result.body).toMatchObject({ approved: 1, failed: 0 });
+    expect(JSON.stringify(refused.body)).toContain('RECEIPT_SUGGESTION_UNAVAILABLE');
+    expect(JSON.stringify(refused.body)).not.toContain(rowId);
+    expect(result.body).toMatchObject({ approved: 0, failed: 1 });
     for (const id of [one, bulk]) {
-      const state = await receiptOf(id);
-      expect(state.status).toBe('approved');
-      expect(state.transaction_id).not.toBe(rowId);
+      expect(await receiptOf(id)).toEqual({ transaction_id: null, status: 'reviewed' });
     }
+    // Booking it as new stays the member's choice.
+    await call('post', `/receipts/${one}/approve`, { transactionId: null }).expect(201);
+    expect((await receiptOf(one)).transaction_id).not.toBe(rowId);
   });
 
   it('a second Approve aiming at the row another approve is attaching to is refused, not attached', async () => {
@@ -615,7 +619,12 @@ describe('Receipts on fees, unlinks and racing approves (e2e)', () => {
     const parts = split.body as Array<{ id: string; splitIndex: number }>;
     const survivor = parts.find(part => part.splitIndex === 0)?.id as string;
     const part = parts.find(part => part.splitIndex === 1)?.id as string;
-    const receiptId = await approvedOnto(part, 40, date);
+    // A receipt left on a part: an approve no longer attaches one to a part.
+    const receiptId = await receipt(40, date, { status: 'approved' });
+    await ctx.dataSource.query('UPDATE receipts SET transaction_id = $2 WHERE id = $1', [
+      receiptId,
+      part,
+    ]);
     // A copy of the part, held: unsplit repoints it, so both requests are in flight together.
     const copy = (await rowOnStatement(41, date)).rowId;
     await ctx.dataSource.query(

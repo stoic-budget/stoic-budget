@@ -388,8 +388,11 @@ describe('Picking the bank row for a receipt (e2e)', () => {
 
     const approved = await as(request(server()).post(`/receipts/${id}/approve`)).send({}).expect(201);
 
-    expect(approved.body).toMatchObject({ attached: false, created: true });
-    expect((await receiptRows().findOneByOrFail({ id })).status).toBe('approved');
+    expect(approved.body.attached).toBe(false);
+    const receipt = await receiptRows().findOneByOrFail({ id });
+    expect(receipt.status).toBe('approved');
+    expect(receipt.transactionId).not.toBe(bank.id);
+    expect(receipt.createdTransaction).toBe(true);
   });
 
   it('refuses when only some suggested rows are gone: the rest would be paid twice', async () => {

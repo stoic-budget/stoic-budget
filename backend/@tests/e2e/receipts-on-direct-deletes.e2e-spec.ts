@@ -504,6 +504,8 @@ describe('Receipts on rows removed straight away (e2e)', () => {
   it('a receipt on the mirror leg of an imported row goes back to Review with it', async () => {
     const { rowId, statementId } = await rowOnStatement(31, '2026-10-02');
     const other = await rowOnStatement(31.5, '2026-10-02');
+    // Approved first: a transfer leg takes no receipt.
+    const receiptId = await receiptApprovedOnto(other.rowId, 31.5, '2026-10-02');
     // The other row becomes the leg "transfer to account" booked beside it.
     await ctx.dataSource.query(
       `WITH pair AS (SELECT gen_random_uuid() AS id)
@@ -512,7 +514,6 @@ describe('Receipts on rows removed straight away (e2e)', () => {
         WHERE id IN ($1, $2)`,
       [rowId, other.rowId],
     );
-    const receiptId = await receiptApprovedOnto(other.rowId, 31.5, '2026-10-02');
     const batch = {
       workspaceId: ctx.owner.workspaceId,
       target: 'files',
