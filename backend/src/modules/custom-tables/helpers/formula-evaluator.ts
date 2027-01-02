@@ -14,6 +14,7 @@ import { appError, type ErrorCode } from '../../../common/errors/app-error';
 import { formatDay as isoDate } from '../../../contracts/money/day';
 import { formulaToday, type TableContext, withFormulaToday } from './formula-context';
 import { readDayText } from './formula-dates';
+import { type RoundMode, roundFormulaValue } from './formula-round';
 import { errorText, orElse } from './unknown-value';
 
 export type { TableContext };
@@ -447,19 +448,8 @@ const numbers = (args: FormulaValue[]): number[] =>
   args.filter(arg => !isBlank(arg)).map(arg => toNumber(arg));
 
 // not money: the ROUND, ROUNDUP and ROUNDDOWN of a user's formula
-const roundWith = (mode: 'round' | 'up' | 'down') => (args: FormulaValue[]) => {
-  const value = toNumber(args[0]);
-  const digits = args.length > 1 ? Math.trunc(toNumber(args[1])) : 0;
-  const factor = 10 ** digits;
-  const scaled = value * factor;
-  const rounded =
-    mode === 'round'
-      ? Math.round(scaled)
-      : mode === 'up'
-        ? Math.sign(scaled) * Math.ceil(Math.abs(scaled))
-        : Math.sign(scaled) * Math.floor(Math.abs(scaled));
-  return rounded / factor;
-};
+const roundWith = (mode: RoundMode) => (args: FormulaValue[]) =>
+  roundFormulaValue(toNumber(args[0]), args.length > 1 ? Math.trunc(toNumber(args[1])) : 0, mode);
 
 const FUNCTIONS: Record<string, FunctionDef> = {
   SUM: { min: 1, max: 50, result: 'number', fn: args => numbers(args).reduce((a, b) => a + b, 0) },

@@ -9,13 +9,13 @@ import {
 } from './pdf-table-columns.helper';
 import { codeColumn, tableFigure, tableRowCurrency } from './pdf-table-money.helper';
 import { rowDate } from './row-date.helper';
+import { isTableDateText as isDateText, paddedDateOutside } from './table-date-cell.helper';
 
 export interface TableParsingOptions {
   defaultCurrency?: string;
   stopWords?: string[];
 }
 
-const DATE_REGEX = /\d{2}\.\d{2}\.\d{4}(?:\s+\d{2}:\d{2}:\d{2})?/;
 const DEFAULT_STOP_WORDS = ['итого', 'оборот', 'остаток'];
 
 export function getExcludedColumnIndexes(
@@ -61,7 +61,7 @@ export function mapPdfTableRowsToTransactions(
       break;
     }
 
-    const parsedDate = rowDate(pickDateValue(row, columnMap));
+    const parsedDate = rowDate(pickDateValue(row, columnMap, header.length));
 
     if (parsedDate) {
       if (current) {
@@ -358,13 +358,13 @@ function buildColumnStats(dataRows: string[][]): Array<{
 
     dataRows.forEach(row => {
       const cell = row[i] || '';
-      if (DATE_REGEX.test(cell)) {
+      if (isDateText(cell)) {
         dateMatches += 1;
       }
       if (isAmount(cell)) {
         numericMatches += 1;
       }
-      if (cell && !DATE_REGEX.test(cell) && !isAmount(cell)) {
+      if (cell && !isDateText(cell) && !isAmount(cell)) {
         textScore += cell.length;
       }
 
@@ -381,7 +381,7 @@ function buildColumnStats(dataRows: string[][]): Array<{
         bankMatches += 1;
       }
       // "50000.00", "12000.5 KZT" are amounts, not documents 50000 and 12000.
-      if (/\b\d{5,}\b/.test(cell) && !DATE_REGEX.test(cell) && !AMOUNT_CELL.test(cell.trim())) {
+      if (/\b\d{5,}\b/.test(cell) && !isDateText(cell) && !AMOUNT_CELL.test(cell.trim())) {
         documentMatches += 1;
       }
       if (/^\d{3}$/.test(cell) || /кнп/i.test(cell)) {
@@ -408,16 +408,16 @@ function buildColumnStats(dataRows: string[][]): Array<{
 function pickDateValue(
   row: string[],
   columnMap: Partial<Record<TableColumnKey, number>>,
+  width: number,
 ): string | null {
   if (columnMap.date !== undefined) {
     const value = row[columnMap.date];
-    if (value && DATE_REGEX.test(value)) {
+    if (value && isDateText(value)) {
       return value;
     }
   }
 
-  const fallback = row.find(cell => DATE_REGEX.test(cell));
-  return fallback || null;
+  return paddedDateOutside(row, columnMap, width) ?? null;
 }
 
 function buildTransactionFromRow(
@@ -508,7 +508,7 @@ function collectPurpose(row: string[], columnMap: Partial<Record<TableColumnKey,
 
   const parts = row
     .map((cell, idx) => ({ cell, idx }))
-    .filter(({ idx, cell }) => !(used.has(idx) || isAmount(cell) || DATE_REGEX.test(cell)))
+    .filter(({ idx, cell }) => !(used.has(idx) || isAmount(cell) || isDateText(cell)))
     .map(({ cell }) => cell);
 
   return parts.join(' ').trim();
@@ -532,7 +532,7 @@ function collectName(
       continue;
     }
     const cell = row[i];
-    if (!cell || isAmount(cell) || DATE_REGEX.test(cell)) {
+    if (!cell || isAmount(cell) || isDateText(cell)) {
       continue;
     }
     if (cell.length > 2) {
