@@ -59,15 +59,8 @@ export function GoalFormDrawer({
   const dirty = useDirtySince(open, form);
 
   // An untouched form (`cover === undefined`) shows what the goal already has;
-  // once the picker has been used, the preview follows the pending choice. A
-  // pending photo has no stored file yet, so it previews as the neutral tile
-  // until the form is saved.
-  const preview: GoalCover | null =
-    form.cover === undefined
-      ? currentCover
-      : form.cover !== null && form.cover.kind === 'preset'
-        ? { kind: 'preset', preset: form.cover.preset }
-        : null;
+  // once the picker has been used, the preview follows the pending choice.
+  const preview = form.cover === undefined ? currentCover : form.cover;
 
   return (
     <GoalSideDrawer

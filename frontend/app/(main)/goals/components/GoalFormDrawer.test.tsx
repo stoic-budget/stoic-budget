@@ -11,13 +11,83 @@ vi.mock('./GoalSideDrawer', () => ({
   GoalSideDrawer: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
 vi.mock('./GoalAccountField', () => ({ GoalAccountField: () => null }));
-vi.mock('./GoalCoverThumb', () => ({ GoalCoverThumb: () => null }));
 vi.mock('@/app/components/CustomDatePicker', () => ({
   default: ({ clearable }: { clearable?: boolean }) =>
     clearable ? <p data-testid="clearable-date" /> : null,
 }));
 
+const labels: React.ComponentProps<typeof GoalFormDrawer>['labels'] = {
+  name: 'Name',
+  target: 'Target',
+  date: 'Date',
+  save: 'Save',
+  cancel: 'Cancel',
+  cover: 'Cover',
+  chooseCover: 'Choose',
+  picker: {} as React.ComponentProps<typeof GoalFormDrawer>['labels']['picker'],
+};
+
 describe('GoalFormDrawer', () => {
+  it('shows a picked photo before the goal is saved', () => {
+    const photoId = 'photo-1';
+    render(
+      <GoalFormDrawer
+        open
+        title="New goal"
+        form={{
+          name: 'Lisbon trip',
+          targetAmount: 0,
+          targetDate: '',
+          walletId: null,
+          cover: { kind: 'photo', photoId, attribution: 'Photo by Member One' },
+        }}
+        saving={false}
+        currentCover={null}
+        accounts={[]}
+        labels={labels}
+        onChange={vi.fn()}
+        onClose={vi.fn()}
+        onSave={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('img', { name: 'Cover' }).getAttribute('src')).toMatch(
+      new RegExp(`/goals/covers/preview/${photoId}$`),
+    );
+  });
+
+  it.each([
+    ['keeps the stored photo while the cover is untouched', undefined, '/uploads/goal-covers/old.jpg'],
+    ['drops the stored photo once the cover is removed', null, null],
+  ])('%s', (_title, cover, src) => {
+    render(
+      <GoalFormDrawer
+        open
+        title="Edit goal"
+        form={{ name: 'Lisbon trip', targetAmount: 900, targetDate: '', walletId: null, cover }}
+        saving={false}
+        currentCover={{
+          kind: 'photo',
+          url: '/uploads/goal-covers/old.jpg',
+          attribution: null,
+          sourceUrl: null,
+        }}
+        accounts={[]}
+        labels={labels}
+        onChange={vi.fn()}
+        onClose={vi.fn()}
+        onSave={vi.fn()}
+      />,
+    );
+
+    const shown = screen.getByRole('img', { name: 'Cover' }).getAttribute('src');
+    if (src) {
+      expect(shown).toMatch(new RegExp(`${src}$`));
+    } else {
+      expect(shown).toBeNull();
+    }
+  });
+
   it('gives the cover picker the name typed in the form', () => {
     render(
       <GoalFormDrawer
@@ -27,16 +97,7 @@ describe('GoalFormDrawer', () => {
         saving={false}
         currentCover={null}
         accounts={[]}
-        labels={{
-          name: 'Name',
-          target: 'Target',
-          date: 'Date',
-          save: 'Save',
-          cancel: 'Cancel',
-          cover: 'Cover',
-          chooseCover: 'Choose',
-          picker: {} as React.ComponentProps<typeof GoalFormDrawer>['labels']['picker'],
-        }}
+        labels={labels}
         onChange={vi.fn()}
         onClose={vi.fn()}
         onSave={vi.fn()}
@@ -61,16 +122,7 @@ describe('GoalFormDrawer', () => {
         saving={false}
         currentCover={null}
         accounts={[]}
-        labels={{
-          name: 'Name',
-          target: 'Target',
-          date: 'Date',
-          save: 'Save',
-          cancel: 'Cancel',
-          cover: 'Cover',
-          chooseCover: 'Choose',
-          picker: {} as React.ComponentProps<typeof GoalFormDrawer>['labels']['picker'],
-        }}
+        labels={labels}
         onChange={onChange}
         onClose={vi.fn()}
         onSave={vi.fn()}
