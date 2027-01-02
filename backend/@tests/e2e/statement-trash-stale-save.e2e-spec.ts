@@ -3,11 +3,10 @@ import { getQueueToken } from '@nestjs/bullmq';
 import type { TestingModule } from '@nestjs/testing';
 import type { Queue } from 'bullmq';
 import request from 'supertest';
-import { DataSource, type EntityManager } from 'typeorm';
+import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
 import { STATEMENT_PARSING_QUEUE } from '../../src/modules/parsing/queue/statement-parsing.queue';
 import { StatementParsingProcessor } from '../../src/modules/parsing/queue/statement-parsing.processor';
-import { StatementTrashService } from '../../src/modules/statements/statement-trash.service';
 import { deleteUserByEmail, type E2eAccount, e2eTestingModule, registerAccount } from './helpers/e2e-app';
 
 /**
@@ -68,14 +67,16 @@ describe('Trash and restore leave the rest of a statement as stored (e2e)', () =
 
   /** The parse stores its result after the request read the statement, before it writes. */
   const parseFinishesDuringTheNextWrite = (id: string) => {
-    const manager = (app.get(StatementTrashService) as unknown as { statementRepository: { manager: EntityManager } })
-      .statementRepository.manager;
-    const transaction = manager.transaction.bind(manager) as (work: unknown) => Promise<unknown>;
-    return vi.spyOn(manager, 'transaction').mockImplementationOnce((async (work: unknown) => {
+    // Every repository writes through the data source's one manager.
+    const transaction = dataSource.manager.transaction.bind(dataSource.manager) as (work: unknown) => Promise<unknown>;
+    return vi.spyOn(dataSource.manager, 'transaction').mockImplementationOnce((async (work: unknown) => {
       await dataSource.query(`UPDATE statements SET status = 'completed', total_transactions = 1 WHERE id = $1`, [id]);
       return transaction(work);
     }) as never);
   };
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
 
   const routes = {
     statements: { trash: (id: string) => `/statements/${id}/trash`, restore: (id: string) => `/statements/${id}/restore` },
@@ -96,7 +97,6 @@ describe('Trash and restore leave the rest of a statement as stored (e2e)', () =
 
       await post(route.trash(id));
       expect(spy).toHaveBeenCalled();
-      spy.mockRestore();
 
       expect(await stored(id)).toMatchObject({ status: 'completed', total: 1, deletedAt: expect.any(Date) });
     });
@@ -108,7 +108,6 @@ describe('Trash and restore leave the rest of a statement as stored (e2e)', () =
 
       await post(route.restore(id));
       expect(spy).toHaveBeenCalled();
-      spy.mockRestore();
 
       expect(await stored(id)).toMatchObject({ status: 'completed', total: 1, deletedAt: null });
     });
