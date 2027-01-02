@@ -18,21 +18,22 @@ type Row = {
 
 /** How many rows apart two figures can be and still explain each other. */
 const NEAR = 16;
-/** How many of the rows right above or below a figure can add up to it. */
-const STEPS = 8;
-const MINUS = /-\s?\p{Sc}?\s?\d|\d\s?-\s*$/u;
-const WHOLE_FIGURE = /(?<![\d.,:/-])\d{1,6}$/;
+/** Cash is rounded to the nearest coin: a printed rounding is a few cents. */
+const COIN = 5;
+const MINUS = /[-−–]\s?(?:\p{Sc}|[A-Z]{3})?\s?\d|\d\s?[-−–]\s*$|\(\s?\d+[.,]\d{2}\s?\)/u;
+/** "Grand total 55", "55 €", "55,-", "5 350 Ft": a figure without cents ends the row. */
+const WHOLE =
+  /(?<![\d.,:/]|\d-)(\d{1,3}(?:[ .,'’]\d{3})+|\d{1,6})(?:[.,][-−–0])?\s?(?:\p{Sc}|\p{L}{2,3})?$/u;
 
 function toRow(text: string, own: boolean): Row {
   const printed = amountsOn(text).map(amount => Math.round(amount * 100));
-  // "Grand total 55"
-  const whole = printed.length === 0 && /\p{L}/u.test(text) && WHOLE_FIGURE.exec(text.trimEnd());
-  const figures = whole ? [Number(whole[0]) * 100] : printed;
+  const whole = printed.length === 0 && /\p{L}/u.test(text) && WHOLE.exec(text.trimEnd());
+  const figures = whole ? [Number(whole[1].replace(/\D/g, '')) * 100] : printed;
   const points = W.PAID_PART.test(text);
   const discount = points || W.DISCOUNT.test(text);
   const paid = (W.PAYMENT.test(text) || /(?<!\p{L})charged/iu.test(text)) && !discount;
   const reduces = !paid && (discount || MINUS.test(text));
-  const amount = paid ? 0 : (printed.at(-1) ?? 0);
+  const amount = paid ? 0 : (figures.at(-1) ?? 0);
   const named = own && statesTotal(text);
   const tax = W.TAX.test(text);
   return {
@@ -56,20 +57,23 @@ const withFigures = (rows: string[]): string[] =>
     return statesTotal(above) && !/\d/.test(above) ? `${above} ${row}` : row;
   });
 
-/** What the rows between two others can add up to, counted from either of them. */
+/** What rows that stand together between two others add up to. */
 function stepsBetween(rows: Row[], above: number, below: number): Set<number> {
   const steps = new Set<number>();
   if (below - above > NEAR) {
     return steps;
   }
-  const between = rows.slice(above + 1, below).map(row => row.change);
-  for (const changes of [between, [...between].reverse()]) {
+  const changes = rows
+    .slice(above + 1, below)
+    .map(row => row.change)
+    .filter(Boolean);
+  changes.forEach((_, from) => {
     let sum = 0;
-    for (const change of changes.slice(0, STEPS).filter(Boolean)) {
+    for (const change of changes.slice(from)) {
       sum += change;
       steps.add(sum);
     }
-  }
+  });
   return steps;
 }
 
@@ -127,13 +131,16 @@ export function isContested(
   };
   const earlierCounts = (row: Row, i: number) => {
     const steps = stepsBetween(rows, i, at);
+    const roundings = [...steps].filter(step => Math.abs(step) <= COIN);
     return (
       (row.states && !agreed) ||
       row.figures.some(figure =>
         figure > total
           ? points(i, at) || (!reduced(i, at) && (row.named || steps.has(figure - total)))
-          : (row.named ? figuresBelow : changeBelow).has(total - figure) &&
-            !steps.has(total - figure),
+          : !steps.has(total - figure) &&
+            [0, ...roundings].some(cents =>
+              (row.named ? figuresBelow : changeBelow).has(total - figure - cents),
+            ),
       )
     );
   };

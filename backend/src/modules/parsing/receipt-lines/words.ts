@@ -17,7 +17,7 @@ export const TAX = word(
 );
 export const TAX_CJK = /外税|内税|税额|消費税|対象/u;
 export const DISCOUNT = word(
-  'rabat|opust|popust|discount|coupon|voucher|korting|bonus|sconto|remise|r[ée]duc|descuento|desconto|zniżk|zľava|sleva|' +
+  'rabat|nachlass|markdown|opust|popust|discount|coupon|voucher|korting|bonus|sconto|remise|r[ée]duc|descuento|desconto|zniżk|zľava|sleva|' +
     'скидк|знижк|отстъпк|הנחה|saving|promo|akce|akcia|\\d{1,2} ?% off',
 );
 export const DISCOUNT_CJK = /値引|割引|优惠/u;
