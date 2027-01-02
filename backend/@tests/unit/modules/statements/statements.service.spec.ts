@@ -786,8 +786,10 @@ describe('StatementsService', () => {
 
       expect(deleteTxSpy).not.toHaveBeenCalled();
       expect(removeSpy).not.toHaveBeenCalled();
-      expect(statementRepository.save).toHaveBeenCalledWith(
-        expect.objectContaining({ id: '1', deletedAt: expect.any(Date) }),
+      // Only the trash state is written: a parse may have stored its result meanwhile.
+      expect(statementRepository.update).toHaveBeenCalledWith(
+        expect.objectContaining({ id: '1' }),
+        { deletedAt: expect.any(Date) },
       );
     });
 
@@ -1042,13 +1044,15 @@ describe('StatementsService', () => {
 
     it('releases a needs-review statement into analytics', async () => {
       mockFoundStatement(StatementStatus.NEEDS_REVIEW);
-      const saveSpy = vi
-        .spyOn(statementRepository, 'save')
-        .mockImplementation(async entity => entity as Statement);
+      const updateSpy = vi
+        .spyOn(statementRepository, 'update')
+        .mockResolvedValue({ affected: 1 } as never);
 
       await service.confirmBalance('1', '1', '1');
 
-      const saved = saveSpy.mock.calls[0][0] as Statement;
+      // The status and its note, not the statement as it was read.
+      expect(updateSpy.mock.calls[0][0]).toMatchObject({ id: '1' });
+      const saved = updateSpy.mock.calls[0][1] as Statement;
       expect(saved.status).toBe(StatementStatus.COMPLETED);
       expect(saved.parsingDetails?.balanceConfirmation).toMatchObject({ confirmedBy: '1' });
     });

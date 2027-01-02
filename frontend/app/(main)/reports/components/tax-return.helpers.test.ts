@@ -57,9 +57,19 @@ describe('netDirection', () => {
 });
 
 describe('formatMoney', () => {
-  it('always shows two decimals with the currency', () => {
+  it('shows two decimals with the currency', () => {
     expect(formatMoney('1285.7', 'KZT')).toContain('KZT');
     expect(formatMoney('1285.7', 'KZT')).toMatch(/1[ ,.]?285[.,]70/);
+  });
+
+  it("shows as many decimals as the currency has, so a yen or a fils is not rounded off", () => {
+    expect(formatMoney('152', 'JPY')).toMatch(/^152 JPY$/);
+    expect(formatMoney('0.375', 'BHD')).toMatch(/^0[.,]375 BHD$/);
+    expect(formatMoney('1.235', 'KWD')).toMatch(/^1[.,]235 KWD$/);
+  });
+
+  it('keeps the cents a yen tax amount carries, as the exported return prints them', () => {
+    expect(formatMoney('152.40', 'JPY')).toMatch(/^152[.,]4 JPY$/);
   });
 
   it('degrades rather than printing NaN', () => {

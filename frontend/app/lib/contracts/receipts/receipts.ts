@@ -238,6 +238,8 @@ export type ReceiptTax = Wire<typeof ReceiptTax>;
 /** `GET /receipts/:id/transaction-matches`: bank rows the receipt could belong to. */
 export const ReceiptTransactionMatches = Schema.Struct({
   suggestion: Schema.NullOr(ReceiptTransactionMatch),
+  /** True when a suggestion is stored but names a row the viewer may not read; nothing more about it. */
+  suggestionUnavailable: Schema.optionalKey(Schema.Boolean),
   data: Schema.Array(
     Schema.Struct({
       id: Schema.String,
@@ -291,7 +293,8 @@ export type MapStyles = Wire<typeof MapStyles>;
 /** `POST /receipts/:id/approve`: the receipt, the row it became or joined, and which. */
 export const ReceiptApproval = Schema.Struct({
   receipt: ReceiptRecordUpdate,
-  transaction: Schema.Struct({ id: Schema.String }),
+  /** Null when the row is another member's private row: the answer does not name it. */
+  transaction: Schema.NullOr(Schema.Struct({ id: Schema.String })),
   /** True when the receipt was attached to an existing bank row. */
   attached: Schema.Boolean,
   /**

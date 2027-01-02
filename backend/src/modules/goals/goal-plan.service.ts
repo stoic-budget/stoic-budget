@@ -15,6 +15,7 @@ import {
   type PayPeriodContext,
   shiftMonth,
 } from '../../contracts';
+import { amountScaleOf } from '../../contracts/common/currency-minor-units';
 import { rated } from '../../contracts/money/rated';
 import { Goal } from '../../entities';
 import { Budget } from '../../entities/budget.entity';
@@ -134,7 +135,7 @@ export class GoalPlanService {
     );
     const paid = fromGoal(paidOf(movedNow.get(goal.id), saved));
     const { monthsLeft, perMonth: requiredPerMonth } = goal.targetDate
-      ? goalMonthly({ remaining, paid }, goal.targetDate, now, payPeriod)
+      ? goalMonthly({ remaining, paid }, goal.targetDate, now, payPeriod, currency)
       : { monthsLeft: null, perMonth: null };
 
     // The goal cannot have been contributed to before it existed, so a young
@@ -153,12 +154,16 @@ export class GoalPlanService {
     );
     const contributedInHistory = moved.get(goal.id) ?? 0;
     const perMonth =
-      monthsObserved === 0 ? 0 : roundToScale(fromGoal(contributedInHistory) / monthsObserved);
+      monthsObserved === 0
+        ? 0
+        : roundToScale(fromGoal(contributedInHistory) / monthsObserved, currency);
 
     const monthsNeeded = monthsToSave(remaining, perMonth, {
       target: declared,
       unit: fromGoal(smallestPayment(goalCurrency)),
       months: monthsSaved + 1,
+      step: 10 ** -amountScaleOf(currency),
+      converted: goalCurrency !== currency,
     });
     // The first of those months is this one, so N contributions land in month
     // N-1 from now — not N, which would push every forecast a month late.
@@ -207,28 +212,30 @@ export class GoalPlanService {
       ]),
     );
 
+    // In the workspace currency's stored scale: fils for KWD, cents for EUR (#2157).
+    const money = (value: number) => known(roundToScale(value, currency));
     return {
       goalId: goal.id,
       currency,
       target: {
-        declared: known(roundToScale(declared)),
-        estimated: estimated === null ? null : known(roundToScale(estimated)),
-        unallocated: estimated === null ? null : known(roundToScale(declared - estimated)),
+        declared: money(declared),
+        estimated: estimated === null ? null : money(estimated),
+        unallocated: estimated === null ? null : money(declared - estimated),
       },
-      saved: known(roundToScale(savedTotal)),
-      remaining: known(roundToScale(remaining)),
+      saved: money(savedTotal),
+      remaining: money(remaining),
       missing,
       targetDate: goal.targetDate,
       monthsLeft,
-      requiredPerMonth: requiredPerMonth === null ? null : known(roundToScale(requiredPerMonth)),
+      requiredPerMonth: requiredPerMonth === null ? null : money(requiredPerMonth),
       pace: { perMonth: known(perMonth), monthsObserved },
       forecast: unrated ? { month: null, monthsLate: null } : { month: forecastMonth, monthsLate },
       capacity: {
-        income: known(roundToScale(income)),
-        committed: known(roundToScale(committed)),
-        free: known(roundToScale(free)),
+        income: money(income),
+        committed: money(committed),
+        free: money(free),
       },
-      gap: requiredPerMonth === null ? null : known(roundToScale(requiredPerMonth - free)),
+      gap: requiredPerMonth === null ? null : money(requiredPerMonth - free),
       status: unrated
         ? 'unknown'
         : resolveStatus(remaining, requiredPerMonth, free, goal.targetDate, today),

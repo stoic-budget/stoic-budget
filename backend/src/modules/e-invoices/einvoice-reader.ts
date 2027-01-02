@@ -1,6 +1,19 @@
 import { XMLParser } from 'fast-xml-parser';
 import { decodePDFRawStream, PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
-import { isCreditNoteType, meetsEn16931 } from './einvoice-types';
+import {
+  type EInvoice,
+  type EInvoiceParty,
+  isCreditNoteType,
+  meetsEn16931,
+} from './einvoice-types';
+
+export type {
+  EInvoice,
+  EInvoiceLine,
+  EInvoiceParty,
+  EInvoiceSyntax,
+  EInvoiceVatBreakdown,
+} from './einvoice-types';
 
 /**
  * Reads a structured e-invoice: an EN 16931 invoice in either syntax the
@@ -15,62 +28,6 @@ import { isCreditNoteType, meetsEn16931 } from './einvoice-types';
  * EN 16931 and are not e-invoices (UStAE 14.4 as amended); their figures are
  * still read, marked as such.
  */
-
-export type EInvoiceSyntax = 'ubl' | 'cii';
-
-export interface EInvoiceParty {
-  name: string | null;
-  vatId: string | null;
-  /** Steuernummer and the like (CII scheme FC). */
-  taxNumber: string | null;
-  countryCode: string | null;
-  address: string | null;
-}
-
-export interface EInvoiceVatBreakdown {
-  /** UNCL 5305: S standard, Z zero, E exempt, AE reverse charge, K intra-EU, G export, O outside scope, L/M Canary/Ceuta. */
-  category: string;
-  rate: number | null;
-  base: number;
-  tax: number;
-  exemptionReason: string | null;
-}
-
-export interface EInvoiceLine {
-  name: string;
-  quantity: number | null;
-  unitCode: string | null;
-  net: number;
-  vatCategory: string | null;
-  vatRate: number | null;
-}
-
-export interface EInvoice {
-  syntax: EInvoiceSyntax;
-  /** BT-24, the specification the invoice claims (e.g. XRechnung 3.0, Factur-X EN 16931). */
-  profile: string | null;
-  /** False for ZUGFeRD MINIMUM and BASIC-WL: not an e-invoice under § 14 UStG. */
-  meetsEn16931: boolean;
-  /** UNCL 1001: 380 invoice, 381 credit note, 384 corrected invoice, 389 self-billed… */
-  typeCode: string | null;
-  isCreditNote: boolean;
-  number: string | null;
-  issueDate: string | null;
-  dueDate: string | null;
-  deliveryDate: string | null;
-  currency: string | null;
-  buyerReference: string | null;
-  seller: EInvoiceParty;
-  buyer: EInvoiceParty;
-  iban: string | null;
-  /** BT-109, BT-110, BT-112, BT-115. */
-  netTotal: number | null;
-  taxTotal: number | null;
-  grossTotal: number | null;
-  payable: number | null;
-  vat: EInvoiceVatBreakdown[];
-  lines: EInvoiceLine[];
-}
 
 const EMBEDDED_NAMES = /^(factur-x|zugferd-invoice|zugferd|xrechnung|order-x)\.xml$/i;
 
@@ -195,6 +152,7 @@ function parseUbl(root: Node, isCreditNote: boolean): EInvoice {
     taxTotal: mainTaxTotal ? amount(mainTaxTotal, 'TaxAmount') : null,
     grossTotal: amount(root, 'LegalMonetaryTotal', 'TaxInclusiveAmount'),
     payable: amount(root, 'LegalMonetaryTotal', 'PayableAmount'),
+    rounding: amount(root, 'LegalMonetaryTotal', 'PayableRoundingAmount'),
     vat: asArray(mainTaxTotal?.TaxSubtotal as Node | Node[] | undefined).map(subtotal => ({
       category: text(subtotal, 'TaxCategory', 'ID') ?? '',
       rate: amount(subtotal, 'TaxCategory', 'Percent'),
@@ -285,6 +243,7 @@ function parseCii(root: Node): EInvoice {
     taxTotal: taxTotal === undefined ? null : amount({ value: taxTotal }, 'value'),
     grossTotal: amount(summation, 'GrandTotalAmount'),
     payable: amount(summation, 'DuePayableAmount'),
+    rounding: amount(summation, 'RoundingAmount'),
     vat: asArray(settlement?.ApplicableTradeTax as Node | Node[] | undefined).map(tax => ({
       category: text(tax, 'CategoryCode') ?? '',
       rate: amount(tax, 'RateApplicablePercent'),

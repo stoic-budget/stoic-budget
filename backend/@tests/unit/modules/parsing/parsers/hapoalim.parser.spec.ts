@@ -194,6 +194,31 @@ www.isracard.co.il
       expect(result.metadata.locale).toBe('he-IL');
     });
 
+    it('passes a row dated a day its month lacks on as a lost row, not dropped (#2172)', async () => {
+      const parser = new HapoalimParser();
+      const text = SAMPLE_FOREIGN_TEXT.replace(
+        '16/12/25  קפה דוגמה',
+        '31/02/26  קפה דוגמה',
+      );
+
+      const result = await parser.parse('/tmp/mock.jpg', text);
+      const lost = result.transactions.filter(row => Number.isNaN(row.transactionDate.getTime()));
+
+      expect(result.transactions).toHaveLength(7);
+      expect(lost).toHaveLength(1);
+      expect(lost[0].debit).toBe(13.9);
+    });
+
+    it('takes the period from the rows when the billing date is a day its month lacks (#2172)', async () => {
+      const parser = new HapoalimParser();
+      const text = SAMPLE_FOREIGN_TEXT.replaceAll(/לתאריך \d{2}\/\d{2}\/\d{2}/g, 'לתאריך 31/02/26');
+
+      const result = await parser.parse('/tmp/mock.jpg', text);
+
+      expectDateParts(result.metadata.dateFrom, '2025-12-09');
+      expectDateParts(result.metadata.dateTo, '2025-12-25');
+    });
+
     it('starts a statement billed on the 31st a month earlier, not on the 3rd (#2166)', async () => {
       const parser = new HapoalimParser();
       const billed = (day: string) =>
