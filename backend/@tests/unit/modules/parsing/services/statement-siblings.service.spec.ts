@@ -96,6 +96,14 @@ describe('StatementSiblingsService', () => {
     expect(statements.save).not.toHaveBeenCalled();
   });
 
+  it('makes none for an upload moved to the trash while it was parsed', async () => {
+    statements.findOne.mockResolvedValueOnce({ ...UPLOAD, deletedAt: new Date() });
+
+    expect(await service().importOtherAccounts(UPLOAD.id)).toEqual([]);
+    expect(statements.save).not.toHaveBeenCalled();
+    expect(queue.enqueue).not.toHaveBeenCalled();
+  });
+
   it('makes none when the file prints one account', async () => {
     statements.findOne.mockResolvedValueOnce({ ...UPLOAD, parsingDetails: {} });
 

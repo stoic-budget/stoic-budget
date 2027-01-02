@@ -5,7 +5,6 @@ import type { Queue } from 'bullmq';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
-import { Statement } from '../../src/entities/statement.entity';
 import { STATEMENT_PARSING_QUEUE } from '../../src/modules/parsing/queue/statement-parsing.queue';
 import { StatementParsingProcessor } from '../../src/modules/parsing/queue/statement-parsing.processor';
 import { StatementProcessingService } from '../../src/modules/parsing/services/statement-processing.service';
@@ -48,34 +47,67 @@ describe('Trashing a statement while it is parsed (e2e)', () => {
     await app.close();
   });
 
-  it('keeps it in the trash, with its new rows set aside', async () => {
+  const upload = async () => {
     const { body } = await as(request(server()).post('/statements/upload'))
       .attach(
         'files',
-        Buffer.from(['Date,Description,Amount', '07/01/2026,ACME Market,-8.00', '08/01/2026,ACME Cafe,-3.50'].join('\n')),
-        { filename: 'export.csv', contentType: 'text/csv' },
+        Buffer.from(
+          // Each upload its own month, so none is refused as the same file.
+          [
+            'Date,Description,Amount',
+            `07/0${uploaded.length + 1}/2026,ACME Market,-8.00`,
+            `08/0${uploaded.length + 1}/2026,ACME Cafe,-3.50`,
+          ].join('\n'),
+        ),
+        { filename: `export-${uploaded.length}.csv`, contentType: 'text/csv' },
       )
       .expect(201);
     const id: string = body.data[0].id;
     uploaded.push(id);
-
-    // The parse has read the statement; the member trashes it before the parse stores anything.
-    const internals = processing as unknown as {
-      ensureFileAvailable: (statement: Statement) => Promise<unknown>;
-    };
-    const ensureFileAvailable = internals.ensureFileAvailable.bind(processing);
-    const spy = vi.spyOn(internals, 'ensureFileAvailable').mockImplementationOnce(async statement => {
-      await as(request(server()).post(`/statements/${id}/trash`)).expect(200);
-      return ensureFileAvailable(statement);
+    return id;
+  };
+  /** Runs the parse here, with the member trashing the statement at the named step of it. */
+  const parseTrashingAt = async (id: string, step: 'ensureFileAvailable' | 'createTransactions') => {
+    const internals = processing as unknown as Record<typeof step, (...args: unknown[]) => Promise<unknown>>;
+    const original = internals[step].bind(processing);
+    const trash = () => as(request(server()).post(`/statements/${id}/trash`)).expect(200);
+    const spy = vi.spyOn(internals, step).mockImplementationOnce(async (...args) => {
+      // Before the parse stores anything, or once its rows are stored.
+      if (step === 'ensureFileAvailable') await trash();
+      const result = await original(...args);
+      if (step === 'createTransactions') await trash();
+      return result;
     });
-
     await processing.processStatement(id);
+    expect(spy).toHaveBeenCalledTimes(1);
     spy.mockRestore();
+  };
+  const trashedAt = async (id: string) =>
+    (await dataSource.query('SELECT deleted_at FROM statements WHERE id = $1', [id]))[0].deleted_at;
+  const counted = async (id: string) =>
+    (
+      (await dataSource.query('SELECT is_duplicate FROM transactions WHERE statement_id = $1', [id])) as Array<{
+        is_duplicate: boolean;
+      }>
+    ).map(row => !row.is_duplicate);
 
-    const [statement] = await dataSource.query('SELECT deleted_at FROM statements WHERE id = $1', [id]);
-    expect(statement.deleted_at).not.toBeNull();
-    const rows = await dataSource.query('SELECT is_duplicate FROM transactions WHERE statement_id = $1', [id]);
-    expect(rows.length).toBeGreaterThan(0);
-    expect(rows.every((row: { is_duplicate: boolean }) => row.is_duplicate)).toBe(true);
+  it('keeps it in the trash when trashed before the parse stores anything, with its rows set aside', async () => {
+    const id = await upload();
+    await parseTrashingAt(id, 'ensureFileAvailable');
+
+    expect(await trashedAt(id)).not.toBeNull();
+    expect(await counted(id)).toEqual([false, false]);
+  });
+
+  it('keeps it in the trash when trashed after its rows are stored, and a restore counts them again', async () => {
+    const id = await upload();
+    await parseTrashingAt(id, 'createTransactions');
+
+    expect(await trashedAt(id)).not.toBeNull();
+    expect(await counted(id)).toEqual([false, false]);
+
+    await as(request(server()).post(`/statements/${id}/restore`)).expect(201);
+    expect(await trashedAt(id)).toBeNull();
+    expect(await counted(id)).toEqual([true, true]);
   });
 });

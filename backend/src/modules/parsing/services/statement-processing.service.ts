@@ -822,10 +822,11 @@ export class StatementProcessingService {
       statement.status = StatementStatus.ERROR;
       statement.errorMessage = message;
       statement.parsingDetails = parsingDetails;
-      await this.statementRepository.save(statement);
+      // A document already in the trash needs no word of its failure.
+      const trashed = await savedIntoTrash(this.statementRepository, statement);
 
       const final = options.finalAttempt !== false || error instanceof StatementRejected;
-      if (final && this.eventEmitter && statement.workspaceId) {
+      if (final && !trashed && this.eventEmitter && statement.workspaceId) {
         this.eventEmitter.emit('parsing.error', {
           workspaceId: statement.workspaceId,
           userId: statement.userId,

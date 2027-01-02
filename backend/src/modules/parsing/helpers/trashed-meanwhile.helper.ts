@@ -1,5 +1,6 @@
 import type { Repository } from 'typeorm';
 import type { Statement } from '../../../entities/statement.entity';
+import { lockCopies } from '../../transactions/helpers/set-aside-rows';
 import { setAsideStatementRows } from '../../transactions/helpers/take-back-rows';
 
 /**
@@ -28,26 +29,36 @@ export async function statementForParse(
 /**
  * Stores the parse's result and answers whether the statement went to the
  * trash while it was parsed. If it did, the rows the parse stored for it are
- * set aside, as trashing set aside the rows it had then.
+ * set aside, as trashing set aside the rows it had then. The check and the
+ * set-aside are one transaction that takes the copies lock first and then the
+ * statement's row, in the order trash and restore take them, so neither can
+ * change the trash state between the two.
  */
 export async function savedIntoTrash(
   repository: Repository<Statement>,
   statement: Statement,
 ): Promise<boolean> {
   await repository.save(statement);
-  const stored = await repository.findOne({
-    where: { id: statement.id },
-    select: { id: true, deletedAt: true },
-  });
-  if (!(stored?.deletedAt && statement.workspaceId)) {
+  const { workspaceId } = statement;
+  if (!workspaceId) {
     return false;
   }
-  Object.defineProperty(statement, 'deletedAt', {
-    configurable: true,
-    enumerable: true,
-    writable: true,
-    value: stored.deletedAt,
+  return repository.manager.transaction(async manager => {
+    await lockCopies(manager, workspaceId);
+    const [row] = (await manager.query(
+      'SELECT deleted_at FROM statements WHERE id = $1 AND workspace_id = $2 FOR UPDATE',
+      [statement.id, workspaceId],
+    )) as Array<{ deleted_at: Date | null }>;
+    if (!row?.deleted_at) {
+      return false;
+    }
+    await setAsideStatementRows(manager, workspaceId, [statement.id]);
+    Object.defineProperty(statement, 'deletedAt', {
+      configurable: true,
+      enumerable: true,
+      writable: true,
+      value: row.deleted_at,
+    });
+    return true;
   });
-  await setAsideStatementRows(repository.manager, statement.workspaceId, [statement.id]);
-  return true;
 }
