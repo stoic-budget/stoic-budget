@@ -22,6 +22,7 @@ import { formatPaginationLabel, resolvePendingReview } from './StatementsListVie
 import { StatementsRowsSkeleton } from './StatementsRowsSkeleton';
 import { StatementsUploadSkeletons } from './StatementsUploadSkeletons';
 import { StatementTransactionsPanel } from './StatementTransactionsPanel';
+import { withoutUniformFrom } from './statement-from';
 import { resolveStatementRowData } from './statement-row-data';
 
 export interface StatementForTable {
@@ -141,27 +142,6 @@ const getRenderedColumns = (
 };
 
 const NO_REVIEW_COUNTS: Record<string, number> = {};
-
-/** What the From column shows for a row; mirrors the cell in StatementsListItem. */
-const fromValue = (statement: StatementForTable): string =>
-  (statement.user?.name || statement.user?.email || statement.sender || '').trim();
-
-/**
- * From says nothing when every row on the page has the same value there (all
- * "camera-scan", say), so the column steps aside until the rows differ.
- */
-const withoutUniformFrom = (
-  columns: StatementColumn[] | undefined,
-  statements: StatementForTable[],
-): StatementColumn[] | undefined => {
-  if (!columns?.some(column => column.id === 'from' && column.visible)) {
-    return columns;
-  }
-  if (new Set(statements.map(fromValue)).size > 1) {
-    return columns;
-  }
-  return columns.map(column => (column.id === 'from' ? { ...column, visible: false } : column));
-};
 
 function TableDesktopHeader({
   allVisibleSelected,

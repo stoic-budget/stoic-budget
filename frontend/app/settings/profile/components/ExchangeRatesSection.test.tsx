@@ -55,6 +55,65 @@ describe('ExchangeRatesSection', () => {
     fireEvent.click(screen.getByRole('button', { name: tx(['exchangeRatesCard', 'setRate']) }));
   };
 
+  const typeRate = (value: string) =>
+    fireEvent.change(
+      screen.getByLabelText(tx(['exchangeRatesCard', 'colRate']).replace('{{currency}}', 'EUR')),
+      { target: { value } },
+    );
+
+  it('refuses a rate that reads as thousands or as decimals, instead of sending it a thousand times off', async () => {
+    answer({ rate: null, firstMissingDay: '2026-09-03' });
+    postMock.mockResolvedValue({ data: {} });
+    render(<ExchangeRatesSection tx={tx} />);
+    await dateField();
+
+    typeRate('1,380');
+    const setRate = screen.getByRole('button', { name: tx(['exchangeRatesCard', 'setRate']) });
+    fireEvent.click(setRate);
+
+    expect(screen.getByText(tx(['exchangeRatesCard', 'rateUnreadable']))).toBeInTheDocument();
+    expect(setRate).toBeDisabled();
+    expect(postMock).not.toHaveBeenCalled();
+  });
+
+  it('says so under the field when a rate cannot be read, instead of doing nothing', async () => {
+    render(<ExchangeRatesSection tx={tx} />);
+    await dateField();
+
+    typeRate('12 650');
+
+    expect(screen.getByText(tx(['exchangeRatesCard', 'rateUnreadable']))).toBeInTheDocument();
+  });
+
+  it('still reads a small rate typed with a decimal comma', async () => {
+    postMock.mockResolvedValue({ data: {} });
+    render(<ExchangeRatesSection tx={tx} />);
+    await dateField();
+
+    typeRate('0,0007');
+    fireEvent.click(screen.getByRole('button', { name: tx(['exchangeRatesCard', 'setRate']) }));
+
+    await waitFor(() =>
+      expect(postMock).toHaveBeenCalledWith('/exchange-rates/manual', expect.objectContaining({ rate: 0.0007 })),
+    );
+  });
+
+  it('refuses a lone point before three digits too, and takes three decimals once a zero makes them plain', async () => {
+    postMock.mockResolvedValue({ data: {} });
+    render(<ExchangeRatesSection tx={tx} />);
+    await dateField();
+
+    typeRate('1.380');
+    expect(screen.getByText(tx(['exchangeRatesCard', 'rateUnreadable']))).toBeInTheDocument();
+
+    typeRate('3,6750');
+    fireEvent.click(screen.getByRole('button', { name: tx(['exchangeRatesCard', 'setRate']) }));
+
+    await waitFor(() =>
+      expect(postMock).toHaveBeenCalledWith('/exchange-rates/manual', expect.objectContaining({ rate: 3.675 })),
+    );
+  });
+
   it('saves for the day the link named', async () => {
     search.current = 'tab=data&section=exchange-rates&day=2026-09-09';
     answer({ firstMissingDay: '2026-09-09' });

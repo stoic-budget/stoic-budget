@@ -37,3 +37,14 @@ export type TwoFactorSetup = Wire<typeof TwoFactorSetup>;
 /** `POST /auth/2fa/enable` and `/auth/2fa/recovery-codes`: shown once. */
 export const RecoveryCodes = Schema.Struct({ recoveryCodes: Schema.Array(Schema.String) });
 export type RecoveryCodes = Wire<typeof RecoveryCodes>;
+
+/**
+ * `POST /auth/forgot-password`: the same answer for every address. Only whether
+ * the server itself has mail set up (SMTP_HOST and SMTP_FROM), never anything
+ * about the account, so it reveals nothing about which addresses exist (#1782).
+ */
+export const ResetLinkRequested = Schema.Struct({
+  serverSendsMail: Schema.Boolean,
+  message: Schema.String,
+});
+export type ResetLinkRequested = Wire<typeof ResetLinkRequested>;

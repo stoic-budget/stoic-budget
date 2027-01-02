@@ -118,25 +118,26 @@ function parseSignedAmount(value: unknown): number | null {
   return typeof normalized === 'number' && Number.isFinite(normalized) ? normalized : null;
 }
 
-export function parsePositiveAmount(value: unknown): number | null {
+/** `currency`: what the row is in; it keeps its stored scale (the fils of KWD), cents by default. */
+export function parsePositiveAmount(value: unknown, currency?: string | null): number | null {
   const normalized = parseSignedAmount(value);
   if (normalized === null || normalized <= 0) {
     return null;
   }
-  return roundToScale(normalized);
+  return roundToScale(normalized, currency);
 }
 
 /**
  * Why a row's amount was not taken. Every row is sent as an expense, so a zero
  * or negative figure is a number this conversion cannot book, not a bad value.
  */
-export function amountSkipReason(value: unknown): string {
+export function amountSkipReason(value: unknown, currency?: string | null): string {
   const normalized = parseSignedAmount(value);
   if (normalized === null) {
     return 'invalid amount';
   }
-  // Judge the amount as it would be booked: 0.004 rounds to 0, not to a negative.
-  const rounded = roundToScale(normalized);
+  // Judge the amount as it would be booked: 0.004 EUR rounds to 0, not to a negative.
+  const rounded = roundToScale(normalized, currency);
   if (rounded === 0) {
     return 'amount is 0; rows of 0 are not sent';
   }

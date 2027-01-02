@@ -4,7 +4,6 @@ import { useQuery } from '@tanstack/react-query';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useDeferredValue, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import { fetchBudgets } from '@/app/(main)/budgets/hooks/useBudgetsPage';
 import { Plus } from '@/app/components/icons';
 import DetailsDrawer from '@/app/components/transactions/DetailsDrawer';
 import {
@@ -18,6 +17,7 @@ import { Button } from '@/app/components/ui/button';
 import { LoadError } from '@/app/components/ui/load-error';
 import { AppPagination } from '@/app/components/ui/pagination';
 import { useWorkspace } from '@/app/contexts/WorkspaceContext';
+import { useAttentionFocus } from '@/app/hooks/useAttentionFocus';
 import { usePayPeriods } from '@/app/hooks/usePayPeriods';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer, useLocale } from '@/app/i18n';
@@ -30,11 +30,12 @@ import type { FilterSpan } from '../../components/filters/filter-summary';
 import { useFilterSummary } from '../../components/filters/useFilterSummary';
 import { TransactionsPageTitle } from '../../components/TransactionsPageTitle';
 import {
+  documentHrefOf,
   type FilterPaymentType,
   type ListedRow,
+  type ListPeriod,
+  listPeriodFromParams,
   monthBounds,
-  type Period,
-  periodFromParams,
 } from '../all-transactions';
 import {
   filtersFromParams,
@@ -51,9 +52,12 @@ import { OverviewPies } from './OverviewPies';
 import { PaymentTypeFilter } from './PaymentTypeFilter';
 import { TransactionFiltersBar } from './TransactionFiltersBar';
 
-function spanOf(period: Period, payPeriod?: PayPeriodContext): FilterSpan {
+function spanOf(period: ListPeriod, payPeriod?: PayPeriodContext): FilterSpan {
   if (period.kind === 'all') {
     return { kind: 'allTime' };
+  }
+  if (period.kind === 'day') {
+    return { kind: 'on', date: new Date(`${period.day}T00:00:00`) };
   }
   const { from, to } = monthBounds(period.month, payPeriod);
   return { kind: 'between', from: new Date(`${from}T00:00:00`), to: new Date(`${to}T00:00:00`) };
@@ -72,18 +76,20 @@ export function AllTransactionsView(): React.JSX.Element {
   const summarize = useFilterSummary();
   const router = useRouter();
   const pathname = usePathname();
+  // A search hit lands here with `?focus=transaction:<id>`: its row is ringed.
+  useAttentionFocus();
   const searchParams = useSearchParams();
   const workspaceId = useWorkspaceId();
   const { currentWorkspace } = useWorkspace();
   const currency = resolveCurrencyCode(currentWorkspace?.currency);
   const { context: payPeriod } = usePayPeriods();
-  const period = periodFromParams(searchParams, payPeriod);
+  const period = listPeriodFromParams(searchParams, payPeriod);
   const filters = filtersFromParams(searchParams);
   // The controls follow the address at once; the rows, which take longer to draw, right after.
   const shownParams = useDeferredValue(searchParams);
-  const shownPeriod = periodFromParams(shownParams);
+  const shownPeriod = listPeriodFromParams(shownParams, payPeriod);
   const shownFilters = filtersFromParams(shownParams);
-  const periodKey = `${shownPeriod.kind === 'all' ? 'all' : shownPeriod.month}:${filtersKey(shownFilters)}`;
+  const periodKey = `${shownPeriod.kind === 'all' ? 'all' : shownPeriod.kind === 'day' ? shownPeriod.day : shownPeriod.month}:${filtersKey(shownFilters)}`;
 
   // The page and the ticked rows belong to one period and filter; a new one starts afresh.
   const [paging, setPaging] = useState({ periodKey, page: 1 });
@@ -105,18 +111,9 @@ export function AllTransactionsView(): React.JSX.Element {
     staleTime: 5 * 60_000,
     enabled: Boolean(workspaceId),
   });
-  const budgetsQuery = useQuery({
-    queryKey: queryKeys.budgets(workspaceId),
-    queryFn: ({ signal }) => fetchBudgets(signal),
-    enabled: Boolean(workspaceId),
-  });
   const bulkUpdateCategory = useBulkUpdateCategory();
   const { setExcluded } = useSetExcludedFromBudgets();
 
-  const budgetByCategory = useMemo(
-    () => new Map((budgetsQuery.data ?? []).map(budget => [budget.categoryId, budget.name])),
-    [budgetsQuery.data],
-  );
   const rows = list.data?.data ?? [];
   const totalPages = Math.max(1, Math.ceil((list.data?.total ?? 0) / PAGE_SIZE));
   // The pies in the currency their figures are in: a kept answer may still be the old one's.
@@ -133,6 +130,7 @@ export function AllTransactionsView(): React.JSX.Element {
   const goTo = (next: { month?: string; all?: boolean }) => {
     const params = new URLSearchParams(searchParams.toString());
     params.delete('month');
+    params.delete('day');
     params.delete('all');
     // A period picked here leaves the dashboard's month: the strip stops naming it.
     params.delete(AS_OF_PARAM);
@@ -183,7 +181,7 @@ export function AllTransactionsView(): React.JSX.Element {
     () => (liveRow ? mapApiRecordToTransaction(fromStatementTransaction(liveRow)) : opened),
     [liveRow, opened],
   );
-  const openSource = liveRow?.statementId;
+  const openSource = liveRow ? documentHrefOf(liveRow) : null;
 
   return (
     <div className="seneca-all-tx">
@@ -195,6 +193,7 @@ export function AllTransactionsView(): React.JSX.Element {
         loading={overview.isPending}
         overview={overview.data}
         formatAmount={formatAmount}
+        filtered={hasFilters(shownFilters)}
       />
       <div
         className="seneca-all-tx__scope"
@@ -253,7 +252,6 @@ export function AllTransactionsView(): React.JSX.Element {
               loading={list.isPending}
               rows={rows}
               categories={categoriesQuery.data ?? []}
-              budgetByCategory={budgetByCategory}
               selected={selected}
               onToggle={toggle}
               onToggleAll={checked => setSelected(new Set(checked ? rows.map(row => row.id) : []))}
@@ -294,11 +292,7 @@ export function AllTransactionsView(): React.JSX.Element {
           await setCategory([txId], categoryId);
         }}
         onSplitDone={closeDrawer}
-        source={
-          openSource
-            ? { href: `/statements/${openSource}/edit`, name: t.openDocument.value }
-            : undefined
-        }
+        source={openSource ? { href: openSource, name: t.openDocument.value } : undefined}
         onChanged={closeDrawer}
       />
     </div>

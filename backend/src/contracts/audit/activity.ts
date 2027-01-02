@@ -94,6 +94,12 @@ export const AuditEvent = Schema.Struct({
   batchId: Schema.NullOr(Schema.String),
   severity: Schema.Literals(['info', 'warn', 'critical']),
   isUndoable: Schema.Boolean,
+  /**
+   * `GET /audit-events` only: whether the person asking may roll this entry back
+   * now, by the rules the rollback applies (role, kind of entry, private rows,
+   * whether an edit can still be put back whole).
+   */
+  canRollBack: Schema.optional(Schema.Boolean),
 });
 export type AuditEvent = Wire<typeof AuditEvent>;
 

@@ -1,3 +1,5 @@
+import * as fs from 'node:fs';
+
 vi.mock('webdav', () => ({
   createClient: vi.fn(),
 }));
@@ -138,4 +140,36 @@ describe('OpenProtocolIntegrationsService', () => {
       relations: { openProtocolSettings: true },
     });
   });
+
+  it('removes a refused synced file under the name it was given after its bytes were read', async () => {
+    const statementsService = { create: vi.fn().mockRejectedValue(new Error('already imported')) };
+    const service = new OpenProtocolIntegrationsService(
+      integrationRepository as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      statementsService as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+    // A JPEG synced under a .heic name: read as the JPEG it is and stored as .jpg.
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1]);
+
+    await expect(
+      (service as unknown as { importStatementFile: (...args: unknown[]) => Promise<unknown> }).importStatementFile(
+        { id: 'member-1' },
+        'ws-open',
+        { id: 'remote-1', originalName: 'scan.heic', mimeType: 'image/heic', contents: jpeg },
+      ),
+    ).rejects.toThrow('already imported');
+
+    const stored: string = statementsService.create.mock.calls[0][2].path;
+    expect(stored).toMatch(/-scan\.jpg$/);
+    expect(fs.existsSync(stored)).toBe(false);
+    expect(fs.existsSync(stored.replace(/\.jpg$/, '.heic'))).toBe(false);
+  });
 });
+

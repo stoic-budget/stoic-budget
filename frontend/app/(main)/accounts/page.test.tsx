@@ -52,7 +52,7 @@ vi.mock('@/app/i18n', async () => {
         groupEveryday: value('Everyday'),
         groupDebts: value('Debts'),
         summaryAssets: value('On accounts'),
-        summaryOutside: value('Including outside accounts'),
+        summaryOutside: value('Outside accounts'),
         owed: value('{{amount}} owed'),
         mismatch: value('Differs from the statement by {{amount}}'),
         asOf: value('as of {{date}}'),
@@ -93,7 +93,14 @@ const statement = (overrides: Partial<AccountStatement> & Pick<AccountStatement,
 function serve(
   accounts: WalletItem[],
   unlinked: AccountStatement[] = [],
-  summary: WalletSummary = { currency: 'EUR', assets: 0, debts: 0, outsideAccounts: 0, unconverted: [] },
+  summary: WalletSummary = {
+    currency: 'EUR',
+    assets: 0,
+    debts: 0,
+    outsideAccounts: 0,
+    overpaidDebts: 0,
+    unconverted: [],
+  },
 ) {
   api.get.mockImplementation((url: string) =>
     Promise.resolve({
@@ -162,7 +169,7 @@ describe('AccountsPage', () => {
         }),
       ],
       [],
-      { currency: 'EUR', assets: 150, debts: 40, outsideAccounts: 0, unconverted: [] },
+      { currency: 'EUR', assets: 150, debts: 40, outsideAccounts: 0, overpaidDebts: 0, unconverted: [] },
     );
 
     renderWithQuery(<AccountsPage />);
@@ -180,17 +187,125 @@ describe('AccountsPage', () => {
     expect(within(debts).getByText(/Differs from the statement by/)).toHaveTextContent('€10.00');
   });
 
-  it('names what no account holds beside the total, only when there is any', async () => {
+  it('names what no account holds beside the accounts, only when there is any', async () => {
     serve(
       [walletItem({ id: 'w-everyday', name: 'Everyday', currency: 'EUR', balance: 150 })],
       [],
-      { currency: 'EUR', assets: 110, debts: 0, outsideAccounts: -40, unconverted: [] },
+      { currency: 'EUR', assets: 110, debts: 0, outsideAccounts: -40, overpaidDebts: 0, unconverted: [] },
     );
 
     renderWithQuery(<AccountsPage />);
 
-    expect(await screen.findByText(/Including outside accounts/)).toHaveTextContent('€40');
-    expect(screen.getByText(/On accounts/)).toHaveTextContent('€110');
+    expect(await screen.findByText(/Outside accounts/)).toHaveTextContent(
+      /^Outside accounts\s*[−-]€40$/,
+    );
+    // On accounts is what the listed accounts add up to, not the total with the outside money.
+    expect(screen.getByText(/On accounts/)).toHaveTextContent(/^On accounts\s*€150$/);
+  });
+
+  it('never shows a part larger than its whole when an account is overdrawn', async () => {
+    const everyday = 700;
+    const overdrawn = -1600;
+    const outside = 1470;
+    serve(
+      [
+        walletItem({ id: 'w-everyday', name: 'Everyday', currency: 'USD', balance: everyday }),
+        walletItem({ id: 'w-over', name: 'ACME Checking', currency: 'USD', balance: overdrawn }),
+      ],
+      [],
+      {
+        currency: 'USD',
+        assets: everyday + overdrawn + outside,
+        debts: 0,
+        outsideAccounts: outside,
+        unconverted: [],
+      },
+    );
+
+    renderWithQuery(<AccountsPage />);
+
+    // The accounts' own sum (−$900) is shown, and the $1,470 sits beside it, not "including".
+    expect(await screen.findByText(/On accounts/)).toHaveTextContent(
+      /^On accounts\s*[−-]\$900$/,
+    );
+    expect(screen.getByText(/Outside accounts/)).toHaveTextContent(
+      /^Outside accounts\s*\$1,470$/,
+    );
+    expect(screen.queryByText(/Including/)).toBeNull();
+  });
+
+  it('names a card paid past zero inside On accounts, and Owed counts only what is owed (#1984)', async () => {
+    serve(
+      [
+        walletItem({ id: 'w-paid', name: 'ACME Card', type: 'credit_card', currency: 'EUR', balance: 50 }),
+        walletItem({ id: 'w-owing', name: 'Example Card', type: 'credit_card', currency: 'EUR', balance: -200 }),
+      ],
+      [],
+      { currency: 'EUR', assets: 50, debts: 200, outsideAccounts: 0, overpaidDebts: 50, unconverted: [] },
+    );
+
+    renderWithQuery(<AccountsPage />);
+
+    // The test dictionary may answer a new key with its own name.
+    expect(await screen.findByText(/Including overpaid cards and loans|summaryOverpaid/)).toHaveTextContent('€50');
+    expect(screen.getByText(/On accounts/)).toHaveTextContent('€50');
+    expect(screen.getByText(/^(Owed|summaryDebts)/)).toHaveTextContent('€200');
+  });
+
+  it('keeps the overpaid line next to On accounts, ahead of Outside accounts (#1984)', async () => {
+    serve(
+      [walletItem({ id: 'w-paid', name: 'ACME Card', type: 'credit_card', currency: 'EUR', balance: 50 })],
+      [],
+      { currency: 'EUR', assets: 1950, debts: 200, outsideAccounts: 900, overpaidDebts: 50, unconverted: [] },
+    );
+
+    renderWithQuery(<AccountsPage />);
+
+    const overpaid = await screen.findByText(/Including overpaid cards and loans|summaryOverpaid/);
+    expect(overpaid.previousElementSibling).toHaveTextContent(/On accounts.*€1,050/);
+    expect(overpaid).toHaveTextContent('€50');
+    expect(overpaid.nextElementSibling).toHaveTextContent(/Outside accounts.*€900/);
+  });
+
+  it('names no overpaid line when no card or loan is past zero', async () => {
+    serve(
+      [walletItem({ id: 'w-everyday', name: 'Everyday', currency: 'EUR', balance: 150 })],
+      [],
+      { currency: 'EUR', assets: 150, debts: 0, outsideAccounts: 0, overpaidDebts: 0, unconverted: [] },
+    );
+
+    renderWithQuery(<AccountsPage />);
+
+    expect(await screen.findByText(/On accounts/)).toHaveTextContent('€150');
+    expect(screen.queryByText(/Including overpaid|summaryOverpaid/)).not.toBeInTheDocument();
+  });
+
+  it('shows the overpaid line as a dash without a rate, only while a card may be past zero (#1984)', async () => {
+    const noRate = {
+      currency: 'EUR',
+      assets: null,
+      debts: null,
+      outsideAccounts: null,
+      overpaidDebts: null,
+      unconverted: [{ currency: 'XTS', assets: 5, debts: 0 }],
+    };
+    serve(
+      [walletItem({ id: 'w-card', name: 'ACME Card', type: 'credit_card', currency: 'EUR', balance: null })],
+      [],
+      noRate,
+    );
+    const { unmount } = renderWithQuery(<AccountsPage />);
+    expect(await screen.findByText(/Including overpaid cards and loans|summaryOverpaid/)).toHaveTextContent('—');
+    unmount();
+
+    serve(
+      [walletItem({ id: 'w-card', name: 'ACME Card', type: 'credit_card', currency: 'EUR', balance: -40 })],
+      [],
+      noRate,
+    );
+    renderWithQuery(<AccountsPage />);
+    expect(await screen.findByText(/On accounts/)).toHaveTextContent('—');
+    expect(screen.queryByText(/Including overpaid|summaryOverpaid/)).not.toBeInTheDocument();
   });
 
   it('shows dashes, not nothing, for the totals a currency has no rate for', async () => {
@@ -202,13 +317,15 @@ describe('AccountsPage', () => {
         assets: null,
         debts: null,
         outsideAccounts: null,
+        overpaidDebts: null,
         unconverted: [{ currency: 'XTS', assets: 5, debts: 0 }],
       },
     );
 
     renderWithQuery(<AccountsPage />);
 
-    expect(await screen.findByText(/Including outside accounts/)).toHaveTextContent('—');
+    expect(await screen.findByText(/On accounts/)).toHaveTextContent('—');
+    expect(screen.getByText(/Outside accounts/)).toHaveTextContent('—');
     expect(screen.getByText(/summaryDebts/)).toHaveTextContent('—');
     expectRateLink();
   });

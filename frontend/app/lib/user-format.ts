@@ -98,6 +98,18 @@ export const formatDate = (
   return parts.map(part => values[part]).join(separator);
 };
 
+/** The calendar day `date` falls on in `timeZone`, as local midnight of that day. */
+const dayInZone = (date: Date, timeZone: string): Date => {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date);
+  const part = (type: string) => Number(parts.find(item => item.type === type)?.value);
+  return new Date(part('year'), part('month') - 1, part('day'));
+};
+
 /**
  * Formats a date while respecting a call site's own Intl options.
  *
@@ -126,7 +138,11 @@ export const formatDateWithOptions = (
     return new Intl.DateTimeFormat(localeTag, options).format(date);
   }
 
-  const datePart = formatDate(date, preferences);
+  // The day on the clock the site asked for, not the browser's.
+  const datePart = formatDate(
+    options.timeZone ? dayInZone(date, options.timeZone) : date,
+    preferences,
+  );
   const wantsTime = Boolean(options.hour || options.minute || options.timeStyle);
   if (!wantsTime) {
     return datePart;
@@ -137,23 +153,66 @@ export const formatDateWithOptions = (
     minute: options.minute ?? '2-digit',
     second: options.second,
     hour12: options.hour12,
+    timeZone: options.timeZone,
+    timeZoneName: options.timeZoneName,
   }).format(date);
 
   return `${datePart}, ${timePart}`;
 };
 
+/** The zone a time is shown in: the one chosen, or the device's (`undefined`) on "Auto" or one this runtime does not know. */
+const knownTimeZone = (timeZone: string | null | undefined): string | undefined => {
+  if (!timeZone?.trim()) return undefined;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone });
+    return timeZone;
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * A moment as date and time. Given `zone`, it is read on that zone's clock, the
+ * day included (22:30 UTC is already the next day in Almaty), and the zone is
+ * named after the time, the device's own when none is chosen.
+ */
 export const formatDateTime = (
   value: Date | string | number | null | undefined,
   preferences: UserFormatPreferences = {},
+  zone?: { timeZone: string | null | undefined },
 ): string => {
-  const date = toDate(value);
+  // With a zone the value is a moment, even at exactly midnight UTC, which
+  // `toDate` would take for a calendar day on the device clock.
+  const moment = zone && typeof value === 'string' && value ? new Date(value) : toDate(value);
+  const date = moment && !Number.isNaN(moment.getTime()) ? moment : null;
   if (!date) return '';
 
-  const time = new Intl.DateTimeFormat(resolveLocaleTag(preferences.locale), {
-    timeStyle: 'short',
-  }).format(date);
+  const localeTag = resolveLocaleTag(preferences.locale);
+  const timeZone = zone ? knownTimeZone(zone.timeZone) : undefined;
+  const time = new Intl.DateTimeFormat(localeTag, { timeStyle: 'short', timeZone }).format(date);
+  if (!zone) {
+    return `${formatDate(date, preferences)}, ${time}`;
+  }
 
-  return `${formatDate(date, preferences)}, ${time}`;
+  const part = (parts: Intl.DateTimeFormatPart[], type: Intl.DateTimeFormatPartTypes) =>
+    parts.find(item => item.type === type)?.value ?? '';
+  const dayParts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+  }).formatToParts(date);
+  const day = new Date(
+    Number(part(dayParts, 'year')),
+    Number(part(dayParts, 'month')) - 1,
+    Number(part(dayParts, 'day')),
+  );
+  const zoneName = part(
+    new Intl.DateTimeFormat(localeTag, { timeZone, timeZoneName: 'short' }).formatToParts(date),
+    'timeZoneName',
+  );
+
+  return `${formatDate(day, preferences)}, ${time}${zoneName ? ` ${zoneName}` : ''}`;
 };
 
 const PICKER_TOKEN: Record<'day' | 'month' | 'year', string> = {

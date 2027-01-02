@@ -19,6 +19,7 @@ import {
   ACCOUNT_GROUPS,
   type AccountGroup,
   accountGroupOf,
+  isDebtType,
   maskedAccountNumber,
 } from './account-types';
 import { AccountFormDrawer } from './components/AccountFormDrawer';
@@ -48,11 +49,20 @@ const cardStyle = {
   display: 'grid',
 } as const;
 
-/** "On accounts €12,340 · Owed €1,200": one calm line instead of a row of KPI cards. */
+/**
+ * "On accounts €12,340 · Outside accounts €900 · Owed €1,200": one calm line instead of a row of
+ * KPI cards. On accounts is what the listed active accounts outside Debts add up to, plus what
+ * overpaid cards and loans hold, named right after it (what they owe is under Owed). The money no
+ * account holds sits beside it, not inside it, so neither reads as part of the other when one is
+ * negative.
+ */
 function Summary({
   summary,
+  mayBeOverpaid,
 }: {
   summary: NonNullable<ReturnType<typeof useAccounts>['summary']>;
+  /** A card or loan is past zero, or has no balance yet: the overpaid line may have a figure. */
+  mayBeOverpaid: boolean;
 }): React.JSX.Element {
   const t = useIntlayer('accountsPage');
   const { locale } = useLocale();
@@ -63,15 +73,32 @@ function Summary({
     fontVariantNumeric: 'tabular-nums',
     color: 'var(--foreground)',
   };
+  // `assets` holds the outside money too; without it, it is the money on the accounts,
+  // overpaid cards and loans included.
+  const onAccounts =
+    summary.assets === null || summary.outsideAccounts === null
+      ? null
+      : summary.assets - summary.outsideAccounts;
   return (
     <div style={{ display: 'grid', gap: 4 }}>
       <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 15 }}>
         <span style={{ color: 'var(--text-muted)' }}>
           {t.summaryAssets}{' '}
           <PrivateAmount>
-            <span style={figure}>{summary.assets === null ? '—' : money(summary.assets)}</span>
+            <span style={figure}>{onAccounts === null ? '—' : money(onAccounts)}</span>
           </PrivateAmount>
         </span>
+        {((summary.overpaidDebts ?? 0) > 0 ||
+          (summary.overpaidDebts === null && mayBeOverpaid)) && (
+          <span style={{ color: 'var(--text-muted)' }}>
+            {t.summaryOverpaid}{' '}
+            <PrivateAmount>
+              <span style={figure}>
+                {summary.overpaidDebts == null ? '—' : money(summary.overpaidDebts)}
+              </span>
+            </PrivateAmount>
+          </span>
+        )}
         {summary.outsideAccounts !== 0 && (
           <span style={{ color: 'var(--text-muted)' }}>
             {t.summaryOutside}{' '}
@@ -192,7 +219,15 @@ export default function AccountsPage() {
         )}
       </Box>
 
-      {summary && active.length > 0 && <Summary summary={summary} />}
+      {summary && active.length > 0 && (
+        <Summary
+          summary={summary}
+          mayBeOverpaid={active.some(
+            account =>
+              isDebtType(account.type) && (account.balance === null || account.balance > 0),
+          )}
+        />
+      )}
 
       {isPending && <AccountsSkeleton />}
 

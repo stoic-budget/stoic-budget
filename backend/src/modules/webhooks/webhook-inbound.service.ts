@@ -5,7 +5,13 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import { removeUploadedFile, validateFiles } from '../../common/utils/file-validator.util';
+import {
+  assertReceiptFileSupported,
+  removeUploadedFile,
+  validateFile,
+  validateFiles,
+} from '../../common/utils/file-validator.util';
+import { normalizeFilename } from '../../common/utils/filename.util';
 import { resolveUploadsDir } from '../../common/utils/uploads.util';
 import type { WebhookReceiptUploadBody, WebhookStatementUploadBody } from '../../contracts';
 import { User } from '../../entities/user.entity';
@@ -13,6 +19,7 @@ import type { WebhookEndpoint } from '../../entities/webhook-endpoint.entity';
 import { WorkspaceMember, WorkspaceRole } from '../../entities/workspace-member.entity';
 import { ReceiptsService } from '../receipts/receipts.service';
 import { StatementsService } from '../statements/statements.service';
+import { base64Head, fileHead, receiptExtensionOf } from './webhook-receipt-type';
 
 const MAX_BASE64_BYTES = 50 * 1024 * 1024; // 50MB
 
@@ -133,12 +140,29 @@ export class WebhookInboundService {
     dto: WebhookReceiptUploadBody,
   ) {
     const user = await this.resolveWorkspaceOwner(endpoint.workspaceId);
-    const resolvedFile = await this.resolveFile(file, dto, 'receipt.jpg');
+    // A receipt sent with no usable name or type is taken for what its first
+    // bytes say; one whose name says otherwise is still refused below.
+    // A dot alone is no extension: "Scan 12.05" or "receipt.2026" name no type.
+    const given = dto.fileName?.trim();
+    const fileName =
+      given && this.getMimeType(given) !== 'application/octet-stream'
+        ? given
+        : `${given || 'receipt'}${receiptExtensionOf(base64Head(dto.fileBase64)) ?? '.jpg'}`;
+    let resolvedFile = await this.resolveFile(file, { ...dto, fileName }, fileName);
     try {
+      if (file && resolvedFile.mimetype === 'application/octet-stream') {
+        const extension = receiptExtensionOf(await fileHead(resolvedFile.path));
+        if (extension) {
+          resolvedFile = { ...resolvedFile, mimetype: this.getMimeType(`receipt${extension}`) };
+        }
+      }
+      // The same checks as the receipt upload in the app: a photo, a PDF or an e-invoice XML.
+      validateFile(resolvedFile, { allowEInvoiceXml: true });
+      assertReceiptFileSupported(resolvedFile);
       return await this.receiptsService.createFromUpload({
         userId: user.id,
         workspaceId: endpoint.workspaceId,
-        files: [resolvedFile],
+        files: [{ ...resolvedFile, originalname: normalizeFilename(resolvedFile.originalname) }],
         language: dto.language ?? undefined,
       });
     } catch (error) {

@@ -1,7 +1,8 @@
 import type { Repository } from 'typeorm';
-import { assertRowsRemovable } from '../../common/utils/tax-lock.util';
+import { assertRepaymentsUnlocked, assertRowsRemovable } from '../../common/utils/tax-lock.util';
 import type { Statement } from '../../entities/statement.entity';
 import type { Transaction } from '../../entities/transaction.entity';
+import { writeTrashState } from '../statements/helpers/trash-state';
 import { setAsideStatementRows } from '../transactions/helpers/take-back-rows';
 
 /**
@@ -17,12 +18,14 @@ export async function trashScanStatement(
 ): Promise<boolean> {
   const statement = await statements.findOne({ where: { id: statementId, workspaceId } });
   if (!statement || statement.deletedAt) return false;
-  await assertRowsRemovable(transactions, { statementId: statement.id, workspaceId });
+  const rows = { statementId: statement.id, workspaceId };
+  await assertRowsRemovable(transactions, rows);
+  await assertRepaymentsUnlocked(transactions, rows);
   statement.deletedAt = new Date();
   // Its copies elsewhere (a bank row flagged against the scan) count meanwhile.
   await statements.manager.transaction(async manager => {
     await setAsideStatementRows(manager, workspaceId, [statement.id]);
-    await manager.save(statement);
+    await writeTrashState(manager, statement);
   });
   return true;
 }

@@ -7,6 +7,8 @@ import {
   MetalWeightUnit,
 } from '../../../entities/investment-holding.entity';
 import {
+  currencyProblemRow,
+  detectDateOrder,
   normalizeCurrencyCode,
   parseImportDate,
   parseImportNumber,
@@ -34,6 +36,8 @@ export class MetalsTarget implements ImportTarget {
         id: true,
       },
     });
+    // One date that reads only one way (`01/15/2026`) settles the column's order.
+    const order = detectDateOrder(rows.map(row => ctx.cell(row, 'acquiredOn')));
     const results: RowResult[] = [];
 
     for (const [index, row] of rows.entries()) {
@@ -63,7 +67,15 @@ export class MetalsTarget implements ImportTarget {
         results.push({ index, status: 'error', reason: 'purity' });
         continue;
       }
-      const { value: cost, currency: cellCurrency } = parseImportNumber(ctx.cell(row, 'cost'));
+      const {
+        value: cost,
+        currency: cellCurrency,
+        problem,
+      } = parseImportNumber(ctx.cell(row, 'cost'), ctx.currency, ctx.cell(row, 'currency'));
+      if (problem) {
+        results.push(currencyProblemRow(index, problem));
+        continue;
+      }
 
       if (dryRun || !account) {
         // Without an account there is nowhere to put the lot; the service
@@ -85,7 +97,7 @@ export class MetalsTarget implements ImportTarget {
           unitWeight,
           weightUnit,
           purity,
-          acquiredOn: parseImportDate(ctx.cell(row, 'acquiredOn')),
+          acquiredOn: parseImportDate(ctx.cell(row, 'acquiredOn'), order),
           costTotal: cost !== null && cost > 0 ? cost : null,
           costCurrency:
             cost !== null && cost > 0

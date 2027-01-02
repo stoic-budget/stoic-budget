@@ -50,6 +50,7 @@ describe('CategoriesService', () => {
             create: vi.fn(),
             save: vi.fn(),
             remove: vi.fn(),
+            manager: { transaction: vi.fn() },
           },
         },
         {
@@ -477,6 +478,10 @@ describe('CategoriesService', () => {
       const transactionRepository = testingModule.get(getRepositoryToken(Transaction));
       (transactionRepository.count as Mock).mockResolvedValueOnce(0).mockResolvedValueOnce(2);
       vi.spyOn(categoryRepository, 'save').mockClear();
+      // The category, then no other of that name in the new type.
+      vi.spyOn(categoryRepository, 'findOne')
+        .mockResolvedValueOnce(mockCategory as Category)
+        .mockResolvedValueOnce(null);
 
       await expect(
         service.update('cat-1', '1', '1', { type: CategoryType.INCOME }),
@@ -495,6 +500,10 @@ describe('CategoriesService', () => {
       const transactionRepository = testingModule.get(getRepositoryToken(Transaction));
       (transactionRepository.count as Mock).mockResolvedValue(0);
       vi.spyOn(categoryRepository, 'save').mockImplementation(async saved => saved as Category);
+      // The category, then no other of that name in the new type.
+      vi.spyOn(categoryRepository, 'findOne')
+        .mockResolvedValueOnce(mockCategory as Category)
+        .mockResolvedValueOnce(null);
 
       await service.update('cat-1', '1', '1', { type: CategoryType.INCOME });
 
@@ -549,11 +558,8 @@ describe('CategoriesService', () => {
 
       expect(categoryRepository.findOne).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: {
-            workspaceId: '1',
-            name: updateDto.name,
-            type: mockCategory.type,
-          },
+          // How the name is compared is covered by category-name-case.e2e-spec.ts.
+          where: expect.objectContaining({ workspaceId: '1', type: mockCategory.type }),
         }),
       );
     });
@@ -587,15 +593,20 @@ describe('CategoriesService', () => {
       vi.spyOn(categoryRepository, 'findOne').mockResolvedValue(mockCategory as Category);
     });
 
-    it('should delete category', async () => {
-      vi.spyOn(categoryRepository, 'findOne').mockResolvedValue(mockCategory as Category);
-      const removeSpy = vi
-        .spyOn(categoryRepository, 'remove')
-        .mockResolvedValue(mockCategory as Category);
+    it('should delete category, clearing it on statements first', async () => {
+      const category = { ...mockCategory, workspaceId: '1', children: [] } as Category;
+      vi.spyOn(categoryRepository, 'findOne').mockResolvedValue(category);
+      const query = vi.fn();
+      (categoryRepository.manager.transaction as Mock).mockImplementation(
+        async (work: (tx: { query: Mock }) => Promise<void>) => work({ query }),
+      );
 
       await service.remove('cat-1', '1', '1');
 
-      expect(removeSpy).toHaveBeenCalledWith(mockCategory);
+      expect(query.mock.calls).toEqual([
+        [expect.stringContaining('UPDATE statements SET category_id = NULL'), ['1', 'cat-1']],
+        [expect.stringContaining('DELETE FROM categories'), ['cat-1', '1']],
+      ]);
       expect(auditService.createEvent).toHaveBeenCalledWith(
         expect.objectContaining({
           action: AuditAction.DELETE,

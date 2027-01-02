@@ -16,10 +16,10 @@ export interface PayeeTotal {
   unrated: boolean;
 }
 
-/** What the page shows of a total: no amount while a row has no rate. */
-export const figuresOf = ({ count, amount, lastSeen, unrated }: PayeeTotal) => ({
+/** What the page shows of a total, to the currency's own decimals: no amount while a row has no rate. */
+export const figuresOf = ({ count, amount, lastSeen, unrated }: PayeeTotal, currency: string) => ({
   count,
-  amount: unrated ? null : roundToScale(amount),
+  amount: unrated ? null : roundToScale(amount, currency),
   lastSeen,
 });
 

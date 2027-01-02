@@ -17,7 +17,7 @@ import {
   persistLocaleToCookie,
   readLocaleFromCookie,
 } from '@/app/lib/locale';
-import { usePickerLocale } from '@/app/lib/picker-locale';
+import { usePickerAdapterLocale, usePickerLocale } from '@/app/lib/picker-locale';
 import { getQueryClient } from '@/app/lib/query-client';
 import {
   getStoredThemePreference,
@@ -161,6 +161,7 @@ export function Providers({
   const [locale, setLocale] = useState<AppLocale>(() => readLocaleFromCookie() ?? initialLocale);
   // Without it every date picker spoke English: month names, placeholders, labels.
   const pickerLocale = usePickerLocale(locale);
+  const adapterLocale = usePickerAdapterLocale(pickerLocale);
   // Before mount, the server's guess from the cookie, so hydration matches the SSR markup.
   const paletteMode: ResolvedAppTheme =
     mounted && resolvedTheme ? (resolvedTheme === 'dark' ? 'dark' : 'light') : initialPaletteMode;
@@ -197,7 +198,7 @@ export function Providers({
         <ThemeProvider theme={muiTheme}>
           <LocalizationProvider
             dateAdapter={AdapterDateFns}
-            adapterLocale={pickerLocale?.dateLocale}
+            adapterLocale={adapterLocale}
             localeText={pickerLocale?.localeText}
           >
             {/* Выше AuthProvider и WorkspaceProvider: их собственные запросы —

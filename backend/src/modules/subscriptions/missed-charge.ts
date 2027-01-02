@@ -1,6 +1,7 @@
 import { Between, type Repository } from 'typeorm';
 import { type Subscription, SubscriptionRiskStatus } from '../../entities/subscription.entity';
 import type { SubscriptionCharge } from '../../entities/subscription-charge.entity';
+import { localDay } from '../budgets/budget-period.util';
 import { chargeAt, columnDay, nextChargeOf } from './charge-calendar.util';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -52,24 +53,27 @@ export async function advancePastDue(
 
 /**
  * Brings every past-due subscription up to date: one the job did not reach for
- * several cycles moves past them all at once, and a row that fails does not
- * keep the others from moving.
+ * several cycles moves past them all at once, up to the first charge whose day
+ * is not over on its workspace's calendar (`todayOf`), so a charge due today
+ * stays. A row that fails does not keep the others from moving.
  */
 export async function rollForward(
   pastDue: Subscription[],
   subscriptions: Pick<Repository<Subscription>, 'save'>,
   charges: Repository<SubscriptionCharge>,
-  today: Date,
+  todayOf: (subscription: Subscription) => Promise<string>,
   logger: { error: (message: string) => void; log?: (message: string) => void },
 ): Promise<void> {
   for (const subscription of pastDue) {
     try {
       let moved = false;
+      const today = await todayOf(subscription);
       // Bounded, so an absurdly old date cannot hold up the rest; the next run goes on.
       for (let step = 0; step < 600; step++) {
         if (!(await advancePastDue(subscription, charges))) break;
         moved = true;
-        if (new Date(subscription.nextChargeDate as Date) > today) break;
+        // A stepped date is a local midnight: its day is read from its local parts.
+        if (localDay(columnDay(new Date(subscription.nextChargeDate as Date))) >= today) break;
       }
       if (moved) await subscriptions.save(subscription);
     } catch (error) {

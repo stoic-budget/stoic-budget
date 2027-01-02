@@ -80,6 +80,30 @@ describe('Stoic texts', () => {
     );
   });
 
+  // "1 categories" (#1815): the count stands after a label, so no noun has to agree with it.
+  // Languages whose nouns do not change with a number may keep it in the sentence.
+  const COUNT_NEEDS_NO_LABEL = new Set(['ja', 'zh', 'ko', 'vi', 'id', 'tr', 'kk']);
+
+  it('says one unclassified category without "1 categories"', () => {
+    const texts = [0, 1, 2, 3, 4].map(variant => {
+      const { title, message } = renderInsight('en', 'stoic.unclassified', { count: 1, variant });
+      return `${title} ${message}`;
+    });
+    expect(texts.join(' ')).not.toMatch(/\b1 categories\b/);
+    expect(texts[0]).toContain('Categories without a class: 1.');
+  });
+
+  it.each(Object.keys(STOIC_TEXTS).filter(locale => !COUNT_NEEDS_NO_LABEL.has(locale)))(
+    '%s: the unclassified count follows a label in every wording',
+    locale => {
+      STOIC_TEXTS[locale]['stoic.unclassified'].forEach((variant, index) => {
+        for (const text of [variant.title, variant.message].filter(t => t.includes('{{count}}'))) {
+          expect({ index, text }).toEqual({ index, text: expect.stringMatching(/:\s\{\{count\}\}/) });
+        }
+      });
+    },
+  );
+
   it('formats money and dates in the reader locale', () => {
     const params = {
       date: '2026-10-05',

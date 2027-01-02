@@ -15,6 +15,21 @@ describe('VendorIconsController', () => {
     res = { setHeader: vi.fn(), send: vi.fn() };
   });
 
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    [undefined, false],
+    ['false', false],
+    ['true', true],
+    [' TRUE ', true],
+  ])('says icons are on only when WEBSITE_ICONS_ENABLED is true (%s)', (value, enabled) => {
+    vi.stubEnv('WEBSITE_ICONS_ENABLED', value);
+
+    expect(controller.getStatus()).toEqual({ enabled });
+  });
+
   it('sends the icon with a private cache header', async () => {
     const body = Buffer.from('png');
     service.fetchIcon.mockResolvedValue({ status: 'ok', body, contentType: 'image/png' });

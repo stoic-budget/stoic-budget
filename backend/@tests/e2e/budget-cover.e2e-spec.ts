@@ -200,6 +200,31 @@ describe('Budget cover (e2e)', () => {
     expect(await get(source)).toMatchObject({ availableAmount: 140 });
   });
 
+  it('covers the exact overspend and takes all the room in a three-decimal currency (#2126)', async () => {
+    // 14.193 spent of 10: 4.193 over. 4.204 spent of 10: 5.796 left.
+    const overspend = 4.193;
+    const room = 5.796;
+    const dining = await budget('Dining fils', 10, 10 + overspend, 'KWD');
+    const clothing = await budget('Clothing fils', 10, 10 - room, 'KWD');
+    const gifts = await budget('Gifts fils', 10, 10 + room, 'KWD');
+    const before = await get(dining);
+    expect(before.spentAmount - before.availableAmount).toBeCloseTo(overspend, 6);
+
+    await as(request(server()).post(`/budgets/${dining}/cover`))
+      .send({ fromBudgetId: clothing, amount: overspend })
+      .expect(201);
+    const covered = await get(dining);
+    expect(covered.availableAmount).toBe(covered.spentAmount);
+
+    const donor = await get(clothing);
+    expect(donor.availableAmount - donor.spentAmount).toBeCloseTo(room - overspend, 6);
+    await as(request(server()).post(`/budgets/${gifts}/cover`))
+      .send({ fromBudgetId: clothing, amount: room - overspend })
+      .expect(201);
+    const emptied = await get(clothing);
+    expect(emptied.availableAmount).toBe(emptied.spentAmount);
+  });
+
   it('stores an amount to the cent', async () => {
     const dining = await budget('Dining ten', 300, 360);
     const clothing = await budget('Clothing ten', 200, 0);

@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { findDocumentDate } from '../../../common/utils/document-date.util';
+import { dateReadingNotes, findDocumentDate } from '../../../common/utils/document-date.util';
 import { parsePdf } from '../../../common/utils/pdf-text.util';
 import {
   createReceiptAmountHelpers,
@@ -15,19 +15,21 @@ import {
   lineItemsReconcile,
 } from '../../../common/utils/receipt-extraction.util';
 import {
+  hasTotalWord,
   isTotalLine,
   NUMBER_PATTERN,
   readSubtotalFigure,
   readTaxFigure,
-  TOTAL_KEYWORD_REGEX,
+  withRegisterTotal,
 } from '../../../common/utils/receipt-figures.util';
+import { purchaseLines } from '../helpers/page-number-line.helper';
 import type {
   DocumentType,
   LineItem,
   ParsedDocument,
 } from '../interfaces/parsed-document.interface';
 import { DocumentClassifierService } from './document-classifier.service';
-import { OcrService } from './ocr.service';
+import { OcrService, withOcrReading } from './ocr.service';
 import { TransactionTypeDetectorService } from './transaction-type-detector.service';
 import { UniversalAmountParser } from './universal-amount-parser.service';
 
@@ -47,13 +49,6 @@ type AmountCandidate = {
 
 // Where "07/08/2026" means July 8: a document in dollars or with a US address.
 const US_DOCUMENT_PATTERN = /\b(?:united\s+states|usa)\b/i;
-
-const TAX_PATTERNS = [
-  /tax[:\s]+(\d+[\s,.]?\d*)/i,
-  /vat[:\s]+(\d+[\s,.]?\d*)/i,
-  /НДС[:\s]+(\d+[\s,.]?\d*)/i,
-  /налог[:\s]+(\d+[\s,.]?\d*)/i,
-];
 
 @Injectable()
 export class UniversalExtractorService {
@@ -90,11 +85,7 @@ export class UniversalExtractorService {
       preprocess: true,
     });
 
-    const fromText = await this.extractFromText(ocrResult.text, context);
-    fromText.extractionMethod = 'ocr_regex';
-    fromText.confidence = Math.round(fromText.confidence * ocrResult.confidence * 100) / 100;
-    fromText.language = ocrResult.language;
-    return fromText;
+    return withOcrReading(await this.extractFromText(ocrResult.text, context), ocrResult);
   }
 
   async extractFromPdf(pdfBuffer: Buffer, context: ExtractorContext = {}): Promise<ParsedDocument> {
@@ -115,14 +106,11 @@ export class UniversalExtractorService {
     });
 
     if (ocrResult.text.trim().length) {
-      const parsed = await this.extractFromText(ocrResult.text, context);
-      parsed.extractionMethod = 'ocr_regex';
-      parsed.confidence = Math.round(parsed.confidence * ocrResult.confidence * 100) / 100;
-      parsed.language = ocrResult.language;
-      return parsed;
+      return withOcrReading(await this.extractFromText(ocrResult.text, context), ocrResult);
     }
 
-    return this.emptyResult();
+    // Nothing read, but the pages left unread are still worth saying.
+    return { ...this.emptyResult(), validationIssues: [...(ocrResult.notes ?? [])] };
   }
 
   private async extractWithRegex(
@@ -130,10 +118,7 @@ export class UniversalExtractorService {
     documentType: DocumentType,
     context: ExtractorContext,
   ): Promise<ParsedDocument> {
-    const lines = text
-      .split('\n')
-      .map(line => line.replace(/\u00a0/g, ' ').trim())
-      .filter(Boolean);
+    const lines = purchaseLines(text);
 
     const amount = await this.extractAmountWithCurrency(lines, text);
     const statedCurrency = amount?.currency || this.extractCurrency(text);
@@ -149,7 +134,7 @@ export class UniversalExtractorService {
     const merchantAddress = extractMerchantAddress(lines);
     const tax = readTaxFigure(text);
     const subtotal = readSubtotalFigure(text);
-    const lineItems = await this.extractLineItems(lines);
+    const lineItems = await this.extractLineItems(lines, amount?.amount);
 
     const transactionType = this.typeDetector.detect({
       text,
@@ -191,7 +176,8 @@ export class UniversalExtractorService {
       extractionMethod: 'regex',
       rawText: text,
       fieldConfidence,
-      validationIssues: [],
+      // A date that reads both ways is said, not silently guessed.
+      validationIssues: dateReadingNotes(documentDate),
       language: undefined,
     };
   }
@@ -200,16 +186,16 @@ export class UniversalExtractorService {
     lines: string[],
     fullText: string,
   ): Promise<{ amount: number; currency?: string } | undefined> {
-    return extractSharedAmountWithCurrency(lines, fullText, {
+    const picked = await extractSharedAmountWithCurrency(lines, fullText, {
       amountParser: this.amountParser,
       numberPattern: NUMBER_PATTERN,
       extractCurrency: text => this.amountHelpers.extractCurrency(text),
-      extractAmountFragments: (line, includeNumbersWithoutCurrency, currencyTokenPattern) =>
-        extractSharedAmountFragments(line, includeNumbersWithoutCurrency, currencyTokenPattern),
+      extractAmountFragments: extractSharedAmountFragments,
       parseAmountFragment: fragment => this.amountHelpers.parseAmountFragment(fragment),
       getCurrencyTokenPattern: () => this.getCurrencyTokenPattern(),
       hasTotalKeyword: isTotalLine,
     });
+    return withRegisterTotal(lines, picked, this.amountHelpers.extractCurrency(fullText));
   }
 
   private extractCurrency(text: string): string | undefined {
@@ -354,16 +340,16 @@ export class UniversalExtractorService {
     return undefined;
   }
 
-  private async extractLineItems(lines: string[]): Promise<LineItem[]> {
+  private async extractLineItems(lines: string[], totalAmount?: number): Promise<LineItem[]> {
     return extractLineItemsFromLines({
       lines,
       currencyTokenPattern: this.getCurrencyTokenPattern(),
       numberPattern: NUMBER_PATTERN,
-      hasTotalKeyword: line => TOTAL_KEYWORD_REGEX.test(line),
-      isTaxLine: line => TAX_PATTERNS.some(pattern => pattern.test(line)),
+      hasTotalKeyword: hasTotalWord,
       parseAmountFragment: fragment => this.amountHelpers.parseAmountFragment(fragment),
       extractCurrency: text => this.amountHelpers.extractCurrency(text),
       skipTaxLines: true,
+      totalAmount,
     });
   }
 

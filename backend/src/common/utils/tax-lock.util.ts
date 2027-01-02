@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, HttpException } from '@nestjs/common';
 import type { FindOptionsWhere, Repository } from 'typeorm';
 import type { Transaction } from '../../entities/transaction.entity';
 import { appError } from '../errors/app-error';
@@ -65,4 +65,42 @@ export async function assertRowsRemovable(
 /** The refusal itself, for callers that already hold the rows. */
 export function taxLockedConflict(locked: number): ConflictException {
   return new ConflictException(appError(TAX_LOCKED_ERROR_CODE, { count: locked }));
+}
+
+/**
+ * A row edit refused for a filed return names the frozen fields (`categoryId`) to the
+ * reader. Where the caller asked for one plain change, it says so plainly instead.
+ */
+export function plainTaxLock(error: unknown): never {
+  const body = error instanceof HttpException ? error.getResponse() : null;
+  const code = body && typeof body === 'object' && 'code' in body ? body.code : null;
+  throw code === 'TRANSACTION_TAX_LOCKED_FIELDS' ? taxLockedConflict(1) : error;
+}
+
+/**
+ * Refuses to remove rows (into the trash, which a purge empties later, or for
+ * good) while a repayment linked to one of them is on a filed return: removing
+ * its expense moves the repayment back to its own category (repayments-on-delete),
+ * which the return forbids. Refused when the person acts, not at the purge, so
+ * the trash never holds a document that cannot go (#1849). Run after
+ * `assertRowsRemovable`, which already refuses a locked repayment among the rows.
+ */
+export async function assertRepaymentsUnlocked(
+  repository: Repository<Transaction>,
+  where: FindOptionsWhere<Transaction>,
+): Promise<void> {
+  const rows = await repository.find({ where, select: { id: true, workspaceId: true } });
+  if (rows.length === 0) {
+    return;
+  }
+  const [{ locked }] = await repository.query(
+    `SELECT count(*)::int AS locked FROM transactions repayment
+      WHERE repayment.tax_locked
+        AND (repayment.workspace_id, repayment.reimbursement_of_id) IN (
+          SELECT * FROM unnest($1::uuid[], $2::uuid[]))`,
+    [rows.map(row => row.workspaceId), rows.map(row => row.id)],
+  );
+  if (locked > 0) {
+    throw taxLockedConflict(locked);
+  }
 }

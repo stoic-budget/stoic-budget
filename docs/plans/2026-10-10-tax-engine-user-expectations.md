@@ -1,6 +1,6 @@
 # Tax engine vs user expectations — research and plan (2026-10-10)
 
-Question: how well does the tax part of Lumio (the VAT engine `modules/tax`, the return draft `modules/income-tax`,
+Question: how well does the tax part of Stoic Budget (the VAT engine `modules/tax`, the return draft `modules/income-tax`,
 the adjacent crypto/metals/invoices) match what people who use other finance apps expect,
 and what should be improved.
 
@@ -297,7 +297,7 @@ Research: 3 agents over country groups + a tariff check; raw JSON with sources a
   calendar is not published), LU (two official sources disagree), GB (the tax year is not the calendar year).
 - § 32a EStG 2025 tariff (BGBl. 2024 I Nr. 449, checked against BMF UPTAB25) → tax estimate for EÜR 2025.
 - Limitations: public holidays are not considered (weekends only); "filed" = filed/finalised in
-  Lumio — a return filed outside the app will not stop the reminders until the period drops out of the window.
+  Stoic Budget — a return filed outside the app will not stop the reminders until the period drops out of the window.
 
 ### DATEV and the "accountant" role (2026-10-10, not committed)
 
@@ -334,7 +334,7 @@ return. Cured by a tax rule on these categories (0 %/exempt) when a jurisdiction
 - DATEV: foreign-currency rows are converted to euros at the rate of their day (with no rate they go into the "not
   included" report), the original amount goes into Buchungstext; the Kurs/Basis-Umsatz fields are not used (their semantics are
   not confirmed). A DATEV bank account per statement account number (IBAN), otherwise the main one.
-- Deadlines: "Filed outside Lumio" (`PUT /tax/deadlines/filed-elsewhere`) — stops reminders and the banner, locks
+- Deadlines: "Filed outside Stoic Budget" (`PUT /tax/deadlines/filed-elsewhere`) — stops reminders and the banner, locks
   nothing.
 - EÜR 2025: confirmed against the BMF form and entered lines 18/141, 57/185, 58/186, 60/183, 62 (164/174),
   63 (165/175) — no empty numbers left except the "not part of the form" line.

@@ -172,6 +172,7 @@ export class CategorySummaryService {
       rows,
       months,
       new Map(payees.map(payee => [payee.id, payee.name])),
+      target,
     );
     const unrated = unratedMonths.size > 0;
     return {
@@ -189,7 +190,7 @@ export class CategorySummaryService {
       ...(unrated ? { subcategories: [], topPayees: [] } : {}),
       otherDirection:
         otherDirection > 0 && converter.missing.length === 0
-          ? { amount: roundToScale(otherDirection) }
+          ? { amount: roundToScale(otherDirection, target) }
           : null,
       missingRates: converter.missing,
     };

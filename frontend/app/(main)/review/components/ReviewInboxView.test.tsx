@@ -27,14 +27,30 @@ vi.mock('@/app/(main)/statements/[id]/edit/hooks/useConfirmStatement', () => ({
     confirmAll: async () => confirmStatement(statementId),
   }),
 }));
+// A swipe on one of its rows (the panel's own test swipes them) comes up as `onApprove(id)`.
 vi.mock('@/app/(main)/statements/components/StatementTransactionsPanel', () => ({
-  StatementTransactionsPanel: (props: { statementId: string; unconfirmedOnly?: boolean }) => (
+  StatementTransactionsPanel: (props: {
+    statementId: string;
+    unconfirmedOnly?: boolean;
+    swipe?: { onApprove: (id: string) => void };
+  }) => (
     <div
       data-testid="statement-rows-panel"
       data-statement={props.statementId}
       data-unconfirmed-only={String(Boolean(props.unconfirmedOnly))}
-    />
+    >
+      {props.swipe ? (
+        <button type="button" onClick={() => props.swipe?.onApprove('tx-b')}>
+          swipe tx-b right
+        </button>
+      ) : null}
+    </div>
   ),
+}));
+const phone = vi.hoisted(() => ({ current: false }));
+vi.mock('@/app/hooks/useIsMobile', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/app/hooks/useIsMobile')>()),
+  useIsMobile: () => phone.current,
 }));
 
 // The bulk bar's "always file" step reads the member's rights and saves rules; ReviewBulkBar.test covers it.
@@ -121,6 +137,7 @@ const state = (overrides: Partial<UseReviewInboxResult> = {}): UseReviewInboxRes
 describe('ReviewInboxView', () => {
   beforeEach(() => {
     appLocale.current = 'en';
+    phone.current = false;
     routerPush.mockReset();
     confirmStatement.mockReset();
   });
@@ -282,6 +299,27 @@ describe('ReviewInboxView', () => {
       expect(panel).toHaveAttribute('data-statement', statement.id);
       expect(panel).toHaveAttribute('data-unconfirmed-only', 'true');
       expect(routerPush).not.toHaveBeenCalled();
+    });
+
+    // #1819: the swipe hint promised a swipe these rows did not have.
+    it('lets a phone swipe the opened rows to approve them, as the hint above says', async () => {
+      phone.current = true;
+      const approve = vi.fn(async () => undefined);
+      renderWithQuery(<ReviewInboxView state={state({ items: statementRows, approve })} />);
+      expect(screen.getByText('Swipe right to approve, left to skip')).toBeInTheDocument();
+      screen.getByRole('button', { name: new RegExp(String(waitingOnServer)) }).click();
+
+      (await screen.findByRole('button', { name: 'swipe tx-b right' })).click();
+
+      expect(approve).toHaveBeenCalledWith(undefined, ['tx-b']);
+    });
+
+    it('keeps the opened rows unswipeable on a computer', async () => {
+      renderWithQuery(<ReviewInboxView state={state({ items: statementRows })} />);
+      screen.getByRole('button', { name: new RegExp(String(waitingOnServer)) }).click();
+
+      await screen.findByTestId('statement-rows-panel');
+      expect(screen.queryByRole('button', { name: 'swipe tx-b right' })).toBeNull();
     });
 
     it("confirms with the statement page's own action", () => {

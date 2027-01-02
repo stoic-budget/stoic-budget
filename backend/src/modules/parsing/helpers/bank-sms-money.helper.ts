@@ -46,11 +46,20 @@ const CURRENCY = [
   // Roubles the way many Russian banks print them, "350р"; not "р-н" (district) or "р/с" (account).
   .concat('(?<![\\p{L}])[рР](?![\\p{L}/-])')
   .join('|');
-const NUMBER = "(?:\\d{1,2}(?:,\\d{2})+,\\d{3}|\\d{1,3}(?:[ ,.'’]\\d{3})+|\\d+)(?:[.,]\\d{1,2})?";
+/**
+ * Lakh groups, thousands groups or none, then up to two decimals. A figure with
+ * no groups may also carry three after a dot (`fils` says when): "KWD 1234.567".
+ */
+const number = (fils: string) =>
+  `(?:(?:\\d{1,2}(?:,\\d{2})+,\\d{3}|\\d{1,3}(?:[ ,.'’]\\d{3})+)(?:[.,]\\d{1,2})?|\\d+(?:\\.\\d{3}${fils}|[.,]\\d{1,2})?)`;
+/** Before the figure, only a dinar-kind code takes its fils: "1234.567 USD 12.50" still finds the dollars. */
+const FILS_BEFORE_CODE = `(?=\\s?(?:${[...THREE_DECIMALS].join('|')})(?![\\p{L}]))`;
 const MONEY = new RegExp(
-  `(?<c1>${CURRENCY})\\s?(?<n1>${NUMBER})(?!\\d)|(?<![\\d.,])(?<n2>${NUMBER})(?!\\d)\\s?(?<c2>${CURRENCY})`,
+  `(?<c1>${CURRENCY})\\s?(?<n1>${number('')})(?!\\d)|(?<![\\d.,])(?<n2>${number(FILS_BEFORE_CODE)})(?!\\d)\\s?(?<c2>${CURRENCY})`,
   'gu',
 );
+/** "1234.567": no thousands group explains the last three digits, so they are decimals. */
+const UNGROUPED_THREE_DECIMALS = /^\d{4,}\.\d{3}$/;
 /** With no currency anywhere, a figure with two decimals is the next best thing. */
 const BARE_MONEY = /(?<![\d.,])(?:\d{1,3}(?:[ ,.'’]\d{3})+|\d+)[.,]\d{2}(?![\d.,]?\d)/gu;
 
@@ -100,6 +109,13 @@ function tagged(match: RegExpMatchArray): Money | null {
     end = start + match[0].indexOf(figure) + figure.length;
   }
   const currency = currencyOf(token);
+  // "USD 1234.567": three decimals no thousands group explains, in a currency that
+  // has two. Known wrong, kept for now so no two-decimal currency changes here: the
+  // old reading, 1234, never a thousand times more. #2144 decides what to show.
+  if (!THREE_DECIMALS.has(currency) && UNGROUPED_THREE_DECIMALS.test(figure)) {
+    figure = figure.slice(0, figure.indexOf('.'));
+    end = start + match[0].indexOf(figure) + figure.length;
+  }
   const amount = amountOf(figure, currency);
   if (amount === null) {
     return null;

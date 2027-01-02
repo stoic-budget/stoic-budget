@@ -19,6 +19,7 @@ import { COINGECKO_IDS } from './crypto.constants';
 import { CoinGeckoCoins, type GeckoCoin } from './crypto-coin-gecko';
 import { tickerInUse } from './crypto-coin-in-use';
 import { CoinLists } from './crypto-coin-lists';
+import { BUILT_IN_COIN_NAMES } from './crypto-coin-names';
 import { CryptoPriceService } from './crypto-price.service';
 
 /**
@@ -117,6 +118,19 @@ export class CryptoCoinsService {
       matched.push({ ticker, coingeckoId: stored.coingeckoId, name: stored.name });
     }
     return { ids, unknown, pending: [], matched };
+  }
+
+  /**
+   * CoinGecko's name for the coin `ticker` is priced as here, or null when it is not known:
+   * the built-in list's, then the one saved with the workspace's coin, then the top 250's
+   * (a match read but not saved yet). Never guessed from another coin with the ticker.
+   */
+  async name(workspaceId: string, ticker: string, coingeckoId: string): Promise<string | null> {
+    if (COINGECKO_IDS[ticker] === coingeckoId) return BUILT_IN_COIN_NAMES[ticker] ?? null;
+    const saved = await this.coinRepo.findOne({ where: { workspaceId, ticker } });
+    if (saved) return saved.coingeckoId === coingeckoId ? saved.name : null;
+    const top = await this.lists.top();
+    return top === 'unavailable' ? null : (top.find(coin => coin.id === coingeckoId)?.name ?? null);
   }
 
   /**

@@ -19,8 +19,10 @@ import { formatMoney } from '@/app/lib/format-money';
 import { invalidateFinancialData } from '@/app/lib/invalidate-document-lists';
 import { getCategoryDisplayName } from '@/app/lib/statement-categories';
 import { usePayeeName } from '@/app/lib/use-payee-name';
+import { formatStoredDate } from '@/app/lib/user-format-store';
 import { tokens } from '@/lib/theme-tokens';
 import { previewParts } from './helpers/receipt-split-groups';
+import { refusalText } from './helpers/refused-by-server';
 import type { ReceiptCategoryOption } from './receipt-types';
 
 interface Props {
@@ -135,7 +137,10 @@ export function ReceiptTransactionMatch({
         invalidateFinancialData();
         await onChanged();
       })
-      .catch(() => toast.error(t.splitFailed.value));
+      // The server's reason when it refused (a filed tax return, parts counted
+      // differently); our own text when no answer came ("Network Error") or the
+      // server failed (a generic server text).
+      .catch(error => toast.error(refusalText(error, t.splitFailed.value)));
     setBusy(false);
   }, [receipt.transactionId, onChanged, t.splitUndone.value, t.splitFailed.value]);
 
@@ -169,7 +174,8 @@ export function ReceiptTransactionMatch({
           </Typography>
           {candidates.map(row => (
             <Typography key={row.id} variant="body2">
-              {row.transactionDate.slice(0, 10)} · {payeeName(row.counterpartyName)} ·{' '}
+              {formatStoredDate(row.transactionDate.slice(0, 10))} ·{' '}
+              {payeeName(row.counterpartyName)} ·{' '}
               <PrivateAmount>{formatMoney(row.amount, row.currency, locale)}</PrivateAmount>
             </Typography>
           ))}

@@ -169,6 +169,13 @@ describe('RulesView', () => {
     );
   });
 
+  it('says a rule that matched once matched 1 time, not "1 times"', async () => {
+    mockApi([rule({ matchCount: 1 })]);
+    renderWithQuery(<RulesView />);
+
+    expect(await screen.findByText(/^Matched 1 time,/)).toBeTruthy();
+  });
+
   it('points to the quickest way in when there are no rules', async () => {
     mockApi([]);
     renderWithQuery(<RulesView />);

@@ -1,6 +1,7 @@
-import { flowsSql } from '@/common/utils/counted-transactions.util';
+import { flowsSql, spendingSideSql } from '@/common/utils/counted-transactions.util';
 import { BudgetPeriodType } from '@/entities/budget.entity';
 import { StoicClass } from '@/entities/category.entity';
+import { countsInBudgetSql } from '@/modules/budgets/spending-rows';
 import { StoicLedgerService } from '@/modules/budgets/stoic/stoic-ledger.service';
 
 type SpendingRow = { categoryId: string; month: string; total: string; currency?: string };
@@ -120,6 +121,29 @@ describe('StoicLedgerService', () => {
     expect(balance.months[1].intended.necessity).toBe(0);
   });
 
+  it("reads a budget's creation on the workspace calendar, not the server's (#2060)", async () => {
+    // 01:00 on 1 November in Tokyo is still 16:00 on 31 October in UTC: October had no such budget.
+    const createdAt = new Date('2026-10-31T16:00:00Z');
+    const zone = { settings: { timeZone: 'Asia/Tokyo' }, owner: null };
+    const ledger = new StoicLedgerService(
+      {
+        find: vi.fn(async () => categories),
+        manager: { getRepository: () => ({ findOne: async () => zone }) },
+      } as any,
+      { find: vi.fn(async () => [budget({ createdAt })]) } as any,
+      transactionRepository([]) as any,
+      { findOne: vi.fn(async () => ({ id: 'ws-1', currency: 'EUR' })) } as any,
+      exchangeRates as any,
+    );
+
+    const balance = await ledger.monthlyBalance('ws-1', 2, new Date(2026, 10, 20));
+
+    expect(balance.months.map(month => month.month)).toEqual(['2026-11', '2026-10']);
+    expect(balance.months[0].intended.necessity).toBe(1000);
+    expect(balance.months[1].intended.necessity).toBe(0);
+    expect(balance.months[1].limitByCategory).toEqual({});
+  });
+
   it('does not credit a month outside the budget window', async () => {
     const { ledger } = service([budget({ endsOn: '2026-08-31' })], []);
 
@@ -164,8 +188,14 @@ describe('StoicLedgerService', () => {
     expect(transactions.qb.where).toHaveBeenCalledWith('t.workspace_id = :workspaceId', {
       workspaceId: 'ws-1',
     });
-    expect(transactions.qb.andWhere).toHaveBeenCalledWith('t.is_duplicate = false');
-    expect(transactions.qb.andWhere).toHaveBeenCalledWith(flowsSql('t'));
+    expect(transactions.qb.andWhere).toHaveBeenCalledWith(countsInBudgetSql('t'));
+  });
+
+  it('counts by the rule the budget cards use: the same four checks it wrote inline before', () => {
+    // Spending side, no duplicate, no transfer leg, a flow: only joined by AND, so the same rows.
+    expect(countsInBudgetSql('t')).toBe(
+      `(${spendingSideSql('t')} AND t.is_duplicate = false AND t.transfer_pair_id IS NULL AND ${flowsSql('t')})`,
+    );
   });
 
   it('converts spending and limits into the workspace currency', async () => {

@@ -13,7 +13,7 @@ import { useBulkUpdateCategory } from '@/app/components/transactions/hooks/useBu
 import type { Transaction } from '@/app/components/transactions/types';
 import { AppPagination } from '@/app/components/ui/pagination';
 import { useIntlayer } from '@/app/i18n';
-import type { ListedRow } from '../all-transactions';
+import { documentHrefOf, type ListedRow } from '../all-transactions';
 import { type TransactionsFilter, useFilteredTransactions } from '../hooks/useFilteredTransactions';
 import { AllTransactionsTable } from './AllTransactionsTable';
 
@@ -52,7 +52,7 @@ function FilteredList({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [opened, setOpened] = useState<Transaction | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const { list, categories, budgetByCategory } = useFilteredTransactions(filter, page, PAGE_SIZE);
+  const { list, categories } = useFilteredTransactions(filter, page, PAGE_SIZE);
   const bulkUpdateCategory = useBulkUpdateCategory();
   const { setExcluded } = useSetExcludedFromBudgets();
 
@@ -104,7 +104,6 @@ function FilteredList({
           loading={list.isPending}
           rows={rows}
           categories={categories}
-          budgetByCategory={budgetByCategory}
           selected={selected}
           onToggle={toggle}
           onToggleAll={checked => setSelected(new Set(checked ? rows.map(row => row.id) : []))}
@@ -140,8 +139,8 @@ function FilteredList({
         }}
         onSplitDone={closeDrawer}
         source={
-          liveRow?.statementId
-            ? { href: `/statements/${liveRow.statementId}/edit`, name: tAll.openDocument.value }
+          liveRow && documentHrefOf(liveRow)
+            ? { href: documentHrefOf(liveRow) as string, name: tAll.openDocument.value }
             : undefined
         }
         onChanged={closeDrawer}
