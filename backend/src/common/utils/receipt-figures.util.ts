@@ -77,6 +77,10 @@ const amounts = (line: string): number[] =>
     ([, whole, cents]) => Number(`${whole.replace(/\D/g, '')}.${cents}`),
   );
 
+/** A register's total word, or what is left to pay under a sum above it. */
+export const namesClosingTotal = (line: string): boolean =>
+  [REGISTER_TOTAL, PAYABLE].some(word => word.test(ownTotals(line)));
+
 /** Whether a line states the total in a register's words, after which no item follows. */
 export const isRegisterTotal = (line: string): boolean => REGISTER_TOTAL.test(ownTotals(line));
 

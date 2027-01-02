@@ -101,3 +101,71 @@ describe('readReceiptLines', () => {
     expect(process.memoryUsage().heapUsed - before).toBeLessThan(200_000_000);
   });
 });
+
+// Every total word of the text reader (`receipt-figures.util.ts`), where the list must not stop at
+// the sum above it. "оплата" is left out: it also heads the money handed over.
+describe('the total words of the text reader', () => {
+  it.each([
+    'Total',
+    'Grand total',
+    'Total amount',
+    'Amount due',
+    'Amount charged',
+    'Amount paid',
+    'Amount to pay',
+    'ИТОГО',
+    'ИТОГ',
+    'Сумма',
+    'Всего',
+    'К оплате',
+    'Celkem',
+    'Сума',
+    'Summe',
+    'Zu zahlen',
+    'Gesamtbetrag',
+    'Gesamtsumme',
+    'Suma',
+    'Do zapłaty',
+    'Totaal',
+    'Te betalen',
+    'סה"כ',
+    'Rechnungsbetrag',
+    'Endbetrag',
+    'Endsumme',
+    'Zahlbetrag',
+    'Gesamt',
+    'Razem',
+    'Factuurbedrag',
+    'Te voldoen',
+    'До сплати',
+    'Zu bezahlen',
+    'Bruttobetrag',
+    'Gesamtpreis',
+    'Restbetrag',
+    'Należność',
+  ])('takes "%s" under a smaller sum as the total', word => {
+    const result = read([
+      'ACME Store',
+      ['Wireless Buds', '13,00'],
+      ['Charging Case', '10,00'],
+      ['Summe', '23,00'],
+      ['Tip', '2,00'],
+      [word, '25,00'],
+    ]);
+
+    expect(result.total).toBe(25);
+  });
+
+  it('takes a final total smaller than the sum above it', () => {
+    const result = read([
+      'ACME Store',
+      ['Wireless Buds', '90,00'],
+      ['Charging Case', '10,00'],
+      ['Summe', '100,00'],
+      ['Rabatt', '-10,00'],
+      ['Gesamt', '90,00'],
+    ]);
+
+    expect(result.total).toBe(90);
+  });
+});

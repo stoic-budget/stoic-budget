@@ -3,7 +3,7 @@ const word = (list: string) => new RegExp(`(?<!\\p{L})(?:${list})`, 'iu');
 
 export const TOTAL = word(
   'total|totaal|totale|totalt|summe|samtals|summa|yhteensä|å betale|att betala|sum(?!\\p{L})|skupaj|spolu|razem|suma(?!\\p{L})|somme|' +
-    'balance due|amount due|endbetrag|endsumme|rechnungsbetrag|gesamtbetrag|restbetrag|factuurbedrag|te voldoen|до сплати|brutto(?!\\p{L})|to pay|te betalen|zu zahlen|à payer|a pagar|do zapłaty|celkem|ukupno|za platiti|importo|' +
+    'balance due|amount due|amount charged|amount paid|endbetrag|endsumme|rechnungsbetrag|gesamtbetrag|restbetrag|factuurbedrag|te voldoen|до сплати|brutto(?!\\p{L})|to pay|te betalen|zu zahlen|à payer|a pagar|do zapłaty|celkem|ukupno|za platiti|importo|' +
     'итог|всего|сума|сумма|к оплате|разом|обща сума|барлығы|לתשלום|לחשלום|סה.{0,2}כ',
 );
 // Japanese and Chinese words stand against their figure with nothing between.

@@ -1,4 +1,5 @@
 // What each row is: its amount in the price column, quantity x unit price, its name, its keywords.
+import { namesClosingTotal } from '../../../common/utils/receipt-figures.util';
 import type { Money } from './money';
 import type { Row } from './rows';
 import * as W from './words';
@@ -136,7 +137,8 @@ export function toLines(rows: Row[]): Line[] {
       less: r.money.filter(m => m.negative && m !== last).map(m => m.cents),
       name: isRealName(name) ? name : '',
       bare: !isRealName(name),
-      total: !subtotal && is(W.TOTAL, W.TOTAL_CJK),
+      // The text reader's words count too: a list that misses one stops at the sum above it.
+      total: !subtotal && (is(W.TOTAL, W.TOTAL_CJK) || [said, r.text].some(namesClosingTotal)),
       subtotal,
       tax: is(W.TAX, W.TAX_CJK),
       discount: is(W.DISCOUNT, W.DISCOUNT_CJK),
