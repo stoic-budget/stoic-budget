@@ -12,7 +12,7 @@ import { canReadPrivate } from '../../common/utils/transaction-privacy.util';
 import { Category, Statement, Tag, Transaction, WorkspaceMember } from '../../entities';
 import { writeStatementTags } from '../statements/helpers/statement-edit-writes';
 import { lockStatements } from '../statements/helpers/statement-totals';
-import { writeTrashState } from '../statements/helpers/trash-state';
+import { writeStatementColumns, writeTrashState } from '../statements/helpers/trash-state';
 import { StatementsService } from '../statements/statements.service';
 import { tagView } from '../tags/tag-view';
 import { findVisibleTags, tagViewerOf } from '../tags/visible-tags';
@@ -83,9 +83,8 @@ export class StorageFileActionsService {
     const saved = await this.statementRepository.manager.transaction(async manager => {
       const picked = category ? category.id : null;
       await this.putOnOnlyRow(manager, statement, userId, memberId, picked);
-      statement.categoryId = category ? category.id : null;
-      statement.category = category;
-      return manager.getRepository(Statement).save(statement);
+      statement.categoryId = picked;
+      return writeStatementColumns(manager, statement, { categoryId: picked });
     });
 
     // Only what changed: the whole row would hand out the server path and the file hash.
