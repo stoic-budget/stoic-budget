@@ -5,8 +5,9 @@ import { dateOnly } from '../statement-date-only.util';
 
 /*
  * An edit reads the statement, changes a field or two and writes. A full save
- * would also write back every other column as it was read, and undo a trash
- * (or a parse result) stored in between, so edits write what they change.
+ * would also write back every other column as it was read, `deleted_at` among
+ * them, and undo a trash made in between, so edits write their own columns.
+ * `update()` bumps `updated_at` in the database; the answer shows it too.
  */
 
 /** `parsingDetails` as `update()` takes it. */
@@ -30,6 +31,7 @@ export async function writeMetadata(
       },
     };
   }
+  statement.updatedAt = new Date();
   const { id, workspaceId, balanceStart, balanceEnd, statementDateFrom, statementDateTo } =
     statement;
   await repository.update(
@@ -50,6 +52,7 @@ export async function writeBalanceConfirmation(
   repository: Repository<Statement>,
   statement: Statement,
 ): Promise<Statement> {
+  statement.updatedAt = new Date();
   await repository.update(
     { id: statement.id, workspaceId: statement.workspaceId },
     { status: statement.status, parsingDetails: details(statement) },
@@ -60,6 +63,7 @@ export async function writeBalanceConfirmation(
 /**
  * Stores a statement's tag links and nothing else: TypeORM leaves out the
  * columns an entity doesn't carry, and diffs the links against the stored ones.
+ * The statement was loaded by id and its access checked just before.
  * Another member's private tags on the statement stay where they are.
  */
 export async function writeStatementTags(
