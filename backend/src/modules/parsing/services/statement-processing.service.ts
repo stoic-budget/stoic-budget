@@ -54,6 +54,7 @@ import {
   validateParsedStatement,
 } from '../helpers/statement-validation.helper';
 import { cardSides } from '../helpers/tabular-columns.helper';
+import { savedIntoTrash, statementForParse } from '../helpers/trashed-meanwhile.helper';
 import type { ParsedStatement, ParsedTransaction } from '../interfaces/parsed-statement.interface';
 import { LayoutTemplateService } from './layout-template.service';
 import { MetadataExtractionService } from './metadata-extraction.service';
@@ -432,12 +433,7 @@ export class StatementProcessingService {
       );
     };
 
-    const statement = await this.statementRepository.findOne({
-      where: { id: statementId },
-      relations: {
-        workspace: true,
-      },
-    });
+    const statement = await statementForParse(this.statementRepository, statementId);
 
     if (!statement) {
       throw new StatementRejected({ message: `Statement ${statementId} not found` });
@@ -761,7 +757,10 @@ export class StatementProcessingService {
       statement.status = finalStatus;
       statement.processedAt = new Date();
       statement.parsingDetails = parsingDetails;
-      await this.statementRepository.save(statement);
+      // Trashed meanwhile: its rows count nowhere, so nothing below reads or announces them.
+      if (await savedIntoTrash(this.statementRepository, statement)) {
+        return statement;
+      }
       await flagStatementLookAlikes(
         this.crossStatementDeduplicationService,
         this.transactionRepository,
