@@ -12,3 +12,13 @@ export function taxRateLabel(taxRate: { name: string; rate: number | string }): 
   );
   return carried ? taxRate.name : `${taxRate.name} (${formatTaxPercent(rate)})`;
 }
+
+/**
+ * The percentage typed for a new rate, as people type it ("5,5" or "5.5"), or
+ * null when the field is empty or not a number, so nothing turns into 0%.
+ */
+export function parseTaxPercent(value: string): number | null {
+  const typed = value.trim().replace(',', '.'); // not money: a tax rate in percent
+  const rate = typed === '' ? Number.NaN : Number(typed);
+  return Number.isFinite(rate) ? rate : null;
+}

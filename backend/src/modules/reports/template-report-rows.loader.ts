@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { flowAmountOf, isRefundRow } from '../../common/utils/counted-transactions.util';
-import { currencyCodeOrDefault } from '../../common/utils/currency.util';
+import { currencyCodeOrDefault, currencyOrOwn } from '../../common/utils/currency.util';
 import { roundConvertedRow } from '../../common/utils/money.util';
 import { canReadPrivate, redactPrivateRows } from '../../common/utils/transaction-privacy.util';
 import type { GenerateReportBody } from '../../contracts';
@@ -10,7 +10,7 @@ import type { MissingRate } from '../../contracts/money/rated';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import { UNCATEGORIZED_CATEGORY_NAME } from '../categories/uncategorized-category';
-import { CurrencyConverter, normalizeCurrencyCode } from '../exchange-rates/currency-converter';
+import { CurrencyConverter } from '../exchange-rates/currency-converter';
 import {
   type DayConvert,
   loadDayConverter,
@@ -150,7 +150,8 @@ export class TemplateReportRowsLoader {
         isIncome: transaction.transactionType === TransactionType.INCOME && !refund,
         amount: 0,
         originalAmount: (refund ? -1 : 1) * flowAmountOf(transaction),
-        originalCurrency: normalizeCurrencyCode(transaction.currency),
+        // A row with no currency is in the workspace's, as every other figure counts it.
+        originalCurrency: currencyOrOwn(transaction.currency, currency),
       };
     });
 

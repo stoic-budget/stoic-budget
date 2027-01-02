@@ -30,7 +30,8 @@ vi.mock('../TopPayeesCard', () => ({
 // `apiBaseUrl` is read at module load by the goal cover thumbnail.
 vi.mock('@/app/lib/api', () => ({ default: { get: apiGet }, apiBaseUrl: 'http://api.test/api/v1' }));
 
-vi.mock('@/app/contexts/WorkspaceContext', () => ({
+vi.mock('@/app/contexts/WorkspaceContext', async () => ({
+  WorkspaceDataContext: (await import('react')).createContext(undefined),
   useWorkspace: () => ({ currentWorkspace: { id: 'workspace-1' }, loading: false }),
 }));
 
