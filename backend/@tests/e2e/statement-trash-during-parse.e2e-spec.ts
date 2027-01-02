@@ -126,6 +126,74 @@ describe('Trashing a statement while it is parsed (e2e)', () => {
     expect([...(await counted(earlier)), ...(await counted(again))].filter(Boolean)).toHaveLength(2);
   });
 
+  const countedAcross = async (...ids: string[]) =>
+    (await Promise.all(ids.map(counted))).flat().filter(Boolean).length;
+  const restore = (id: string) => as(request(server()).post(`/statements/${id}/restore`)).expect(201);
+
+  it('flags them too when trashed once the rows are stored, before the look-alike pass', async () => {
+    const earlier = await upload(['11/05/2026,ACME Florist,-17.00', '11/06/2026,ACME Bakery,-6.25']);
+    await processing.processStatement(earlier);
+    const again = await upload(['11/05/2026,ACME Florist Shop,-17.00', '11/06/2026,ACME Bakery Online,-6.25']);
+    await parseTrashingAt(again, 'createTransactions');
+    await restore(again);
+
+    expect(await countedAcross(earlier, again)).toBe(2);
+  });
+
+  /** One leg of a transfer between the member's two accounts. */
+  const uploadLeg = async (account: string, amount: string, date: string) => {
+    const { body } = await as(request(server()).post('/statements/upload'))
+      .attach(
+        'files',
+        Buffer.from(`OFXHEADER:100
+DATA:OFXSGML
+<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS>
+<CURDEF>USD
+<BANKACCTFROM><ACCTID>${account}</BANKACCTFROM>
+<BANKTRANLIST><DTSTART>${date}<DTEND>${date}
+<STMTTRN><TRNTYPE>${amount.startsWith('-') ? 'DEBIT' : 'CREDIT'}<DTPOSTED>${date}<TRNAMT>${amount}<FITID>${account}-${date}<NAME>Transfer</STMTTRN>
+</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>`),
+        { filename: `leg-${uploaded.length}.ofx`, contentType: 'application/octet-stream' },
+      )
+      .expect(201);
+    const id: string = body.data[0].id;
+    uploaded.push(id);
+    return id;
+  };
+  const pairedLegs = async (...ids: string[]) =>
+    (
+      await dataSource.query(
+        'SELECT 1 FROM transactions WHERE statement_id = ANY($1::uuid[]) AND transfer_pair_id IS NOT NULL',
+        [ids],
+      )
+    ).length;
+
+  it.each([
+    ['before its rows are stored', 'ensureFileAvailable', '20260302', '-620.00'],
+    ['once its rows are stored', 'createTransactions', '20260402', '-730.00'],
+  ] as const)('pairs a transfer on restore when trashed %s', async (_, step, date, amount) => {
+    const outgoing = await uploadLeg(`10${date}`, amount, date);
+    await processing.processStatement(outgoing);
+    const incoming = await uploadLeg(`20${date}`, amount.slice(1), date);
+    await parseTrashingAt(incoming, step);
+    expect(await pairedLegs(outgoing, incoming)).toBe(0);
+    await restore(incoming);
+
+    expect(await pairedLegs(outgoing, incoming)).toBe(2);
+  });
+
+  it('finishes the import on a restore from the Storage page as well', async () => {
+    const outgoing = await uploadLeg('30001', '-840.00', '20260502');
+    await processing.processStatement(outgoing);
+    const incoming = await uploadLeg('40001', '840.00', '20260502');
+    await parseTrashingAt(incoming, 'createTransactions');
+    await as(request(server()).post(`/storage/files/trash/bulk/restore`))
+      .send({ statementIds: [incoming] })
+      .expect(201);
+
+    expect(await pairedLegs(outgoing, incoming)).toBe(2);
+  });
+
   it("still imports the file's other accounts, as for a trash after the parse", async () => {
     const account = (name: string, amount: string) =>
       ['!Account', `N${name}`, 'TBank', '^', '!Type:Bank', 'D10/10/2026', `T${amount}`, 'PACME Market', '^'];

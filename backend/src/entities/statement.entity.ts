@@ -306,6 +306,8 @@ export class Statement {
       groups: number;
       marked: number;
     };
+    /** In the trash when its parse ended: a restore finishes the import; see RestoredImportService. */
+    trashedWhileParsed?: boolean;
     /** Transfer legs paired right after the import; see TransferPairingService. */
     transferPairs?: {
       found: number;

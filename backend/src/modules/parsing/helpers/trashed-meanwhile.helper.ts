@@ -1,5 +1,5 @@
 import type { Repository } from 'typeorm';
-import type { Statement } from '../../../entities/statement.entity';
+import { type Statement, StatementStatus } from '../../../entities/statement.entity';
 import { lockCopies } from '../../transactions/helpers/set-aside-rows';
 import { setAsideStatementRows } from '../../transactions/helpers/take-back-rows';
 
@@ -52,6 +52,16 @@ export async function setAsideIfTrashed(
       return false;
     }
     await setAsideStatementRows(manager, workspaceId, [statement.id]);
+    // The look-alike pass and transfer pairing could not see these rows: a restore runs
+    // them (RestoredImportService). A failed parse never gets that far in any case.
+    if (statement.status !== StatementStatus.ERROR) {
+      await manager.query(
+        `UPDATE statements
+            SET parsing_details = COALESCE(parsing_details, '{}'::jsonb) || '{"trashedWhileParsed": true}'
+          WHERE id = $1 AND workspace_id = $2`,
+        [statement.id, workspaceId],
+      );
+    }
     Object.defineProperty(statement, 'deletedAt', {
       configurable: true,
       enumerable: true,
