@@ -3,7 +3,6 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { type EntityManager, In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { ensureCanEdit } from '../../common/utils/ensure-can-edit.util';
-import { withHiddenTags } from '../../common/utils/tag-privacy.util';
 import {
   assertRepaymentsUnlocked,
   assertRowsRemovable,
@@ -11,6 +10,7 @@ import {
 } from '../../common/utils/tax-lock.util';
 import { canReadPrivate } from '../../common/utils/transaction-privacy.util';
 import { Category, Statement, Tag, Transaction, WorkspaceMember } from '../../entities';
+import { writeStatementTags } from '../statements/helpers/statement-edit-writes';
 import { lockStatements } from '../statements/helpers/statement-totals';
 import { writeTrashState } from '../statements/helpers/trash-state';
 import { StatementsService } from '../statements/statements.service';
@@ -165,9 +165,8 @@ export class StorageFileActionsService {
       throw new NotFoundException(appError('STORAGE_TAG_NOT_FOUND'));
     }
     // Another member's private tags on the file stay where they are.
-    statement.tags = withHiddenTags(tags, statement.tags, viewer);
-    const saved = await this.statementRepository.save(statement);
-    return { ...saved, tags: tags.map(tagView) };
+    await writeStatementTags(this.statementRepository, statement, tags, viewer);
+    return { ...statement, tags: tags.map(tagView) };
   }
 
   async moveFileToTrash(statementId: string, userId: string) {
