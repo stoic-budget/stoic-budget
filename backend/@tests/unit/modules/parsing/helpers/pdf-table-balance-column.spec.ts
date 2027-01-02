@@ -87,7 +87,7 @@ describe('a PDF table with a running balance column', () => {
       [
         header,
         ['05.11.2025', 'ACME Cafe', '300.00', '9700.00'],
-        ['', 'Example City', '', '9700.00'],
+        ['', '', '', '9700.00'],
         header,
         ['06.11.2025', 'ACME Store', '120.00', '9580.00'],
       ],
