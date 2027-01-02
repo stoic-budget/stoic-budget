@@ -14,10 +14,10 @@ import { useIntlayer } from '@/app/i18n';
 import { tokens } from '@/lib/theme-tokens';
 import {
   hasNoRows,
-  isLocked,
   MissingAmount,
   StatusBadge,
   TeachButton,
+  unreadOf,
 } from './StatementAmountCell';
 import type { StatementListItem } from './statements-list-item.types';
 
@@ -108,7 +108,7 @@ export function StatementsListItemMobile(props: {
                 <ChooseColumnsButton statementId={statement.id} />
               ) : showAmountLoader ? (
                 <Spinner style={{ width: 14, height: 14, color: c.ink400 }} />
-              ) : hasNoRows(statement) || isLocked(statement) ? null : isReceipt &&
+              ) : hasNoRows(statement) || unreadOf(statement) ? null : isReceipt &&
                 amountLabel === '-' ? (
                 <MissingAmount />
               ) : (
@@ -126,7 +126,7 @@ export function StatementsListItemMobile(props: {
               isProcessing={isProcessing}
               errorMessage={statement.errorMessage}
               noRows={hasNoRows(statement)}
-              passwordRequired={isLocked(statement)}
+              unread={unreadOf(statement)}
             />
           </div>
         </div>

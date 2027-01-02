@@ -9,7 +9,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { type EntityManager, In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { toDay } from '../../common/recurrence/date-only';
-import { toMinor } from '../../common/utils/money.util';
+import { minorWithinLimit } from '../../common/utils/currency-amount-fit.util';
 import { normalizePagination } from '../../common/utils/pagination.util';
 import { clockToday } from '../../common/utils/workspace-clock.util';
 import type {
@@ -481,7 +481,8 @@ export class LedgerEntriesService {
         appError('LEDGER_LINE_REFERENCE_NOT_FOUND', { line: index + 1 }),
       );
     }
-    const amountMinor = toMinor(input.amount, currency);
+    // The schema takes 13 digits whatever the currency; this one may count fewer exactly (#1725).
+    const amountMinor = minorWithinLimit(input.amount, currency, 'lines.amount');
     if (amountMinor <= 0) {
       throw new BadRequestException(appError('LEDGER_LINE_AMOUNT_NOT_POSITIVE'));
     }

@@ -147,7 +147,14 @@ export function LoanWhatIfPanel({
           </div>
           <div style={{ display: 'grid', gap: 2 }}>
             <span style={mutedStyle}>{t.interestSaved}</span>
-            <span style={figureStyle}>{money(result.interestSaved)}</span>
+            {result.interestSaved === null ? (
+              <>
+                <span style={figureStyle}>—</span>
+                <span style={mutedStyle}>{t.interestSavedTooLarge}</span>
+              </>
+            ) : (
+              <span style={figureStyle}>{money(result.interestSaved)}</span>
+            )}
           </div>
           {result.scenario.payoffDate && (
             <div style={{ display: 'grid', gap: 2 }}>

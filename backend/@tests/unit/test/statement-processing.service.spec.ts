@@ -11,6 +11,13 @@ import { StatementProcessingService } from '@/modules/parsing/services/statement
 import { StatementRejected } from '@/modules/parsing/services/statement-rejected';
 import { StatementRowHintsService } from '@/modules/parsing/services/statement-row-hints.service';
 
+// The file below is a stub, not a PDF, and every parser here is a mock: its text layer is not what
+// these cases are about. Read for real, the stub is a damaged PDF and stops before detection (#2043).
+vi.mock('@/common/utils/pdf-parser.util', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/common/utils/pdf-parser.util')>()),
+  extractTextFromPdf: vi.fn(async () => ''),
+}));
+
 describe('StatementProcessingService', () => {
   const tempFilePath = path.join(os.tmpdir(), 'sample.pdf');
   const statement: Statement = {

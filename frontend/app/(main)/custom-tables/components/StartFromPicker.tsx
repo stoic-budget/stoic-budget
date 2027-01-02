@@ -1,11 +1,10 @@
 'use client';
 
-import type { ReactNode } from 'react';
-import { Check } from '@/app/components/icons';
 import { TextTabs } from '@/app/components/ui/text-tabs';
 import { findSource, SOURCE_KINDS, type SourceKind } from '../sources';
 import { TABLE_TEMPLATES, type TableTemplateId } from '../templates';
 import type { CreateTableDialogProps } from './CreateTableDialog';
+import { StartCard } from './StartCard';
 import { SourceIcon, TemplateIcon } from './StartIcons';
 import { distinctName } from './table-names';
 
@@ -17,48 +16,6 @@ interface TemplateCard {
 }
 
 type StartMode = 'template' | 'source';
-
-function StartCard({
-  checked,
-  icon,
-  name,
-  description,
-  columnCount,
-  columnsCountLabel,
-  onClick,
-}: {
-  checked: boolean;
-  icon: ReactNode;
-  name: string;
-  description: string;
-  columnCount: number;
-  columnsCountLabel: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={checked}
-      className="seneca-ct__template"
-      onClick={onClick}
-    >
-      {checked ? (
-        <span className="seneca-ct__template-check" aria-hidden="true">
-          <Check size={14} />
-        </span>
-      ) : null}
-      <span className="seneca-ct__template-icon">{icon}</span>
-      <span className="seneca-ct__template-name">{name}</span>
-      <span className="seneca-ct__template-desc">{description}</span>
-      {columnCount ? (
-        <span className="seneca-ct__template-count">
-          {columnsCountLabel.replace('{{count}}', String(columnCount))}
-        </span>
-      ) : null}
-    </button>
-  );
-}
 
 /**
  * One card grid, switched between "blank or template" and "fill from app
@@ -112,6 +69,8 @@ export function StartFromPicker({
       columnCount: template.columns.length,
     })),
   ];
+  const columnsCount = (count: number) =>
+    count ? labels.columnsCount.replace('{{count}}', String(count)) : undefined;
   return (
     <div className="seneca-ct__field seneca-ct__field--wide seneca-ct__start">
       <span className="seneca-ct__label">{labels.templateLabel}</span>
@@ -134,8 +93,7 @@ export function StartFromPicker({
               icon={<TemplateIcon id={card.id} />}
               name={card.name}
               description={card.description}
-              columnCount={card.columnCount}
-              columnsCountLabel={labels.columnsCount}
+              footnote={columnsCount(card.columnCount)}
               onClick={() => pickTemplate(card.id)}
             />
           ))}
@@ -153,8 +111,7 @@ export function StartFromPicker({
               icon={<SourceIcon id={source.id} />}
               name={labels.sources[source.id].name}
               description={labels.sources[source.id].description}
-              columnCount={source.columnFields.length}
-              columnsCountLabel={labels.columnsCount}
+              footnote={columnsCount(source.columnFields.length)}
               onClick={() => pickSource(source.id)}
             />
           ))}

@@ -15,7 +15,7 @@ import { useIsWideSection } from './section-span';
 import { CardEmpty, CardLink, DashboardCard, ListRow } from './ui';
 
 /** What a half-width card lists; with the row to itself it lists all the API sends. */
-const NARROW_LIMIT = 6;
+const NARROW_LIMIT = 5;
 
 interface RecentTransactionsCardProps {
   transactions: DashboardData['recentTransactions'];

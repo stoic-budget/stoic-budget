@@ -18,6 +18,7 @@ import { formatMoney } from '@/app/lib/format-money';
 import { localToday } from '@/app/lib/local-today';
 import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
+import { readTypedMoney } from '@/app/lib/typed-money';
 import { usePayeeName } from '@/app/lib/use-payee-name';
 import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
 import { useAliveRef } from '../hooks/useAliveRef';
@@ -37,6 +38,7 @@ export function SubscriptionPayments({
   vendorName,
   subscriptionId,
   defaultAmount,
+  currency,
   pickedTransactionIds = [],
   autoLinkPayees = [],
   onAddManual,
@@ -106,9 +108,13 @@ export function SubscriptionPayments({
     setLinkingKey(null);
   };
 
+  // An empty field is the plan's price; anything typed is read as typed, never replaced by it.
+  const typedAmount = manualAmount.trim() ? readTypedMoney(manualAmount, currency) : null;
+  const amountUnreadable = Boolean(manualAmount.trim()) && typedAmount === null;
+
   const addManual = async () => {
-    const amount = Number(manualAmount || defaultAmount);
-    if (!(manualDate && Number.isFinite(amount))) return;
+    const amount = manualAmount.trim() ? typedAmount : Number(defaultAmount);
+    if (!(manualDate && amount !== null && Number.isFinite(amount))) return;
     await onAddManual(manualDate, amount);
     setManualDate('');
     setManualAmount('');
@@ -244,17 +250,18 @@ export function SubscriptionPayments({
           />
           <TextField
             size="small"
-            type="number"
             label={t.amount.value}
             value={manualAmount}
             placeholder={defaultAmount === '' ? '' : String(defaultAmount)}
             onChange={event => setManualAmount(event.target.value)}
-            slotProps={{ inputLabel: { shrink: true } }}
+            error={amountUnreadable}
+            helperText={amountUnreadable ? t.amountUnreadable.value : undefined}
+            slotProps={{ inputLabel: { shrink: true }, htmlInput: { inputMode: 'decimal' } }}
           />
           <Button
             variant="outlined"
             size="small"
-            disabled={!manualDate}
+            disabled={!manualDate || amountUnreadable}
             onClick={() => void addManual()}
           >
             {t.add}

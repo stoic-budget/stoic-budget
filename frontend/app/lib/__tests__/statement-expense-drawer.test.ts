@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { maxAmountFor } from '@/app/lib/contracts/money/minor';
 import { formatMoney, moneySign } from '../format-money';
 
 import {
@@ -9,6 +10,7 @@ import {
   computeManualAmountFontSize,
   entryAmountLabel,
   hasPositiveManualAmount,
+  isManualAmountTooLarge,
   resolveExpenseDrawerMode,
   sanitizeManualAmountInput,
   typedAmountLabel,
@@ -69,6 +71,23 @@ describe('statement expense drawer helpers', () => {
     expect(hasPositiveManualAmount('1,234', 'KWD')).toBe(false);
     expect(hasPositiveManualAmount('1.234', 'KWD')).toBe(true);
     expect(hasPositiveManualAmount('0,125', 'KWD')).toBe(true);
+  });
+
+  it('takes an amount up to the most the server takes and calls one past it too large (#1725)', () => {
+    // Each currency's own limit: 9 trillion in hundredths, 999,999,999,999.999 KWD.
+    for (const currency of ['EUR', 'JPY', 'KWD', 'CLF']) {
+      const atLimit = String(maxAmountFor(currency));
+      const over = String(Math.floor(maxAmountFor(currency)) + 1);
+      expect(hasPositiveManualAmount(atLimit, currency)).toBe(true);
+      expect(isManualAmountTooLarge(atLimit, currency)).toBe(false);
+      expect(hasPositiveManualAmount(over, currency)).toBe(false);
+      expect(isManualAmountTooLarge(over, currency)).toBe(true);
+    }
+    expect(isManualAmountTooLarge('1000000000000', 'KWD')).toBe(true);
+    expect(isManualAmountTooLarge('300000000000', 'CLF')).toBe(true);
+    expect(isManualAmountTooLarge('300000000000', 'EUR')).toBe(false);
+    expect(isManualAmountTooLarge('99999999999999999', 'JPY')).toBe(true);
+    expect(isManualAmountTooLarge('foo', 'EUR')).toBe(false);
   });
 
   it('includes world currency list with common currencies', () => {

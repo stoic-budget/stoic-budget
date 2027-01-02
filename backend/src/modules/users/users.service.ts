@@ -35,7 +35,7 @@ import { WorkspacesService } from '../workspaces/workspaces.service';
 import { forgetDeletedAccount, snapshotAdminFields } from './admin-fields';
 import { CURRENT_DISCLAIMER_VERSION } from './disclaimer.constant';
 import { applyMyPreferences, recordPreferencesChanged } from './my-preferences';
-import { applyOnboardingWorkspace, assertMayEditOnboardingWorkspace } from './onboarding-workspace';
+import { assertMayEditOnboardingWorkspace, saveOnboardingWorkspace } from './onboarding-workspace';
 import { OWN_PROFILE_COLUMNS } from './own-profile-columns';
 import { recordPasswordChanged } from './password-changed';
 import { EmailChangeService } from './services/email-change.service';
@@ -360,8 +360,11 @@ export class UsersService {
           workspace.id,
           user.id,
         );
-        const { currencyChanged } = applyOnboardingWorkspace(workspace, dto);
-        await this.workspaceRepository.save(workspace);
+        const { currencyChanged } = await saveOnboardingWorkspace(
+          this.workspaceRepository,
+          workspace,
+          dto,
+        );
         // As the workspace settings announce it: tables converted into it follow (#648).
         if (currencyChanged) {
           this.eventEmitter?.emit('workspace.updated', {
