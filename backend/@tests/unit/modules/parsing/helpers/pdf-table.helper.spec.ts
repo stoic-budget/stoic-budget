@@ -21,6 +21,49 @@ describe('pdf-table.helper', () => {
     ).toEqual(new Set([0, 1, 5, 6, 7]));
   });
 
+  it('starts a row on a date printed without a leading zero, not gluing it to the row above', () => {
+    const transactions = mapPdfTableRowsToTransactions([
+      ['Дата', 'Назначение', 'Дебет', 'Кредит'],
+      ['04.11.2025', 'ACME Store - Wireless Buds', '1 250,50', ''],
+      ['5.11.2025', 'ACME Cafe - Lunch', '300,00', ''],
+      ['6.1.2025 14:05:00', 'ACME Market - Weekly', '', '75,00'],
+    ]);
+
+    expect(transactions.map(t => [t.transactionDate, t.paymentPurpose, t.debit, t.credit])).toEqual([
+      [new Date(2025, 10, 4), 'ACME Store - Wireless Buds', 1250.5, undefined],
+      [new Date(2025, 10, 5), 'ACME Cafe - Lunch', 300, undefined],
+      [new Date(2025, 0, 6, 14, 5, 0), 'ACME Market - Weekly', undefined, 75],
+    ]);
+  });
+
+  it('keeps a purpose line that quotes a date without leading zeros on the row above', () => {
+    const transactions = mapPdfTableRowsToTransactions([
+      ['Дата', 'Назначение', 'Дебет', 'Кредит'],
+      ['04.11.2025', 'Оплата по договору', '1 000,00', ''],
+      ['', 'от 1.10.2025 за ноябрь', '', ''],
+      ['05.11.2025', 'ACME Cafe', '300,00', ''],
+    ]);
+
+    expect(transactions.map(t => [t.transactionDate, t.debit])).toEqual([
+      [new Date(2025, 10, 4), 1000],
+      [new Date(2025, 10, 5), 300],
+    ]);
+  });
+
+  it('keeps a purpose wrapped just before an unpadded date on the row above', () => {
+    const transactions = mapPdfTableRowsToTransactions([
+      ['Дата', 'Назначение', 'Дебет', 'Кредит'],
+      ['04.11.2025', 'Оплата по счету 15 от', '1 000,00', ''],
+      ['', '1.10.2025', '', ''],
+      ['05.11.2025', 'ACME Cafe', '300,00', ''],
+    ]);
+
+    expect(transactions.map(t => [t.transactionDate, t.debit])).toEqual([
+      [new Date(2025, 10, 4), 1000],
+      [new Date(2025, 10, 5), 300],
+    ]);
+  });
+
   it('leaves a row without a stated currency empty when asked to, not USD (#675)', () => {
     const rows = [
       ['Date', 'Description', 'Amount'],

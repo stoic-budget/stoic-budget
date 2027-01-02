@@ -3,6 +3,7 @@ import { normalizeNumber } from '../../../common/utils/number-normalizer.util';
 import type { ParsedTransaction } from '../interfaces/parsed-statement.interface';
 import { codeColumn, tableFigure, tableRowCurrency } from './pdf-table-money.helper';
 import { rowDate } from './row-date.helper';
+import { hasPaddedTableDate, isTableDateText as isDateText } from './table-date-cell.helper';
 
 type TableColumnKey =
   | 'date'
@@ -22,7 +23,6 @@ export interface TableParsingOptions {
   stopWords?: string[];
 }
 
-const DATE_REGEX = /\d{2}\.\d{2}\.\d{4}(?:\s+\d{2}:\d{2}:\d{2})?/;
 const DEFAULT_STOP_WORDS = ['итого', 'оборот', 'остаток'];
 
 export function getExcludedColumnIndexes(
@@ -379,13 +379,13 @@ function buildColumnStats(dataRows: string[][]): Array<{
 
     dataRows.forEach(row => {
       const cell = row[i] || '';
-      if (DATE_REGEX.test(cell)) {
+      if (isDateText(cell)) {
         dateMatches += 1;
       }
       if (isAmount(cell)) {
         numericMatches += 1;
       }
-      if (cell && !DATE_REGEX.test(cell) && !isAmount(cell)) {
+      if (cell && !isDateText(cell) && !isAmount(cell)) {
         textScore += cell.length;
       }
 
@@ -401,7 +401,7 @@ function buildColumnStats(dataRows: string[][]): Array<{
       if (/[A-Z]{6}[A-Z0-9]{2,5}/.test(cell)) {
         bankMatches += 1;
       }
-      if (/\b\d{5,}\b/.test(cell) && !DATE_REGEX.test(cell)) {
+      if (/\b\d{5,}\b/.test(cell) && !isDateText(cell)) {
         documentMatches += 1;
       }
       if (/^\d{3}$/.test(cell) || /кнп/i.test(cell)) {
@@ -431,12 +431,12 @@ function pickDateValue(
 ): string | null {
   if (columnMap.date !== undefined) {
     const value = row[columnMap.date];
-    if (value && DATE_REGEX.test(value)) {
+    if (value && isDateText(value)) {
       return value;
     }
   }
 
-  const fallback = row.find(cell => DATE_REGEX.test(cell));
+  const fallback = row.find(cell => hasPaddedTableDate(cell));
   return fallback || null;
 }
 
@@ -518,7 +518,7 @@ function collectPurpose(row: string[], columnMap: Partial<Record<TableColumnKey,
 
   const parts = row
     .map((cell, idx) => ({ cell, idx }))
-    .filter(({ idx, cell }) => !(used.has(idx) || isAmount(cell) || DATE_REGEX.test(cell)))
+    .filter(({ idx, cell }) => !(used.has(idx) || isAmount(cell) || isDateText(cell)))
     .map(({ cell }) => cell);
 
   return parts.join(' ').trim();
@@ -541,7 +541,7 @@ function collectName(
       continue;
     }
     const cell = row[i];
-    if (!cell || isAmount(cell) || DATE_REGEX.test(cell)) {
+    if (!cell || isAmount(cell) || isDateText(cell)) {
       continue;
     }
     if (cell.length > 2) {

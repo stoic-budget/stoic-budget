@@ -200,13 +200,22 @@ export function normalizeDate(dateStr: string): Date | null {
     const [hh = '0', mm = '0', ss = '0'] = yearFirst.slice(4).map(part => part ?? '0');
     return realDate(year, month, day, Number(hh), Number(mm), Number(ss));
   }
-  // Banks print "0:20:11" (one-digit hour) and "09:22" (no seconds) as well.
+  // Banks print "0:20:11" (one-digit hour) and "09:22" (no seconds) as well,
+  // and "6.1.2025 14:05:00" without the leading zeros.
   const dateTimeMatch = trimmed.match(
-    /(\d{2})\.(\d{2})\.(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/,
+    /(\d{1,2})\.(\d{1,2})\.(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/,
   );
-  if (dateTimeMatch) {
+  // An unpadded date without a time goes on to the day-first reading below, which also swaps "5.13.2025".
+  const padded = dateTimeMatch && dateTimeMatch[1].length === 2 && dateTimeMatch[2].length === 2;
+  if (dateTimeMatch && (padded || dateTimeMatch[4] !== undefined)) {
     const [, dd, mm, yyyy, hh = '00', min = '00', ss = '00'] = dateTimeMatch;
-    return realDate(Number(yyyy), Number(mm), Number(dd), Number(hh), Number(min), Number(ss));
+    if (padded) {
+      return realDate(Number(yyyy), Number(mm), Number(dd), Number(hh), Number(min), Number(ss));
+    }
+    // Unpadded with a time: the same swap and check as the day-first reading below.
+    const [day, month] =
+      Number(mm) > 12 && Number(dd) <= 12 ? [Number(mm), Number(dd)] : [Number(dd), Number(mm)];
+    return realDate(Number(yyyy), month, day, Number(hh), Number(min), Number(ss));
   }
 
   // Try different date formats
