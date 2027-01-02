@@ -24,6 +24,7 @@ export type Line = {
   discount: boolean;
   deposit: boolean;
   payment: boolean;
+  /** Cash given back. */
   change: boolean;
   summary: boolean;
   rounding: boolean;
@@ -107,9 +108,19 @@ function markClosingTotals(lines: Line[], rows: Row[]): Line[] {
     const closes = i > total && (paidPart < 0 || i < paidPart) && !l.subtotal && !l.payment;
     if (closes && namesClosingTotal(l.text)) {
       l.total ||= !W.GESAMT.test(l.text) || W.GESAMT_FIRST.test(l.text);
+      l.tax &&= !(l.total && W.INCLUDED.test(l.text));
     }
   });
   return lines;
+}
+
+/** Change is what is left of the cash: a total above and the change come to a figure above. */
+function withChange(lines: Line[]): Line[] {
+  return lines.map((l, i) => {
+    const above = l.change && l.last ? lines.slice(0, i) : [];
+    const printed = new Set(above.map(a => a.last));
+    return { ...l, change: above.some(a => a.total && a.last && printed.has(a.last + l.last!)) };
+  });
 }
 
 export function toLines(rows: Row[]): Line[] {
@@ -148,6 +159,7 @@ export function toLines(rows: Row[]): Line[] {
     const said = plain(r.text, cyrillic);
     const is = (a: RegExp, b?: RegExp) => a.test(said) || a.test(r.text) || Boolean(b?.test(said));
     const subtotal = is(W.SUBTOTAL, W.SUBTOTAL_CJK);
+    const total = !subtotal && is(W.TOTAL, W.TOTAL_CJK);
     return {
       row,
       text: r.text,
@@ -157,18 +169,18 @@ export function toLines(rows: Row[]): Line[] {
       less: r.money.filter(m => m.negative && m !== last).map(m => m.cents),
       name: isRealName(name) ? name : '',
       bare: !isRealName(name),
-      total: !subtotal && is(W.TOTAL, W.TOTAL_CJK),
+      total,
       subtotal,
-      tax: is(W.TAX, W.TAX_CJK),
+      tax: is(W.TAX, W.TAX_CJK) && !(total && is(W.INCLUDED)),
       discount: is(W.DISCOUNT, W.DISCOUNT_CJK),
       deposit: is(W.DEPOSIT),
       payment: is(W.PAYMENT, W.PAYMENT_CJK),
-      change: is(W.CHANGE),
+      change: is(W.CHANGE, W.CHANGE_CJK),
       summary: is(W.SUMMARY),
       rounding: is(W.ROUNDING),
       ofWhich: is(W.OF_WHICH),
       heading: W.HEADING.test(r.text),
     };
   });
-  return markClosingTotals(lines, rows);
+  return withChange(markClosingTotals(lines, rows));
 }

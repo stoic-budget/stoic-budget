@@ -26,7 +26,6 @@ export function entries(lines: Line[], start: number, end: number, o: Options): 
   const items: Entry[] = [];
   let pending: string[] = [];
   let reduced = false;
-  let summed = false;
   const off: number[] = [];
   for (let i = start; i < end; i += 1) {
     const l = lines[i];
@@ -34,14 +33,9 @@ export function entries(lines: Line[], start: number, end: number, o: Options): 
     // Sums, "you saved", rounding and "of which" rows are never goods.
     if ((l.total || l.subtotal || l.summary) && l.amount !== undefined && !l.discount) {
       pending = [];
-      summed = true;
       continue;
     }
-    // Change given back under the sum is not one of the goods either.
-    if (summed && l.change) {
-      continue;
-    }
-    if (l.rounding || l.heading || (l.ofWhich && prev && !l.discount)) {
+    if (l.change || l.rounding || l.heading || (l.ofWhich && prev && !l.discount)) {
       continue;
     }
     let cents = l.amount;
