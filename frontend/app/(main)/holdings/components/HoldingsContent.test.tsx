@@ -14,12 +14,10 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock('@/app/components/ui/page-title', () => ({ PageTitle: () => null }));
-vi.mock('@/app/(main)/net-worth/components/AllocationMixCard', () => ({
-  AllocationMixCard: () => null,
+vi.mock('./InvestmentsTab', () => ({
+  InvestmentsTab: () => <div data-testid="investments" />,
 }));
-vi.mock('@/app/(main)/net-worth/components/InvestmentsCard', () => ({
-  InvestmentsCard: () => <div data-testid="investments" />,
-}));
+vi.mock('./HoldingsTotal', () => ({ HoldingsTotal: () => null }));
 vi.mock('@/app/(main)/net-worth/components/MetalsCard', () => ({ MetalsCard: () => null }));
 vi.mock('@/app/(main)/net-worth/components/property/PropertyCard', () => ({
   PropertyCard: () => null,

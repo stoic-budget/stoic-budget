@@ -1207,6 +1207,13 @@
   }
 
   // Filters and preview are plain blocks on the dialog's white, not grey cards.
+  // Short picks that belong to the fields above them: a report's named periods.
+  &__chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: $seneca-space-2;
+  }
+
   &__source-section {
     display: flex;
     flex-direction: column;

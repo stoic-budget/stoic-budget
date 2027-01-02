@@ -516,13 +516,17 @@ describe('Tax engine: defects and user expectations (e2e)', () => {
       [workspaceId, bonus.id],
     );
     const reserveBefore = (await auth(api().get('/tax/settings/reserve/amount')).expect(200)).body;
+    // Dated today: the reserve counts this year only, so a row from another year would leave it
+    // unchanged whatever the code does with wages.
+    const today = new Date().toISOString().slice(0, 10);
+
     // A supplier's refund, filed under the expense category it undoes.
     for (const categoryId of [salary.id, uncategorized.id, yearEnd.id, groceries]) {
       await dataSource.query(
         `INSERT INTO transactions (workspace_id, transaction_date, counterparty_name, payment_purpose,
            amount, credit, currency, transaction_type, is_verified, category_id)
-         VALUES ($1, '2026-05-20', 'ACME Employer', 'Salary', 8000, 8000, 'EUR', 'income', true, $2)`,
-        [workspaceId, categoryId],
+         VALUES ($1, $3, 'ACME Employer', 'Salary', 8000, 8000, 'EUR', 'income', true, $2)`,
+        [workspaceId, categoryId, today],
       );
     }
     const reserveAfter = (await auth(api().get('/tax/settings/reserve/amount')).expect(200)).body;
