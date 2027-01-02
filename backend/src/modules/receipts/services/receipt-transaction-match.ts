@@ -60,12 +60,12 @@ function normalize(value: string | null | undefined): string {
     .trim();
 }
 
-function sameCurrency(receipt: ReceiptMatchInput, candidate: MatchCandidate): boolean {
+export function sameCurrency(receipt: ReceiptMatchInput, candidate: MatchCandidate): boolean {
   const wanted = normalize(receipt.currency).toUpperCase();
   return !wanted || wanted === normalize(candidate.currency).toUpperCase();
 }
 
-function sameDirection(receipt: ReceiptMatchInput, candidate: MatchCandidate): boolean {
+export function sameDirection(receipt: ReceiptMatchInput, candidate: MatchCandidate): boolean {
   if (receipt.transactionType === 'income') return candidate.transactionType === 'income';
   if (receipt.transactionType === 'expense') return candidate.transactionType === 'expense';
   return true;

@@ -321,8 +321,14 @@ describe('Receipt attached to a bank row keeps its figures (e2e)', () => {
     });
     const first = await insertReceipt({ ...ownFigures, amount: 10.1 });
     const second = await insertReceipt({ ...ownFigures, amount: 20.2 });
-    await attach(first, parts[0].id);
-    await attach(second, parts[1].id);
+    // An approve refuses a split part (#1795): receipts attached to parts before that stay.
+    for (const [receiptId, part] of [first, second].map((id, i) => [id, parts[i]] as const)) {
+      await dataSource.query(
+        `UPDATE receipts SET transaction_id = $2, status = 'approved', created_transaction = false
+          WHERE id = $1`,
+        [receiptId, part.id],
+      );
+    }
 
     const firstRow = (await read(first)).attachedRow;
     const secondRow = (await read(second)).attachedRow;

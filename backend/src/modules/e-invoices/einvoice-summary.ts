@@ -23,7 +23,7 @@ export interface EInvoiceSummary {
   vat: EInvoiceVatBreakdown[];
   /** BT-115, what is left to pay; the receipt's amount is the total (BT-112). */
   amountDue?: number | null;
-  /** Total minus amount due: a deposit, or a card or PayPal payment before the invoice. */
+  /** Total plus rounding minus amount due: a deposit, or a card or PayPal payment before the invoice. */
   prepaid?: number | null;
 }
 
@@ -97,6 +97,7 @@ function creditedInvoice(invoice: EInvoice): EInvoice {
     taxTotal: flipOrNull(invoice.taxTotal),
     grossTotal: flipOrNull(invoice.grossTotal),
     payable: flipOrNull(invoice.payable),
+    rounding: invoice.rounding === undefined ? undefined : flipOrNull(invoice.rounding),
     vat: invoice.vat.map(item => ({ ...item, base: flip(item.base), tax: flip(item.tax) })),
     lines: invoice.lines.map(line => ({
       ...line,
@@ -128,8 +129,11 @@ export function summarizeEInvoice(document: EInvoice): EInvoiceSummary {
     reverseCharge: invoice.vat.some(item => item.category === 'AE' || item.category === 'K'),
     vat: invoice.vat,
     amountDue: payable,
+    // BR-CO-16: due = total − prepaid + rounding; a rounding cent is no deposit.
     prepaid:
-      grossTotal !== null && payable !== null ? (cents(grossTotal) - cents(payable)) / 100 : null,
+      grossTotal !== null && payable !== null
+        ? (cents(grossTotal) + cents(invoice.rounding ?? 0) - cents(payable)) / 100
+        : null,
   };
 }
 
