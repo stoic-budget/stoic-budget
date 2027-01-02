@@ -47,7 +47,7 @@ describe('Trashing a statement while it is parsed (e2e)', () => {
     await app.close();
   });
 
-  const upload = async () => {
+  const upload = async (rows?: string[]) => {
     const { body } = await as(request(server()).post('/statements/upload'))
       .attach(
         'files',
@@ -55,8 +55,10 @@ describe('Trashing a statement while it is parsed (e2e)', () => {
           // Each upload its own month, so none is refused as the same file.
           [
             'Date,Description,Amount',
-            `07/0${uploaded.length + 1}/2026,ACME Market,-8.00`,
-            `08/0${uploaded.length + 1}/2026,ACME Cafe,-3.50`,
+            ...(rows ?? [
+              `07/0${uploaded.length + 1}/2026,ACME Market,-8.00`,
+              `08/0${uploaded.length + 1}/2026,ACME Cafe,-3.50`,
+            ]),
           ].join('\n'),
         ),
         { filename: `export-${uploaded.length}.csv`, contentType: 'text/csv' },
@@ -109,5 +111,17 @@ describe('Trashing a statement while it is parsed (e2e)', () => {
     await as(request(server()).post(`/statements/${id}/restore`)).expect(201);
     expect(await trashedAt(id)).toBeNull();
     expect(await counted(id)).toEqual([true, true]);
+  });
+
+  it('flags, on restore, rows that repeat an earlier statement, as for any trashed import', async () => {
+    const earlier = await upload(['10/05/2026,ACME Hardware,-21.00', '10/06/2026,ACME Books,-12.50']);
+    await processing.processStatement(earlier);
+    // The same days in a second export, the payees worded a little differently.
+    const again = await upload(['10/05/2026,ACME Hardware Store,-21.00', '10/06/2026,ACME Books Online,-12.50']);
+    await parseTrashingAt(again, 'ensureFileAvailable');
+    await as(request(server()).post(`/statements/${again}/restore`)).expect(201);
+
+    // Each payment counts once across both statements.
+    expect([...(await counted(earlier)), ...(await counted(again))].filter(Boolean)).toHaveLength(2);
   });
 });

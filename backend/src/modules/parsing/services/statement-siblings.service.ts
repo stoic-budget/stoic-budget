@@ -26,8 +26,7 @@ export class StatementSiblingsService {
   async importOtherAccounts(uploadId: string): Promise<Statement[]> {
     const upload = await this.statements.findOne({ where: { id: uploadId } });
     const others = upload?.parsingDetails?.otherAccounts ?? [];
-    // An upload trashed while it was parsed lists accounts that no one keeps.
-    if (!upload || upload.deletedAt || upload.sourceStatementId || others.length === 0) {
+    if (!upload || upload.sourceStatementId || others.length === 0) {
       return [];
     }
 

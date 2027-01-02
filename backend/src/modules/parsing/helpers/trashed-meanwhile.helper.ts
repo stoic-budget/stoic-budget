@@ -27,18 +27,17 @@ export async function statementForParse(
 }
 
 /**
- * Stores the parse's result and answers whether the statement went to the
- * trash while it was parsed. If it did, the rows the parse stored for it are
- * set aside, as trashing set aside the rows it had then. The check and the
+ * Answers whether the statement went to the trash while it was parsed, once
+ * the parse's result is stored. If it did, the rows the parse stored for it
+ * are set aside, as trashing set aside the rows it had then. The check and the
  * set-aside are one transaction that takes the copies lock first and then the
  * statement's row, in the order trash and restore take them, so neither can
  * change the trash state between the two.
  */
-export async function savedIntoTrash(
+export async function setAsideIfTrashed(
   repository: Repository<Statement>,
   statement: Statement,
 ): Promise<boolean> {
-  await repository.save(statement);
   const { workspaceId } = statement;
   if (!workspaceId) {
     return false;
