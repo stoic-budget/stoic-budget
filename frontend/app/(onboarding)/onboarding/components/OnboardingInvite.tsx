@@ -3,23 +3,17 @@
 import { Box, Button, TextField } from '@mui/material';
 import { useState } from 'react';
 import { useIntlayer } from '@/app/i18n';
-import { useJoinByInvitation } from '../hooks/useJoinByInvitation';
-import type { SupportedLocale } from '../useOnboardingWizard';
-
-interface OnboardingInviteProps {
-  locale: SupportedLocale;
-  timeZone: string | null;
-}
+import { type JoinAnswers, useJoinByInvitation } from '../hooks/useJoinByInvitation';
 
 /** For someone who was invited: paste the link and join, instead of setting up a workspace. */
-export function OnboardingInvite({ locale, timeZone }: OnboardingInviteProps) {
+export function OnboardingInvite({ answers }: { answers: JoinAnswers }) {
   const t = useIntlayer('onboardingInvite');
   const [open, setOpen] = useState(false);
   const [pasted, setPasted] = useState('');
-  const { join, joining, error } = useJoinByInvitation(
-    { locale, timeZone },
-    { invalid: t.invalid.value, failed: t.failed.value },
-  );
+  const { join, joining, error } = useJoinByInvitation(answers, {
+    invalid: t.invalid.value,
+    failed: t.failed.value,
+  });
 
   if (!open) {
     return (

@@ -182,7 +182,7 @@ export function CryptoPortfolioCard({
   );
 
   // With the row to itself the table sits beside the value; sharing a row it
-  // goes underneath, so the card fills the height its neighbour gives it.
+  // goes underneath.
   if (!wide) {
     return (
       <Link href="/crypto" className="seneca-dashboard__card" style={STACKED_CARD_STYLE}>

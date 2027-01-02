@@ -1,6 +1,7 @@
 import type { Repository } from 'typeorm';
 import { roundToScale } from '../../common/utils/money.util';
 import { LOAN_AMOUNT_LIMIT } from '../../contracts';
+import { maxAmountFor } from '../../contracts/money/minor';
 import type { Transaction } from '../../entities/transaction.entity';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { walletLedgers } from '../wallets/wallet-ledger';
@@ -56,7 +57,7 @@ export function realProjection(
   pastUntil = today,
 ): Projection | null {
   const owed = real.owedOn(today);
-  return real.hasActual && owed < LOAN_AMOUNT_LIMIT
-    ? projectSchedule(input, pastUntil, owed)
-    : null;
+  // A real balance past what a loan can be, or its currency counts exactly, is no plan (#1725).
+  const ceiling = Math.min(LOAN_AMOUNT_LIMIT, maxAmountFor(input.currency));
+  return real.hasActual && owed < ceiling ? projectSchedule(input, pastUntil, owed) : null;
 }

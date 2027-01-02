@@ -31,7 +31,7 @@ import {
   Workspace,
 } from '../../entities';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
-import { TaxSource, TransactionCategorySource } from '../../entities/transaction.entity';
+import { TaxSource } from '../../entities/transaction.entity';
 import { AuditService } from '../audit/audit.service';
 import type { CreateAuditEventDto } from '../audit/interfaces/audit-event.interface';
 import { hasDecidedCategory } from '../classification/engine/category-decision';
@@ -57,7 +57,7 @@ import {
 } from './helpers/attached-row';
 import { scanTransactionUpdate, updateBookedRow, withLedgerSides } from './helpers/booked-row';
 import { changedFields } from './helpers/changed-fields';
-import { receiptTransactionFields, withReceiptEdits } from './helpers/receipt-transaction-fields';
+import { receiptTransactionFields, withFormEdits } from './helpers/receipt-transaction-fields';
 import { findScanTransaction } from './helpers/scan-transaction';
 import { announceReceiptApproval, approvalAnswer } from './receipt-approval-events';
 import {
@@ -283,16 +283,8 @@ export class ReceiptsService {
     const parsedEdits =
       scoped ?? (dto.parsedData && categoryChangesOnly(dto.parsedData, receipt.parsedData));
     if (parsedEdits) {
-      // Where a category came from is the server's to say, never the client's.
-      const { categorySource: _source, categoryReason: _reason, ...edits } = parsedEdits;
-      receipt.parsedData = withReceiptEdits(receipt.parsedData, edits);
-      // A category a person picked on the receipt is theirs, and teaches the payee.
-      if (userId && parsedEdits.categoryId !== undefined) {
-        receipt.parsedData.categorySource = parsedEdits.categoryId
-          ? TransactionCategorySource.MANUAL
-          : null;
-        receipt.parsedData.categoryReason = null;
-      }
+      const own = await this.workspaceCurrency.resolve(workspaceId);
+      receipt.parsedData = withFormEdits(receipt.parsedData, parsedEdits, own, Boolean(userId));
     }
 
     if (dto.statementId !== undefined) {
@@ -459,7 +451,7 @@ export class ReceiptsService {
       const currency = await this.workspaceCurrency.resolve(workspaceId);
       const fields = categoryIfEdited(
         edits,
-        receiptTransactionFields(receipt, workspaceId, currency),
+        receiptTransactionFields(receipt, workspaceId, currency, undefined, target),
       );
       await assertWorkspaceOwned(
         this.transactionRepository.manager,

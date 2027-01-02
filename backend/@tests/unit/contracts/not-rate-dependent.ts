@@ -61,7 +61,7 @@ export const NOT_RATE_DEPENDENT: Record<string, Record<string, string>> = {
   "A suggestion or comparison of a schedule, in the loan's own currency.": {
     LoanPaymentItem: '.suggestion.period .suggestion.scheduledPayment',
     LoanPayments: '.items[].suggestion.period .items[].suggestion.scheduledPayment',
-    LoanWhatIf: '.paymentAfter .paymentBefore',
+    LoanWhatIf: '.interestSaved .paymentAfter .paymentBefore',
   },
   'An exchange rate itself, or its lookup for a day the caller names.': {
     BulkConversion: '.results[].converted .results[].rate',

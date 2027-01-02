@@ -129,7 +129,8 @@ export const LoanWhatIf = Schema.Struct({
   baseline: LoanScheduleSummary,
   scenario: LoanScheduleSummary,
   monthsSaved: Schema.Number,
-  interestSaved: Schema.Number,
+  /** Null when the interest is too large to count exactly in the loan's currency. */
+  interestSaved: Schema.NullOr(Schema.Number),
   /** The payment after the first extra one, as planned and as it would be. */
   paymentBefore: Schema.NullOr(Schema.Number),
   paymentAfter: Schema.NullOr(Schema.Number),

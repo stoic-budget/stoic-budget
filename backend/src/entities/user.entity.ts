@@ -230,6 +230,19 @@ export class User {
   })
   twoFactorRecoveryCodes: string[];
 
+  /**
+   * A deleted account's old address, kept only until it has left the audit trail: a
+   * redaction that failed or never ran is finished from it (#1877). Null otherwise.
+   */
+  @Column({
+    name: 'pending_redaction_address',
+    type: 'varchar',
+    nullable: true,
+    default: null,
+    select: false,
+  })
+  pendingRedactionAddress: string | null;
+
   @Column({ name: 'token_version', type: 'int', default: 0 })
   tokenVersion: number;
 

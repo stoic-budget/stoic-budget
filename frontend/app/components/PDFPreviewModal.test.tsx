@@ -214,7 +214,7 @@ describe('PDFPreviewModal manual attach flow', () => {
   it.each([
     [false, true],
     [true, false],
-  ])('with locked=%s offers Teach again in the menu: %s', async (locked, offered) => {
+  ])('with unread=%s offers Teach again in the menu: %s', async (unread, offered) => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValueOnce({
@@ -230,7 +230,7 @@ describe('PDFPreviewModal manual attach flow', () => {
           onClose={vi.fn()}
           fileId="statement-1"
           fileName="statement.pdf"
-          locked={locked}
+          unread={unread}
         />,
       );
       await Promise.resolve();

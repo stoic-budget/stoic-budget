@@ -6,10 +6,14 @@ import {
   type InsertEvent,
   type UpdateEvent,
 } from 'typeorm';
-import { assertAmountsFitCurrency } from '../../common/utils/currency-amount-fit.util';
+import {
+  assertAmountsFitCurrency,
+  assertAmountsWithinLimit,
+} from '../../common/utils/currency-amount-fit.util';
 import { Budget } from '../../entities/budget.entity';
 import { Goal } from '../../entities/goal.entity';
 import { GoalItem } from '../../entities/goal-item.entity';
+import { Payable } from '../../entities/payable.entity';
 import { Subscription } from '../../entities/subscription.entity';
 
 /**
@@ -30,6 +34,12 @@ const MONEY_FIELDS = new Map<Function, string[]>([
   [Subscription, ['amount']],
 ]);
 
+/**
+ * Amounts held to their currency's limit (`maxAmountFor`, #1725): a bill's, since its payments,
+ * which may not exceed it, become transactions that tax counts in minor units.
+ */
+const LIMITED_FIELDS = new Map<Function, string[]>([[Payable, ['amount']]]);
+
 @Injectable()
 export class MoneyFitSubscriber implements EntitySubscriberInterface {
   constructor(@InjectDataSource() dataSource: DataSource) {
@@ -37,23 +47,37 @@ export class MoneyFitSubscriber implements EntitySubscriberInterface {
   }
 
   beforeInsert(event: InsertEvent<object>): void {
-    this.check(event.entity, event.entity);
+    this.check(event.entity, event.entity, undefined);
   }
 
   beforeUpdate(event: UpdateEvent<object>): void {
-    this.check(event.entity, event.databaseEntity);
+    this.check(event.entity, event.databaseEntity, event.databaseEntity);
   }
 
-  private check(entity: object | undefined, stored: object | undefined): void {
+  private check(
+    entity: object | undefined,
+    stored: object | undefined,
+    previous: object | undefined,
+  ): void {
     const fields = entity && MONEY_FIELDS.get(entity.constructor);
-    if (!(entity && fields)) {
+    const limited = entity && LIMITED_FIELDS.get(entity.constructor);
+    if (!(entity && (fields || limited))) {
       return;
     }
     const row = entity as Record<string, unknown>;
     const currency = (row.currency ?? (stored as Record<string, unknown> | undefined)?.currency) as
       | string
       | undefined;
-    for (const field of fields) {
+    const before = previous as Record<string, unknown> | undefined;
+    for (const field of limited ?? []) {
+      // Only an amount or currency that changes: a bill stored past the limit stays editable.
+      const same =
+        before && Number(before[field]) === Number(row[field]) && before.currency === currency;
+      if (!same) {
+        assertAmountsWithinLimit([row[field] as number | undefined], currency, field);
+      }
+    }
+    for (const field of fields ?? []) {
       const value = row[field];
       if (value !== undefined && value !== null) {
         // toPrecision drops a float tail (12.350000000000001) the user never typed.

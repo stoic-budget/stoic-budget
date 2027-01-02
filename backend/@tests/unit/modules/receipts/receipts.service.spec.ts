@@ -142,6 +142,7 @@ describe('ReceiptsService', () => {
       query: vi.fn(async () => []),
       transaction: vi.fn(async (work: (manager: unknown) => unknown) => work(statementManager)),
       save: (entity: unknown) => statementRepository.save(entity),
+      getRepository: () => statementRepository,
     };
     statementRepository.manager = statementManager;
     // An edit finds a draft scan's row through the transaction repository's manager.
@@ -704,8 +705,10 @@ describe('ReceiptsService', () => {
     await service.delete('receipt-scan-1', 'workspace-1', 'user-1');
 
     expect(unlinkSpy).not.toHaveBeenCalled();
-    expect(statementRepository.save).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'statement-scan-1', deletedAt: expect.any(Date) }),
+    // Only the trash state is written: nothing else of the statement is saved back.
+    expect(statementRepository.update).toHaveBeenCalledWith(
+      { id: 'statement-scan-1', workspaceId: 'workspace-1' },
+      { deletedAt: expect.any(Date) },
     );
     expect(receiptRepository.delete).not.toHaveBeenCalled();
     expect(receiptRepository.update).toHaveBeenCalledWith(
