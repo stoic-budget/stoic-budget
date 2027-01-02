@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import type {
   CreateFolderBody,
   CreateSharedLinkBody,
@@ -9,6 +10,7 @@ import type {
   UpdateSharedLinkBody,
 } from '../../contracts';
 import { FilePermissionType, Statement } from '../../entities';
+import { STATEMENTS_RESTORED } from '../parsing/statements-restored.event';
 import type { StorageViewFilters } from './interfaces/storage-view-filters.interface';
 import { StorageFileActionsService } from './storage-file-actions.service';
 import { StorageFilesQueryService } from './storage-files-query.service';
@@ -45,6 +47,7 @@ export class StorageService {
     private readonly storageVersions: StorageVersionsService,
     private readonly storageSharedLinks: StorageSharedLinksService,
     private readonly storagePermissions: StoragePermissionsService,
+    @Optional() private readonly eventEmitter?: EventEmitter2,
   ) {}
 
   getStorageFiles(userId: string, workspaceId: string, filters?: StorageViewFilters) {
@@ -87,8 +90,10 @@ export class StorageService {
     return this.storageFileActions.moveFileToTrash(statementId, userId);
   }
 
-  restoreFileFromTrash(statementId: string, userId: string) {
-    return this.storageFileActions.restoreFileFromTrash(statementId, userId);
+  async restoreFileFromTrash(statementId: string, userId: string) {
+    const result = await this.storageFileActions.restoreFileFromTrash(statementId, userId);
+    await this.eventEmitter?.emitAsync(STATEMENTS_RESTORED, { statementIds: [statementId] });
+    return result;
   }
 
   deleteFilePermanently(statementId: string, userId: string) {
@@ -131,8 +136,11 @@ export class StorageService {
     return this.storageFileActions.bulkDelete(statementIds, userId);
   }
 
-  bulkRestoreFromTrash(statementIds: string[], userId: string) {
-    return this.storageFileActions.bulkRestoreFromTrash(statementIds, userId);
+  async bulkRestoreFromTrash(statementIds: string[], userId: string) {
+    const result = await this.storageFileActions.bulkRestoreFromTrash(statementIds, userId);
+    // The restore refused the call above for any statement this member may not edit.
+    await this.eventEmitter?.emitAsync(STATEMENTS_RESTORED, { statementIds });
+    return result;
   }
 
   bulkDeleteFromTrash(statementIds: string[], userId: string) {

@@ -64,6 +64,8 @@ describe('StatementProcessingService', () => {
       Object.assign(statement, entity);
       return { affected: 1 };
     }),
+    // The trash check after the result is stored: no row reads as trashed here.
+    manager: { transaction: async (work: (tx: unknown) => unknown) => work({ query: async () => [] }) },
   };
 
   const transactionRepository = {

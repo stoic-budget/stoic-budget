@@ -25,6 +25,7 @@ import { MetadataExtractionService } from './services/metadata-extraction.servic
 import { OcrService } from './services/ocr.service';
 import { ParserFactoryService } from './services/parser-factory.service';
 import { ParserHealthService } from './services/parser-health.service';
+import { RestoredImportService } from './services/restored-import.service';
 import { StatementProcessingService } from './services/statement-processing.service';
 import { StatementRowHintsService } from './services/statement-row-hints.service';
 import { StatementSiblingsService } from './services/statement-siblings.service';
@@ -51,6 +52,7 @@ import { UniversalExtractorService } from './services/universal-extractor.servic
     StatementProcessingService,
     StatementSiblingsService,
     StatementRowHintsService,
+    RestoredImportService,
     StatementParsingQueue,
     StatementParsingProcessor,
     StaleStatementReaper,

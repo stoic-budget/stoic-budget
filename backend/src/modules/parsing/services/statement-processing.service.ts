@@ -54,6 +54,7 @@ import {
   validateParsedStatement,
 } from '../helpers/statement-validation.helper';
 import { cardSides } from '../helpers/tabular-columns.helper';
+import { setAsideIfTrashed, statementForParse } from '../helpers/trashed-meanwhile.helper';
 import type { ParsedStatement, ParsedTransaction } from '../interfaces/parsed-statement.interface';
 import { LayoutTemplateService } from './layout-template.service';
 import { MetadataExtractionService } from './metadata-extraction.service';
@@ -432,12 +433,7 @@ export class StatementProcessingService {
       );
     };
 
-    const statement = await this.statementRepository.findOne({
-      where: { id: statementId },
-      relations: {
-        workspace: true,
-      },
-    });
+    const statement = await statementForParse(this.statementRepository, statementId);
 
     if (!statement) {
       throw new StatementRejected({ message: `Statement ${statementId} not found` });
@@ -797,6 +793,9 @@ export class StatementProcessingService {
         }
       }
 
+      // Trashed while parsed: as if trashed once the parse was done, with every step above
+      // run as for any import, so a restore finds the rows as it finds any trashed rows.
+      await setAsideIfTrashed(this.statementRepository, statement);
       this.observeDuration(
         'total',
         startTime,
@@ -824,9 +823,11 @@ export class StatementProcessingService {
       statement.errorMessage = message;
       statement.parsingDetails = parsingDetails;
       await this.statementRepository.save(statement);
+      // A document already in the trash needs no word of its failure.
+      const trashed = await setAsideIfTrashed(this.statementRepository, statement);
 
       const final = options.finalAttempt !== false || error instanceof StatementRejected;
-      if (final && this.eventEmitter && statement.workspaceId) {
+      if (final && !trashed && this.eventEmitter && statement.workspaceId) {
         this.eventEmitter.emit('parsing.error', {
           workspaceId: statement.workspaceId,
           userId: statement.userId,

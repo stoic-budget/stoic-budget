@@ -13,6 +13,7 @@ import { Statement } from '../../entities/statement.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { AuditService } from '../audit/audit.service';
 import type { DataDeletedEvent } from '../notifications/events/notification-events';
+import { STATEMENTS_RESTORED } from '../parsing/statements-restored.event';
 import { deletePromotingCopies } from '../transactions/helpers/promote-copies';
 import { sendReceiptsBackToReview } from '../transactions/helpers/receipts-on-deleted-rows';
 import { putBackRepaymentsOf } from '../transactions/helpers/repayments-on-delete';
@@ -235,6 +236,7 @@ export class StatementTrashService {
         await writeTrashState(manager, statement);
         return takeBackStatementRows(manager, workspaceId, [statement.id], trashedAt);
       });
+      await this.eventEmitter?.emitAsync(STATEMENTS_RESTORED, { statementIds: [statement.id] });
 
       // Audit: record permanent removal (used for hard delete flow).
       await this.auditService.createEvent({
