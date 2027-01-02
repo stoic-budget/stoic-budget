@@ -170,6 +170,18 @@ export function normalizeNumberAdvanced(
 }
 
 /**
+ * A local date from its parts, or null for a day its month does not have:
+ * `new Date` rolls 31 February over to 3 March, which books a misread row on
+ * a real but wrong day (#2172).
+ */
+function realDate(year: number, month: number, day: number, h = 0, m = 0, s = 0): Date | null {
+  const date = new Date(year, month - 1, day, h, m, s);
+  return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day
+    ? date
+    : null;
+}
+
+/**
  * Normalizes date strings to Date objects
  */
 export function normalizeDate(dateStr: string): Date | null {
@@ -186,8 +198,7 @@ export function normalizeDate(dateStr: string): Date | null {
   if (yearFirst) {
     const [year, month, day] = [Number(yearFirst[1]), Number(yearFirst[2]), Number(yearFirst[3])];
     const [hh = '0', mm = '0', ss = '0'] = yearFirst.slice(4).map(part => part ?? '0');
-    const date = new Date(year, month - 1, day, Number(hh), Number(mm), Number(ss));
-    return date.getMonth() === month - 1 && date.getDate() === day ? date : null;
+    return realDate(year, month, day, Number(hh), Number(mm), Number(ss));
   }
   // Banks print "0:20:11" (one-digit hour) and "09:22" (no seconds) as well,
   // and "6.1.2025 14:05:00" without the leading zeros.
@@ -199,20 +210,12 @@ export function normalizeDate(dateStr: string): Date | null {
   if (dateTimeMatch && (padded || dateTimeMatch[4] !== undefined)) {
     const [, dd, mm, yyyy, hh = '00', min = '00', ss = '00'] = dateTimeMatch;
     if (padded) {
-      return new Date(
-        Number(yyyy),
-        Number(mm) - 1,
-        Number(dd),
-        Number(hh),
-        Number(min),
-        Number(ss),
-      );
+      return realDate(Number(yyyy), Number(mm), Number(dd), Number(hh), Number(min), Number(ss));
     }
     // Unpadded with a time: the same swap and check as the day-first reading below.
     const [day, month] =
       Number(mm) > 12 && Number(dd) <= 12 ? [Number(mm), Number(dd)] : [Number(dd), Number(mm)];
-    const date = new Date(Number(yyyy), month - 1, day, Number(hh), Number(min), Number(ss));
-    return date.getMonth() === month - 1 && date.getDate() === day ? date : null;
+    return realDate(Number(yyyy), month, day, Number(hh), Number(min), Number(ss));
   }
 
   // Try different date formats
@@ -228,6 +231,9 @@ export function normalizeDate(dateStr: string): Date | null {
     if (match) {
       if (format === formats[1]) {
         // YYYY-MM-DD
+        if (!realDate(Number(match[1]), Number(match[2]), Number(match[3]))) {
+          return null;
+        }
         const parsed = new Date(dateStr);
         if (!Number.isNaN(parsed.getTime())) {
           return parsed;
@@ -244,7 +250,7 @@ export function normalizeDate(dateStr: string): Date | null {
         [day, month] = [month, day];
       }
       if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-        return new Date(year, month - 1, day);
+        return realDate(year, month, day);
       }
     }
   }
@@ -272,7 +278,7 @@ export function normalizeDate(dateStr: string): Date | null {
   if (shortYearMatch) {
     const [, dd, mm, yy] = shortYearMatch;
     const year = Number(yy) <= 49 ? 2000 + Number(yy) : 1900 + Number(yy);
-    return new Date(year, Number(mm) - 1, Number(dd));
+    return realDate(year, Number(mm), Number(dd));
   }
 
   // A bare number is never a date here: V8 reads "2" as February 2001 and

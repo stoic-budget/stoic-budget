@@ -80,6 +80,42 @@ describe('SubscriptionPayments', () => {
     expect(onAddManual).toHaveBeenCalledWith('2026-08-01', 9.99);
   });
 
+  const typeManualPayment = (amount: string) => {
+    fireEvent.click(screen.getByRole('button', { name: 'Add payment' }));
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-08-01' } });
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: amount } });
+  };
+
+  it('records the amount typed with a decimal comma, not the subscription price', () => {
+    const { onAddManual } = renderPayments();
+
+    typeManualPayment('12,49');
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+
+    expect(onAddManual).toHaveBeenCalledWith('2026-08-01', 12.49);
+  });
+
+  it('says it cannot read an amount and records nothing, instead of the subscription price', () => {
+    const { onAddManual } = renderPayments();
+
+    typeManualPayment('12 49');
+    const add = screen.getByRole('button', { name: 'Add' });
+    fireEvent.click(add);
+
+    expect(screen.getByText('Enter an amount, like 1234.56')).toBeInTheDocument();
+    expect(add).toBeDisabled();
+    expect(onAddManual).not.toHaveBeenCalled();
+  });
+
+  it('keeps the third decimal of a dinar payment', () => {
+    const { onAddManual } = renderPayments({ currency: 'KWD', defaultAmount: 4.5 });
+
+    typeManualPayment('4.125');
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+
+    expect(onAddManual).toHaveBeenCalledWith('2026-08-01', 4.125);
+  });
+
   it('picks a row from uploaded statements, leaving out rows already picked', async () => {
     apiQueryDecoded.mockResolvedValue([row(), other]);
     const { onAddRows } = renderPayments({ pickedTransactionIds: ['tx-2'] });

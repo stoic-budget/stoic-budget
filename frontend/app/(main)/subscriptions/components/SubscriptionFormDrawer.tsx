@@ -209,6 +209,7 @@ export function SubscriptionFormDrawer({
                 payments={formData.payments}
                 vendorName={formData.vendorName}
                 defaultAmount={formData.amount}
+                currency={formData.currency}
                 pickedTransactionIds={formData.payments.flatMap(payment =>
                   payment.transactionId ? [payment.transactionId] : [],
                 )}
