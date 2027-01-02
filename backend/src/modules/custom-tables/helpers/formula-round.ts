@@ -14,7 +14,10 @@ const WHOLE_FROM = 2 ** 52;
 export function roundFormulaValue(value: number, digits: number, mode: RoundMode): number {
   const power = 10 ** Math.abs(digits);
   const scaled = digits < 0 ? Math.abs(value) / power : Math.abs(value) * power;
-  if (!Number.isFinite(scaled) || Number.isInteger(scaled) || scaled >= WHOLE_FROM) {
+  // A whole value has nothing to round; a whole `scaled` does not prove it, since scaling can
+  // hide a sum's binary noise (1.1 + 2.2 is 3.3000000000000003, yet exactly 330 times 100).
+  const alreadyWhole = Number.isInteger(digits < 0 ? scaled : value);
+  if (!Number.isFinite(scaled) || alreadyWhole || scaled >= WHOLE_FROM) {
     return value;
   }
   const magnitude = Number(scaled.toPrecision(15));

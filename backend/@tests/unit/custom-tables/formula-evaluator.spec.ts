@@ -127,6 +127,15 @@ describe('evaluateFormula v2 grammar', () => {
     expect(evaluateFormula('ROUND(-1200, -2)', row)).toBe(-1200);
   });
 
+  it('rounds a sum whose binary noise vanishes once scaled, as the decimal it shows', () => {
+    // 1.1 + 2.2 is 3.3000000000000003, yet exactly 330 times 100.
+    const row = { net: 1.1, tax: 2.2, paid: 3.3 };
+    expect(evaluateFormula('ROUND([net] + [tax], 2)', row)).toBe(3.3);
+    expect(evaluateFormula('ROUNDUP([net] + [tax], 2)', row)).toBe(3.3);
+    expect(evaluateFormula('ROUNDDOWN([net] + [tax], 2)', row)).toBe(3.3);
+    expect(evaluateFormula('IF(ROUND([net] + [tax], 2) = [paid], "paid", "open")', row)).toBe('paid');
+  });
+
   it('aggregates its arguments and ignores blanks', () => {
     expect(evaluateFormula('SUM([amount], [qty], [empty])', row)).toBe(1253.5);
     expect(evaluateFormula('AVERAGE([qty], [empty], 5)', row)).toBe(4);
