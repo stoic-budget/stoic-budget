@@ -57,9 +57,7 @@ const releaseEntry = async (commits, ref, version) => {
     headSha,
     releaseDate: new Date(committedAt).toISOString(),
   });
-  // The app reads no commit list, and thousands of them would weigh megabytes.
-  const { commits: _commits, ...summary } = entry;
-  return { ...summary, version: version ?? `sha-${headSha.slice(0, 7)}` };
+  return { ...entry, version: version ?? `sha-${headSha.slice(0, 7)}` };
 };
 
 const main = async () => {
@@ -98,7 +96,9 @@ const main = async () => {
     added.unshift(await releaseEntry(untagged, 'HEAD'));
   }
 
-  const entries = [...added, ...changelog.entries];
+  // The app reads no commit lists, and the committed entries carry megabytes of them.
+  const earlier = changelog.entries.map(({ commits: _commits, ...entry }) => entry);
+  const entries = [...added, ...earlier];
   await writeFile(CHANGELOG_PATH, `${JSON.stringify({ ...changelog, entries }, null, 2)}\n`);
   const latest = { entry: latestEntry(entries) };
   await writeFile(LATEST_PATH, `${JSON.stringify(latest, null, 2)}\n`);
