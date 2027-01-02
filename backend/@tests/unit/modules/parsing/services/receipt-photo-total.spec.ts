@@ -58,6 +58,8 @@ const PLAIN: [string, number][] = [
   // The printed total stays when a card was charged a tip, or points paid a part.
   [usd('Total $50.00 | Tip 10.00 | Amount charged 60.00'), 50],
   [usd('TOTAL USD 50.00 | Points -5.00 | Amount paid 45.00'), 50],
+  [usd('TOTAL USD 50.00 | Includes VAT 8.33 | Tip 10.00 | Amount charged 60.00'), 50],
+  [fifty('Summe EUR 50,00 | Trinkgeld 5,00 | EC-Karte 55,00'), 50],
   [usd('TOTAL $50.00 | Gift card -$20.00 | Amount paid $30.00'), 50],
   // The part of one tax rate.
   [fifty('Summe EUR 50,00 | Summe A inkl. 19% MwSt 40,00 | Summe B inkl. 7% MwSt 10,00'), 50],
@@ -78,6 +80,14 @@ const UNSURE: [string, number][] = [
   ['Buds 60.00 | Case 40.00 | Total $100.00 | Discount -$10.00 | Amount paid $90.00', 90],
   ['Buds 60.00 | Case 40.00 | Total 100.00 | Coupon -10.00 | Amount charged 90.00 | VISA 90.00', 90],
   ['Buds 40.00 | Case 30.59 | Total 70.59 | Discount -7.00 | Tax 6.10 | Amount paid 69.69', 69.69],
+  // A tax or a fee, then only what was paid.
+  ...['Sales tax', 'Delivery fee'].flatMap(extra =>
+    ['Amount paid 56.10', 'Amount charged $56.10', 'Amount paid 56.10 | VISA 56.10', 'VISA 56.10'].map(
+      (paid): [string, number] => [usd(`Total 50.00 | ${extra} 6.10 | ${paid}`), 56.1],
+    ),
+  ),
+  [usd('Total 50.00 | Sales tax 6.10 | Tip 5.00 | Amount paid 61.10'), 56.1],
+  [fifty('Summe 50,00 | Liefergebühr 4,90 | EC-Karte 54,90'), 54.9],
   // Cash handed over and change.
   [usd('TOTAL USD 50.00 | Total paid 60.00 | Change 10.00 | VAT 8.33'), 50],
   ...['Wechselgeld', 'Zurück', 'Restgeld', 'Herausgabe', 'Vuelto', 'Växel', 'Byttepenge', 'Vráceno'].map(

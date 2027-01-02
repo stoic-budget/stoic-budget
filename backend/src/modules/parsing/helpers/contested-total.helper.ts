@@ -15,6 +15,7 @@ type Row = {
   tax: boolean;
   paid: boolean;
   points: boolean;
+  tip: boolean;
   saved: boolean;
 };
 
@@ -49,6 +50,7 @@ function toRow(text: string, own: boolean): Row {
     tax,
     paid,
     points,
+    tip: W.TIP.test(text),
     saved: W.SUMMARY.test(text),
   };
 }
@@ -61,7 +63,12 @@ const withFigures = (rows: string[]): string[] =>
   });
 
 /** What rows that stand together between two others add up to. */
-function stepsBetween(rows: Row[], above: number, below: number): Set<number> {
+function stepsBetween(
+  rows: Row[],
+  above: number,
+  below: number,
+  counts: (row: Row) => boolean = () => true,
+): Set<number> {
   const steps = new Set<number>();
   if (below - above > NEAR) {
     return steps;
@@ -70,9 +77,13 @@ function stepsBetween(rows: Row[], above: number, below: number): Set<number> {
   for (const counted of [between, between.filter(row => row.cents)]) {
     counted.forEach((_, from) => {
       let sum = 0;
+      let says = false;
       for (const row of counted.slice(from)) {
         sum += row.change;
-        steps.add(sum);
+        says ||= counts(row);
+        if (says) {
+          steps.add(sum);
+        }
       }
     });
   }
@@ -98,9 +109,9 @@ function standsBetween(rows: Row[], is: (row: Row) => boolean) {
  * - "Total 50, 10, 40": this one is a part, and with its neighbours makes an earlier figure.
  *
  * Another row that names a total counts too when it is the larger one with nothing taken off, or
- * when the goods and the words came to different totals (not `agreed`). What was paid by card or in
- * cash is no total, unless a discount came first: the printed total stays when a card was charged a
- * tip, or points paid a part.
+ * when the goods and the words came to different totals (not `agreed`). What was paid speaks against
+ * the total only by such a sum, a tax or a discount that came first: the printed total stays when a
+ * card was charged no more than a tip on top, or points paid a part.
  */
 export function isContested(
   text: string,
@@ -124,13 +135,13 @@ export function isContested(
   const changeBelow = new Set(next?.tax ? [] : next?.figures);
 
   const laterCounts = (row: Row, i: number) => {
-    if (row.paid && (!reduced(at, i) || (rows[at].states && points(at, i)))) {
+    if (row.paid && rows[at].states && points(at, i)) {
       return false;
     }
-    const steps = stepsBetween(rows, at, i);
+    const steps = stepsBetween(rows, at, i, between => !(row.paid && between.tip));
     return (
       row.figures.some(figure => steps.has(figure - total)) ||
-      (row.states && (!agreed || row.figures[0] > total))
+      (row.states && (!row.paid || reduced(at, i)) && (!agreed || row.figures[0] > total))
     );
   };
   const earlierCounts = (row: Row, i: number) => {

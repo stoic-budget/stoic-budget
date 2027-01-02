@@ -36,6 +36,8 @@ describe('isContested', () => {
     ['what was saved', 'Summe 50,00 | Gesamt gespart 5,00', 5],
     ['points between two totals', 'Summe 50,00 | Punkte -5,00 | Gesamt 45,00', 45],
     ['a discount before what was paid', 'Total 50.00 | Discount -5.00 | Amount paid 45.00', 50],
+    ['a tax before what was paid', 'Total 50.00 | Sales tax 6.10 | Amount paid 56.10', 50],
+    ['a tax and a tip before what was paid', 'Total 50.00 | Sales tax 6.10 | Tip 5.00 | Amount paid 61.10', 50],
     ['cash called a total', 'Total 50.00 | Total paid 60.00 | Change 10.00', 60],
     ['what was paid, when no row names this total', 'Subtotal 50.00 | Gift card -5.00 | Amount paid 45.00', 50],
   ])('is doubtful beside %s', (_case, receipt, total) => {

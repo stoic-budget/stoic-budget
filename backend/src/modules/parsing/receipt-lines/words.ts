@@ -37,6 +37,10 @@ export const INCLUDED = word('inkl|incl|einschl');
 export const PAID_PART = word(
   'points|punkt|punten|payback|gift ?card|geschenkkarte|cadeaukaart|presentkort|gavekort|lahjakort|carte cadeau|buono|body(?!\\p{L})|bodovi|бонус|pontok|puan(?!\\p{L})',
 );
+/** What a guest adds to the total: a card is charged it, the receipt does not come to it. */
+export const TIP = word(
+  'tips?(?!\\p{L})|gratuity|trinkgeld|fooi|pourboire|mancia|propina|gorjeta|napiwek|spropitn|dricks|drikkepenge|tippi(?!\\p{L})|borravaló|bahşiş|napojnic|чаев|чайов',
+);
 /** "You saved", a count of goods: a figure that is not a price. */
 export const SUMMARY = word(
   'voordeel|you saved|you save|total sav|savings|économie|ersparnis|gespart|risparmi|ahorr|oszczędz|sparat|uštedi|number of items',
