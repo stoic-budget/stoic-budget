@@ -5,6 +5,8 @@ import * as W from '../receipt-lines/words';
 type Row = {
   figures: number[];
   change: number;
+  /** Whether its figures have cents: "Tisch 4" is no money, "Tip 5" may be. */
+  cents: boolean;
   reduces: boolean;
   /** Names a total, in the receipt's currency. */
   named: boolean;
@@ -39,6 +41,7 @@ function toRow(text: string, own: boolean): Row {
   return {
     figures,
     change: reduces ? -amount : amount,
+    cents: printed.length > 0,
     reduces,
     named,
     states:
@@ -63,17 +66,16 @@ function stepsBetween(rows: Row[], above: number, below: number): Set<number> {
   if (below - above > NEAR) {
     return steps;
   }
-  const changes = rows
-    .slice(above + 1, below)
-    .map(row => row.change)
-    .filter(Boolean);
-  changes.forEach((_, from) => {
-    let sum = 0;
-    for (const change of changes.slice(from)) {
-      sum += change;
-      steps.add(sum);
-    }
-  });
+  const between = rows.slice(above + 1, below).filter(row => row.change !== 0);
+  for (const counted of [between, between.filter(row => row.cents)]) {
+    counted.forEach((_, from) => {
+      let sum = 0;
+      for (const row of counted.slice(from)) {
+        sum += row.change;
+        steps.add(sum);
+      }
+    });
+  }
   return steps;
 }
 
@@ -115,8 +117,10 @@ export function isContested(
   }
   const reduced = standsBetween(rows, row => row.reduces);
   const points = standsBetween(rows, row => row.points);
-  const figuresBelow = new Set(rows.slice(at + 1).flatMap(row => row.figures));
-  const [next] = rows.slice(at + 1);
+  const below = rows.slice(at + 1);
+  const figuresBelow = new Set(below.flatMap(row => row.figures));
+  // The change stands close to the cash, if not right under it.
+  const next = below.slice(0, 3).find(row => row.cents) ?? below[0];
   const changeBelow = new Set(next?.tax ? [] : next?.figures);
 
   const laterCounts = (row: Row, i: number) => {
@@ -145,7 +149,8 @@ export function isContested(
     );
   };
   return rows.some((row, i) => {
-    if (i === at || row.saved || row.figures.includes(total)) {
+    const saving = row.saved && !(i > at && reduced(at, i));
+    if (i === at || saving || row.figures.includes(total)) {
       return false;
     }
     return i > at ? laterCounts(row, i) : earlierCounts(row, i);

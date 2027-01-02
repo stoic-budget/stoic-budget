@@ -126,7 +126,12 @@ const UNSURE: [string, number][] = [
   [fifty('Summe 50,00 | Aktion (5,00) | Endpreis 45,00'), 45],
   [usd('Total 50.00 | Markdown 5.00 | You pay 45.00'), 45],
   [fifty('Totale 50,00 | IVA A 3,00 | Mancia 5,00 | IVA B 2,00 | Da pagare 55,00'), 55],
+  // A number that is no money between two extras.
+  [fifty('Summe 50,00 | Trinkgeld 3,00 | Tisch 4 | Service 2,00 | Endpreis 55,00'), 55],
+  [fifty('Summe 50,00 | Rabatt -5,00 | Kasse 3 | Rabatt -2,00 | Endpreis 43,00'), 43],
+  [usd('Total before savings 50.00 | Savings -5.00 | Total after savings 45.00'), 45],
   // Cash and change under a word for a total.
+  [fifty('Endpreis 50,00 | Summe Bar 60,00 | Beleg 12 | Rückgeld 10,00'), 50],
   ['Buds 40,00 | Case 9,98 | Summe 49,98 | Rundung 0,02 | Total paid 60,00 | Change 10,00', 49.98],
   ['Buds 40,00 | Case 10,02 | Summe 50,02 | Rundung -0,02 | Summe Bar 60,00 | Rückgeld 10,00', 50],
   [fifty('Summe 50,00 | Gesamt 50,00 | Summe Bar 60,00 | Rückgeld 10,00 | MwSt 7,98'), 50],

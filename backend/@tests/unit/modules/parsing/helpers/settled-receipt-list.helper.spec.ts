@@ -62,6 +62,12 @@ describe('settledList', () => {
     expect(settle(list(5, 'draft'), 'TOTAL JPY 5,000', 5000)).toMatchObject({ total: 5000, items: [] });
   });
 
+  it('stores no total in thousands that the figures below speak against', () => {
+    const text = 'Wireless Buds 5 350\nTOTAL KZT 5 350\nTip 500\nYou pay 5 850';
+    expect(settle(list(350), text, 5350, 'KZT')).toEqual({ currency: 'KZT', items: [] });
+    expect(settle(list(350), 'Wireless Buds 5 350\nTOTAL KZT 5 350', 5350, 'KZT')?.total).toBe(5350);
+  });
+
   it('keeps the printed total when a card was charged a tip on top of it', () => {
     const text = 'TOTAL USD 50.00\nTip 10.00\nAmount charged USD 60.00';
     expect(settle(list(50), text, 60, 'USD')?.total).toBe(50);

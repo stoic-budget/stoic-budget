@@ -30,11 +30,10 @@ export function settledList(
   const currency = inWords?.currency || currencyIn(text);
   const total = lines.total ?? undefined;
   const words = inWords?.amount;
-  const contested = (own: string | undefined) =>
-    total !== undefined &&
-    isContested(text, total, total === words, row => [undefined, own].includes(currencyIn(row)));
+  const contested = (amount: number, agreed: boolean, own: string | undefined) =>
+    isContested(text, amount, agreed, row => [undefined, own].includes(currencyIn(row)));
   if (total !== undefined && total === words) {
-    if (contested(currency)) {
+    if (contested(total, true, currency)) {
       return { currency, items: itemsOf(lines) };
     }
     // "45.500" rupiah read as 45.50 by both: nothing printed says it is that small.
@@ -46,7 +45,9 @@ export function settledList(
   const resized =
     total !== undefined && words !== undefined && resize(lines, total, words, currency);
   if (resized) {
-    return { ...resized, currency };
+    return contested(resized.total, true, currency)
+      ? { currency, items: resized.items }
+      : { ...resized, currency };
   }
   const printed = total === undefined ? undefined : rowsWithCents(text, total);
   const sized = printed
@@ -57,7 +58,7 @@ export function settledList(
     return { currency, items: [] };
   }
   const own = printed && lines.outcome === 'checked' && currencyOfTotal(printed, text, currencyIn);
-  return own && !contested(own.currency)
+  return own && total !== undefined && !contested(total, false, own.currency)
     ? { total, currency: own.currency, items: itemsOf(lines) }
     : { currency, items: itemsOf(lines) };
 }
@@ -68,7 +69,7 @@ function resize(
   total: number,
   words: number,
   currency: string | undefined,
-): Pick<SettledList, 'total' | 'items'> | undefined {
+): { total: number; items: LineItem[] } | undefined {
   const sure = lines.outcome === 'checked';
   const threeDecimals = minorUnitsOf(currency) > 2;
   // "3.600" dinars taken for 3600, and "5,000" yen taken for 5.00.
