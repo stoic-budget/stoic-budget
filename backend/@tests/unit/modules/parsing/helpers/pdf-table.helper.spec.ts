@@ -98,6 +98,21 @@ describe('pdf-table.helper', () => {
     ]);
   });
 
+  it('passes a row dated a day its month lacks on as a lost row, not into the row above (#2172)', () => {
+    const transactions = mapPdfTableRowsToTransactions([
+      ['Назначение', 'Кредит', 'Дата', 'Контрагент', 'Дебет', 'Номер'],
+      ['Оплата заказа', '', '05.02.2026', 'ACME Store', '120,00', 'DOC-1'],
+      ['Аренда', '', '31.02.2026', 'Member One', '900,00', 'DOC-2'],
+    ]);
+
+    expect(transactions.map(row => row.paymentPurpose)).toEqual(['Оплата заказа', 'Аренда']);
+    expect(transactions.map(row => row.debit)).toEqual([120, 900]);
+    expect(transactions.map(row => Number.isNaN(row.transactionDate.getTime()))).toEqual([
+      false,
+      true,
+    ]);
+  });
+
   it('skips the "1 2 3 … 9" column-numbering row under the header', () => {
     const transactions = mapPdfTableRowsToTransactions([
       ['Номер документа', 'Дата операции', 'Дебет', 'Кредит', 'Назначение платежа'],

@@ -9,6 +9,7 @@ import {
 import { CustomTableRow } from '../../entities/custom-table-row.entity';
 import { CustomTableSupportService } from './custom-table-support.service';
 import { isUuid } from './helpers/row-data';
+import { rowTextMatch } from './helpers/row-search';
 
 @Injectable()
 export class CustomTableRelationsService {
@@ -145,7 +146,9 @@ export class CustomTableRelationsService {
       .orderBy('r.rowNumber', 'ASC')
       .take(200);
     if (search?.trim()) {
-      query.andWhere('r.data::text ILIKE :search', { search: `%${search.trim()}%` });
+      const columns = await this.support.loadColumnTypeMap(targetTableId);
+      const match = rowTextMatch('r', 'search', search.trim(), columns);
+      query.andWhere(match.sql, match.params);
     }
     const rows = await query.getMany();
 

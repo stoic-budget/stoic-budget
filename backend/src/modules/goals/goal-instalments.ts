@@ -1,5 +1,6 @@
 import { roundToScale } from '../../common/utils/money.util';
 import { type PayPeriodContext, shiftMonth } from '../../contracts';
+import { amountScaleOf } from '../../contracts/common/currency-minor-units';
 import { dayKey, monthsUntil, periodDaysOfKey, periodKeyAt } from '../pay-period/pay-period-dates';
 import { smallestPayment } from './goal-money.util';
 import type { GoalsService } from './goals.service';
@@ -36,11 +37,15 @@ export function goalMonthly(
   targetDate: string,
   now: Date,
   payPeriod?: PayPeriodContext | null,
+  /** The currency of the sums: the share is counted in its stored units (fils for KWD). */
+  currency?: string | null,
 ): { monthsLeft: number; perMonth: number } {
   const monthsLeft = monthsUntil(now, targetDate, payPeriod);
   if (monthsLeft <= 1 || remaining <= 0) return { monthsLeft, perMonth: remaining };
-  const share = Math.round((cents(remaining) + cents(paid)) / monthsLeft);
-  if (cents(paid) <= share) return { monthsLeft, perMonth: share / 100 };
+  const scale = 10 ** amountScaleOf(currency);
+  const units = (amount: number): number => Math.round(amount * scale);
+  const share = Math.round((units(remaining) + units(paid)) / monthsLeft);
+  if (units(paid) <= share) return { monthsLeft, perMonth: share / scale };
   return { monthsLeft, perMonth: remaining / (monthsLeft - 1) };
 }
 

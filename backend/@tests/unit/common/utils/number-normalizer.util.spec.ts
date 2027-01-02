@@ -191,6 +191,28 @@ describe('normalizeNumberAdvanced', () => {
 });
 
 describe('normalizeDate', () => {
+  it.each([
+    '31.02.2026',
+    '30.02.2026 10:15',
+    '31/04/2026',
+    '29/02/2026',
+    '31/06/26',
+    '2026-02-31',
+  ])('reads %s, a day its month does not have, as no date (#2172)', text => {
+    expect(normalizeDate(text)).toBeNull();
+  });
+
+  it('still reads the last day of each month, 29 February of a leap year included (#2172)', () => {
+    const day = (date: Date | null) =>
+      date && [date.getFullYear(), date.getMonth() + 1, date.getDate()];
+    expect(day(normalizeDate('28.02.2026'))).toEqual([2026, 2, 28]);
+    expect(day(normalizeDate('29/02/2028'))).toEqual([2028, 2, 29]);
+    expect(day(normalizeDate('30/04/26'))).toEqual([2026, 4, 30]);
+    expect(day(normalizeDate('31.12.2026 23:59'))).toEqual([2026, 12, 31]);
+    // A clock time a zone skips on its spring-forward night is still that day.
+    expect(day(normalizeDate('29.03.2026 02:30'))).toEqual([2026, 3, 29]);
+  });
+
   it('returns null for empty/falsy input', () => {
     expect(normalizeDate('')).toBeNull();
     expect(normalizeDate(null as any)).toBeNull();

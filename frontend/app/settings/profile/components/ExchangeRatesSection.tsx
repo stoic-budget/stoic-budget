@@ -14,6 +14,7 @@ import apiClient from '@/app/lib/api';
 import { getQueryClient } from '@/app/lib/query-client';
 import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
 import { formatStoredDate } from '@/app/lib/user-format-store';
+import { readTypedRate } from './exchange-rate-input';
 
 type Tx = (path: string[]) => string;
 
@@ -96,10 +97,14 @@ export function ExchangeRatesSection({ tx }: { tx: Tx }) {
     coverage?.today ??
     '';
 
+  // A rate that reads two ways, or not at all, is said so under its field and never sent.
+  const unreadable = (item: Coverage['currencies'][number]): boolean =>
+    Boolean(drafts[keyOf(item)]?.trim()) && readTypedRate(drafts[keyOf(item)] ?? '') === null;
+
   const save = async (item: Coverage['currencies'][number], date: string) => {
     const key = keyOf(item);
-    const rate = Number((drafts[key] ?? '').replace(',', '.')); // not money: an exchange rate, not an amount
-    if (!(coverage && Number.isFinite(rate)) || rate <= 0) return;
+    const rate = readTypedRate(drafts[key] ?? '');
+    if (!coverage || rate === null) return;
     setSaving(key);
     try {
       await apiClient.post('/exchange-rates/manual', {
@@ -200,6 +205,8 @@ export function ExchangeRatesSection({ tx }: { tx: Tx }) {
             onChange={event =>
               setDrafts(current => ({ ...current, [keyOf(item)]: event.target.value }))
             }
+            error={unreadable(item)}
+            helperText={unreadable(item) ? tx(['exchangeRatesCard', 'rateUnreadable']) : undefined}
             sx={{ width: 160 }}
             slotProps={{
               htmlInput: { inputMode: 'decimal' },
@@ -208,7 +215,12 @@ export function ExchangeRatesSection({ tx }: { tx: Tx }) {
           <Button
             size="small"
             variant="outlined"
-            disabled={saving === keyOf(item) || !drafts[keyOf(item)] || !dayFor(item)}
+            disabled={
+              saving === keyOf(item) ||
+              !drafts[keyOf(item)]?.trim() ||
+              unreadable(item) ||
+              !dayFor(item)
+            }
             onClick={() => void save(item, dayFor(item))}
           >
             {tx(['exchangeRatesCard', 'setRate'])}
