@@ -98,7 +98,9 @@ const plain = (text: string, cyrillic: boolean) =>
  * are weaker, as they also head a price, a count of goods or the money handed over.
  */
 function markClosingTotals(lines: Line[]): Line[] {
-  const total = lines.findLastIndex(l => l.total && !l.tax && !l.discount && l.last !== undefined);
+  const total = lines
+    .map(l => l.total && !l.tax && !l.discount && l.last !== undefined)
+    .lastIndexOf(true);
   const paidPart = lines.findIndex(l => W.PAID_PART.test(l.text) && (l.amount ?? 0) < 0);
   lines.forEach((l, i) => {
     const closes = i > total && (paidPart < 0 || i < paidPart) && !l.subtotal && !l.payment;
