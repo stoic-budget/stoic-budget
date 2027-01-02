@@ -1,65 +1,146 @@
 import { amountsOn, statesTotal } from '../../../common/utils/receipt-figures.util';
-import { DISCOUNT, INCLUDED, PAID_PART, SUBTOTAL, SUMMARY, TAX } from '../receipt-lines/words';
+import * as W from '../receipt-lines/words';
 
-/** "Amount paid", "Total paid": cash, or what a card was charged with a tip or after points. */
-const HANDED_OVER = /(?<!\p{L})(?:amount|total)\s*(?:charged|paid)(?!\p{L})/iu;
-const BALANCE = /(?<!\p{L})balance due(?!\p{L})/iu;
+/** Figures in cents. `change`: what the row adds to a total above it, or takes off. */
+type Row = {
+  figures: number[];
+  change: number;
+  reduces: boolean;
+  /** Names a total, in the receipt's currency. */
+  named: boolean;
+  /** Names a total of everything and prints one figure. */
+  states: boolean;
+  tax: boolean;
+  paid: boolean;
+  points: boolean;
+  saved: boolean;
+};
 
-const namesTotal = (row: string) => statesTotal(row) || BALANCE.test(row);
+/** How many rows apart two figures can be and still explain each other. */
+const NEAR = 16;
+/** How many of the rows right above or below a figure can add up to it. */
+const STEPS = 8;
+const MINUS = /-\s?\p{Sc}?\s?\d|\d\s?-\s*$/u;
+const WHOLE_FIGURE = /(?<![\d.,:/-])\d{1,6}$/;
 
-/** What a row says the receipt comes to: it names a total and prints one figure, there or below. */
-function totalOn(rows: string[], at: number): number | undefined {
-  const row = rows[at];
-  const partial = SUBTOTAL.test(row) || SUMMARY.test(row) || (TAX.test(row) && !INCLUDED.test(row));
-  if (partial || !namesTotal(row)) {
-    return undefined;
-  }
-  const own = amountsOn(row);
-  const figures = own.length > 0 ? own : amountsOn(rows[at + 1] ?? '');
-  return figures.length === 1 ? figures[0] : undefined;
+function toRow(text: string, own: boolean): Row {
+  const printed = amountsOn(text).map(amount => Math.round(amount * 100));
+  // "Grand total 55"
+  const whole = printed.length === 0 && /\p{L}/u.test(text) && WHOLE_FIGURE.exec(text.trimEnd());
+  const figures = whole ? [Number(whole[0]) * 100] : printed;
+  const points = W.PAID_PART.test(text);
+  const discount = points || W.DISCOUNT.test(text);
+  const paid = (W.PAYMENT.test(text) || /(?<!\p{L})charged/iu.test(text)) && !discount;
+  const reduces = !paid && (discount || MINUS.test(text));
+  const amount = paid ? 0 : (printed.at(-1) ?? 0);
+  const named = own && statesTotal(text);
+  const tax = W.TAX.test(text);
+  return {
+    figures,
+    change: reduces ? -amount : amount,
+    reduces,
+    named,
+    states:
+      named && (!tax || W.INCLUDED.test(text)) && !W.SUBTOTAL.test(text) && figures.length === 1,
+    tax,
+    paid,
+    points,
+    saved: W.SUMMARY.test(text),
+  };
 }
 
-/** Whether a row with the word stands between two rows. */
-function between(rows: string[], word: RegExp): (a: number, b: number) => boolean {
+/** "Gesamtbetrag" with its figure on the next row: that row names the total. */
+const withFigures = (rows: string[]): string[] =>
+  rows.map((row, i) => {
+    const above = rows[i - 1] ?? '';
+    return statesTotal(above) && !/\d/.test(above) ? `${above} ${row}` : row;
+  });
+
+/** What the rows between two others can add up to, counted from either of them. */
+function stepsBetween(rows: Row[], above: number, below: number): Set<number> {
+  const steps = new Set<number>();
+  if (below - above > NEAR) {
+    return steps;
+  }
+  const between = rows.slice(above + 1, below).map(row => row.change);
+  for (const changes of [between, [...between].reverse()]) {
+    let sum = 0;
+    for (const change of changes.slice(0, STEPS).filter(Boolean)) {
+      sum += change;
+      steps.add(sum);
+    }
+  }
+  return steps;
+}
+
+/** Whether such a row stands between two others. */
+function standsBetween(rows: Row[], is: (row: Row) => boolean) {
   let count = 0;
   const upTo = rows.map(row => {
-    count += word.test(row) ? 1 : 0;
+    count += is(row) ? 1 : 0;
     return count;
   });
-  return (a, b) => upTo[Math.max(a, b) - 1] > (upTo[Math.min(a, b)] ?? 0);
+  return (above: number, below: number) => upTo[below - 1] > upTo[above];
 }
 
 /**
- * Whether the receipt names another total than the one read, so that nothing says which it is: a
- * sum before a tip, tax or discount, or the part of one tax rate. When the goods and the words came
- * to the same total (`agreed`), only a total that should count before it speaks against it: of two,
- * the later one, unless it is smaller and nothing was taken off between them. What was handed over
- * counts only under a reduction: the printed total stays when a card was charged a tip, or points
- * paid a part.
+ * Whether the receipt's own figures speak against the total read from it, so that nothing says what
+ * it comes to. The rows are added up rather than told by their words, which every shop picks anew:
+ *
+ * - "Total 50, tip 5, 55": a later figure is this one with what stands between them;
+ * - "Total 50, 60, change 10": this one is cash, an earlier figure with the change below it;
+ * - "Total 50, 10, 40": this one is a part, and with its neighbours makes an earlier figure.
+ *
+ * Another row that names a total counts too when it is the larger one with nothing taken off, or
+ * when the goods and the words came to different totals (not `agreed`). What was paid by card or in
+ * cash is no total, unless a discount came first: the printed total stays when a card was charged a
+ * tip, or points paid a part.
  */
 export function isContested(
   text: string,
-  total: number,
+  amount: number,
   agreed: boolean,
   inItsCurrency: (row: string) => boolean,
 ): boolean {
-  const rows = text.split('\n');
-  const first = rows.findIndex(row => namesTotal(row) && amountsOn(row).includes(total));
-  const sure = agreed && !HANDED_OVER.test(rows[first] ?? '');
-  const reducedBetween = between(rows, DISCOUNT);
-  const pointsBetween = between(rows, PAID_PART);
-  return rows.some((row, at) => {
-    const other = totalOn(rows, at);
-    if (other === undefined || other === total || !inItsCurrency(row)) {
+  const total = Math.round(amount * 100);
+  const rows = withFigures(text.split('\n')).map(row => toRow(row, inItsCurrency(row)));
+  const named = rows.findIndex(row => row.named && row.figures.includes(total));
+  const at = named < 0 ? rows.findIndex(row => row.figures.includes(total)) : named;
+  if (at < 0) {
+    return false;
+  }
+  const reduced = standsBetween(rows, row => row.reduces);
+  const points = standsBetween(rows, row => row.points);
+  const figuresBelow = new Set(rows.slice(at + 1).flatMap(row => row.figures));
+  const [next] = rows.slice(at + 1);
+  const changeBelow = new Set(next?.tax ? [] : next?.figures);
+
+  const laterCounts = (row: Row, i: number) => {
+    if (row.paid && (!reduced(at, i) || (rows[at].states && points(at, i)))) {
       return false;
     }
-    const reduced = reducedBetween(first, at);
-    const points = pointsBetween(first, at);
-    if (HANDED_OVER.test(row)) {
-      return first < 0 || (reduced && !points);
+    const steps = stepsBetween(rows, at, i);
+    return (
+      row.figures.some(figure => steps.has(figure - total)) ||
+      (row.states && (!agreed || row.figures[0] > total))
+    );
+  };
+  const earlierCounts = (row: Row, i: number) => {
+    const steps = stepsBetween(rows, i, at);
+    return (
+      (row.states && !agreed) ||
+      row.figures.some(figure =>
+        figure > total
+          ? points(i, at) || (!reduced(i, at) && (row.named || steps.has(figure - total)))
+          : (row.named ? figuresBelow : changeBelow).has(total - figure) &&
+            !steps.has(total - figure),
+      )
+    );
+  };
+  return rows.some((row, i) => {
+    if (i === at || row.saved || row.figures.includes(total)) {
+      return false;
     }
-    const below = at > first;
-    const laterCounts = reduced || (below ? other > total : total > other);
-    return !sure || laterCounts === below;
+    return i > at ? laterCounts(row, i) : earlierCounts(row, i);
   });
 }

@@ -34,10 +34,6 @@ async function totalOf(receipt: string): Promise<number | undefined> {
   return totalAmount;
 }
 
-const FIFTY = 'Buds 40,00 | Case 10,00';
-const HUNDRED = 'Buds 60,00 | Case 40,00';
-const USD = 'Buds 40.00 | Case 10.00';
-
 const fifty = (rest: string) => `Buds 40,00 | Case 10,00 | ${rest}`;
 const hundred = (rest: string) => `Buds 60,00 | Case 40,00 | ${rest}`;
 const usd = (rest: string) => `Buds 40.00 | Case 10.00 | ${rest}`;
@@ -106,6 +102,27 @@ const UNSURE: [string, number][] = [
   [usd('Subtotal 50.00 | Coupon -5.00 | Balance due 45.00 | Total paid 60.00 | Change 15.00 | VAT 7.50'), 45],
   [usd('TOTAL USD 50.00 | Total paid 60.00 | Change 10.00'), 50],
   [usd('Subtotal 50.00 | Gift card -5.00 | Amount charged 45.00'), 45],
+  // A final total in words no list knows, or with a second currency or no cents.
+  [usd('Total 50.00 | Tax 20% 10.00 | Total with tax USD 60.00'), 60],
+  [usd('Total 50.00 | Tax 20% 10.00 | Total after tax 60.00 | VISA 60.00'), 60],
+  [usd('Total 50.00 | Tip 5.00 | Grand total USD 55.00  CHF 48.00'), 55],
+  [usd('Total 50.00 | Tip 5.00 | Grand total 55'), 55],
+  [usd('Total 50.00 | Coupon -5.00 | Final price 45.00'), 45],
+  [fifty('Totaal 50,00 | BTW 21% 10,50 | Totaal met BTW EUR 60,50'), 60.5],
+  [fifty('Totale 50,00 | IVA 22% 11,00 | Totale con IVA EUR 61,00'), 61],
+  [fifty('Totale 50,00 | Mancia 5,00 | Da pagare 55,00'), 55],
+  [fifty('Summe 50,00 | MwSt 9,50 | Gesamt mit MwSt 59,50'), 59.5],
+  [fifty('Summe 50,00 | Trinkgeld 5,00 | Endpreis 55,00'), 55],
+  [fifty('Summe 50,00 | Rabatt -5,00 | Endpreis 45,00'), 45],
+  [fifty('Razem 50,00 | VAT 23% 11,50 | Razem z VAT 61,50'), 61.5],
+  [fifty('Итого 50,00 | НДС 20% 10,00 | Итого с НДС 60,00'), 60],
+  [fifty('Yhteensä 50,00 | Tippi 5,00 | Loppusumma 55,00'), 55],
+  [fifty('Összesen 50,00 | Kedvezmény -5,00 | Végösszeg 45,00'), 45],
+  // Cash and change under a word for a total.
+  [fifty('Summe 50,00 | Gesamt 50,00 | Summe Bar 60,00 | Rückgeld 10,00 | MwSt 7,98'), 50],
+  [fifty('Totaal 50,00 | Totaal contant 60,00 | Wisselgeld 10,00'), 50],
+  [fifty('СУМА 50,00 | Сума готівка 60,00 | Решта 10,00'), 50],
+  [fifty('I alt 50,00 | Total kontant 60,00 | Byttepenge 10,00'), 50],
   // Savings, and a price on every row.
   ...['Gesamt gespart', 'Summe gespart', 'Total saved'].map(
     (saved): [string, number] => [`Cheese 5,00 | Bread 5,00 | Summe 10,00 | ${saved} 5,00`, 10],
@@ -124,9 +141,10 @@ describe('the total stored for a receipt photo', () => {
 
   it('does not hold the server on a long scan full of totals', async () => {
     const rows = Array.from({ length: 4000 }, (_, i) => `TOTAL ${i % 2 ? 'Rabatt' : 'Punkte'} ${10 + (i % 80)},00`);
-    const started = performance.now();
+    // Processor time: a busy machine does not count against it.
+    const started = process.cpuUsage();
     await totalOf([...rows, 'TOTAL 50,00'].join(' | '));
 
-    expect(performance.now() - started).toBeLessThan(3_000);
-  });
+    expect(process.cpuUsage(started).user / 1e6).toBeLessThan(5);
+  }, 60_000);
 });

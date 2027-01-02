@@ -34,7 +34,9 @@ export const PAYMENT_CJK = /クレジット|お預|お釣|現金|支付|找零/u
 /** "Gesamtbetrag inkl. MwSt": the tax is named, but the figure is the whole. */
 export const INCLUDED = word('inkl|incl|einschl');
 /** Points or a gift card that pay a part of the total. */
-export const PAID_PART = word('points|punkt|punten|payback|gift ?card|geschenkkarte|cadeaukaart');
+export const PAID_PART = word(
+  'points|punkt|punten|payback|gift ?card|geschenkkarte|cadeaukaart|presentkort|gavekort|lahjakort|carte cadeau|buono|body(?!\\p{L})|bodovi|бонус|pontok|puan(?!\\p{L})',
+);
 /** "You saved", a count of goods: a figure that is not a price. */
 export const SUMMARY = word(
   'voordeel|you saved|you save|total sav|savings|économie|ersparnis|gespart|risparmi|ahorr|oszczędz|sparat|uštedi|number of items',
