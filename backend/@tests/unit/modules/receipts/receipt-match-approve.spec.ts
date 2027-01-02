@@ -9,7 +9,12 @@ function serviceWith(getMany: () => Promise<unknown[]>) {
     query[name] = vi.fn().mockReturnValue(query);
   }
   query.getMany = vi.fn(getMany);
-  const transactions = { createQueryBuilder: vi.fn().mockReturnValue(query) };
+  const transactions = {
+    createQueryBuilder: vi.fn().mockReturnValue(query),
+    // Who may read the matched rows, and the uploader's membership: none here.
+    find: vi.fn(async () => getMany()),
+    manager: { getRepository: () => ({ findOne: async () => null }) },
+  };
   return { service: new ReceiptMatchService(transactions as never, {} as never), query };
 }
 
@@ -39,28 +44,39 @@ function receipt(): Receipt {
   } as unknown as Receipt;
 }
 
+/** The rows the lookup finds, and what `find` says about who may read them. */
+const privateRow = { ...row, isPrivate: true, ownerMemberId: 'member-2' };
+
 describe('ReceiptMatchService.suggestForApprove', () => {
-  it('asks only for the rows the approving member may read, and stores the match', async () => {
-    const { service, query } = serviceWith(async () => [row]);
+  it('stores the match it works out for the approving member', async () => {
+    const { service } = serviceWith(async () => [row]);
     const approving = receipt();
 
-    const match = await service.suggestForApprove(approving, 'member-1');
+    const { asked, withheld } = await service.suggestForApprove(approving, 'member-1');
 
-    expect(match?.transactionIds).toEqual(['bank-row']);
+    expect(withheld).toBe(false);
+    expect(asked).toBe(approving);
     expect(approving.metadata?.transactionMatch?.transactionIds).toEqual(['bank-row']);
-    expect(query.andWhere).toHaveBeenCalledWith(
-      '(t.is_private = false OR t.owner_member_id = :readableBy)',
-      { readableBy: 'member-1' },
-    );
   });
 
-  it('with no member, asks for no private row at all', async () => {
-    const { service, query } = serviceWith(async () => []);
+  it("offers no row of another member's private ones, and says one could be the purchase", async () => {
+    const { service } = serviceWith(async () => [privateRow]);
+    const approving = receipt();
 
-    expect(await service.suggestForApprove(receipt(), null)).toBeNull();
-    expect(query.andWhere).toHaveBeenCalledWith(expect.stringContaining('is_private = false'), {
-      readableBy: null,
-    });
+    const { withheld } = await service.suggestForApprove(approving, 'member-1');
+
+    expect(withheld).toBe(true);
+    expect(approving.metadata?.transactionMatch).toBeNull();
+  });
+
+  it("keeps a private row the uploader cannot read off the stored receipt", async () => {
+    const { service } = serviceWith(async () => [privateRow]);
+    const approving = receipt();
+
+    const { asked } = await service.suggestForApprove(approving, 'member-2');
+
+    expect(asked.metadata?.transactionMatch?.transactionIds).toEqual(['bank-row']);
+    expect(approving.metadata).toBeNull();
   });
 
   it('lets a failed lookup fail the approve, where suggest only logs it', async () => {
@@ -72,15 +88,5 @@ describe('ReceiptMatchService.suggestForApprove', () => {
     const quiet = receipt();
     expect(await serviceWith(failing).service.suggest(quiet)).toBeNull();
     expect(quiet.metadata?.transactionMatch).toBeNull();
-  });
-
-  it('suggest outside an approve keeps every row in reach', async () => {
-    const { service, query } = serviceWith(async () => [row]);
-
-    await service.suggest(receipt());
-
-    for (const [clause] of query.andWhere.mock.calls) {
-      expect(String(clause)).not.toContain('is_private');
-    }
   });
 });

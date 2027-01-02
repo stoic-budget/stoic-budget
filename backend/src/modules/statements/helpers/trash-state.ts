@@ -1,4 +1,4 @@
-import type { EntityManager } from 'typeorm';
+import type { EntityManager, QueryDeepPartialEntity } from 'typeorm';
 import { Statement } from '../../../entities/statement.entity';
 
 /**
@@ -16,4 +16,24 @@ export async function writeTrashState(
       { id: statement.id, workspaceId: statement.workspaceId },
       { deletedAt: statement.deletedAt },
     );
+}
+
+/**
+ * Stores these columns of a statement and nothing else, for the same reason:
+ * a full save of what an edit read would write back a trash made meanwhile.
+ */
+export async function writeStatementColumns(
+  manager: EntityManager,
+  statement: Statement,
+  columns: Partial<Statement>,
+): Promise<Statement> {
+  // `update()` bumps `updated_at` in the database; the answer shows it too.
+  statement.updatedAt = new Date();
+  await manager
+    .getRepository(Statement)
+    .update(
+      { id: statement.id, workspaceId: statement.workspaceId },
+      columns as QueryDeepPartialEntity<Statement>,
+    );
+  return statement;
 }

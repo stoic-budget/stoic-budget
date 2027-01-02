@@ -257,6 +257,74 @@ describe('Owed to me (e2e)', () => {
     await as(owner, request(server()).delete(`/owed-to-me/transactions/${dinner}`)).expect(200);
   });
 
+  it('leaves out a debt on an expense that counts nowhere, and gives it back with its statement (#2098)', async () => {
+    const dinner = await bookExpense('80', 'ACME Steakhouse', daysAgo(12));
+    await as(owner, request(server()).put(`/owed-to-me/transactions/${dinner}`))
+      .send({ person: 'Guest Four', amount: 40 })
+      .expect(200);
+    const [{ statementId }] = await dataSource.query(
+      'SELECT statement_id AS "statementId" FROM transactions WHERE id = $1',
+      [dinner],
+    );
+    await as(owner, request(server()).post(`/statements/${statementId}/trash`)).expect(200);
+    expect(await personNamed('Guest Four')).toBeUndefined();
+
+    await as(owner, request(server()).post(`/statements/${statementId}/restore`)).expect(201);
+    expect(await personNamed('Guest Four')).toMatchObject({ open: 40 });
+
+    await dataSource.getRepository(Transaction).update(dinner, { isDuplicate: true });
+    expect(await personNamed('Guest Four')).toBeUndefined();
+    await dataSource.getRepository(Transaction).update(dinner, { isDuplicate: false });
+
+    // A statement trashed before its rows were set aside: the trash alone leaves it out.
+    await dataSource.query('UPDATE statements SET deleted_at = now() WHERE id = $1', [statementId]);
+    expect(await personNamed('Guest Four')).toBeUndefined();
+    await dataSource.query('UPDATE statements SET deleted_at = NULL WHERE id = $1', [statementId]);
+    await as(owner, request(server()).delete(`/owed-to-me/transactions/${dinner}`)).expect(200);
+  });
+
+  it('keeps a debt listed while a copy of the expense counts in its place (#2098)', async () => {
+    const dinner = await bookExpense('80', 'ACME Grill', daysAgo(13));
+    const copy = await bookExpense('80', 'ACME Grill Bar', daysAgo(14));
+    await as(owner, request(server()).put(`/owed-to-me/transactions/${dinner}`))
+      .send({ person: 'Guest Five', amount: 40 })
+      .expect(200);
+    const rows = dataSource.getRepository(Transaction);
+    // The marked row set aside, its copy standing in for it (as a trash does).
+    await rows.update(dinner, { isDuplicate: true, duplicateOfId: copy });
+    expect(await personNamed('Guest Five')).toMatchObject({ open: 40 });
+
+    // Nothing counts once the stand-in is a duplicate too.
+    await rows.update(copy, { isDuplicate: true });
+    expect(await personNamed('Guest Five')).toBeUndefined();
+    await as(owner, request(server()).delete(`/owed-to-me/transactions/${dinner}`)).expect(200);
+  });
+
+  it('follows the chain to the copy that counts, and lists a debt marked on both once (#2098)', async () => {
+    const [first, second, third] = [
+      await bookExpense('90', 'ACME Bistro', daysAgo(15)),
+      await bookExpense('90', 'ACME Bistro Two', daysAgo(16)),
+      await bookExpense('90', 'ACME Bistro Three', daysAgo(17)),
+    ];
+    await as(owner, request(server()).put(`/owed-to-me/transactions/${third}`))
+      .send({ person: 'Guest Six', amount: 45 })
+      .expect(200);
+    const rows = dataSource.getRepository(Transaction);
+    // The third points to the set-aside first, which points to the second, which counts.
+    await rows.update(third, { isDuplicate: true, duplicateOfId: first });
+    await rows.update(first, { isDuplicate: true, duplicateOfId: second });
+    expect(await personNamed('Guest Six')).toMatchObject({ open: 45 });
+
+    // The same debt marked again on the row that counts: listed there, not twice.
+    await as(owner, request(server()).put(`/owed-to-me/transactions/${second}`))
+      .send({ person: 'Guest Six', amount: 45 })
+      .expect(200);
+    expect(await personNamed('Guest Six')).toMatchObject({ open: 45 });
+    for (const id of [second, third]) {
+      await as(owner, request(server()).delete(`/owed-to-me/transactions/${id}`)).expect(200);
+    }
+  });
+
   it('is empty for another workspace, which cannot touch the expense either', async () => {
     const lunch = await bookExpense('30', 'ACME Cafe', daysAgo(9));
     await as(owner, request(server()).put(`/owed-to-me/transactions/${lunch}`))

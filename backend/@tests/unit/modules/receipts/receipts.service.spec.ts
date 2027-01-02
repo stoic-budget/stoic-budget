@@ -98,6 +98,8 @@ describe('ReceiptsService', () => {
           andWhere: () => qb,
           getCount: async () => 0,
           getMany: async () => [],
+          // An attach asks whether the row is counted in spending.
+          getExists: async () => true,
         };
         return qb;
       }),

@@ -21,6 +21,7 @@ import { restoreTagSet, touchesTags } from '../../transactions/helpers/tag-set-r
 import type { AuditWriter } from '../../transactions/services/reimbursement-category';
 import type { RollbackResult } from '../interfaces/audit-event.interface';
 import { undoTransactionCreate } from './transaction-create-undo';
+import { undoStatementTrash } from './undo-statement-trash';
 import { rollbackFailed, undoTransactionDelete } from './undo-transaction-delete';
 import { rollbackWorkspaceEntry } from './workspace-rollback';
 
@@ -206,7 +207,8 @@ export class RollbackService {
   }
 
   async rollbackStatement(event: AuditEvent): Promise<RollbackResult> {
-    return this.applyRollback(event, this.statementRepository);
+    const undone = await undoStatementTrash(this.statementRepository.manager, event);
+    return undone ?? this.applyRollback(event, this.statementRepository);
   }
 
   /**

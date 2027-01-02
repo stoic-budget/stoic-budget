@@ -217,8 +217,11 @@ export class StorageFoldersService {
     }
 
     statement.folderId = folder ? folder.id : null;
-    statement.folder = folder;
-    await this.statementRepository.save(statement);
+    // The folder alone: a full save would write back a trash made meanwhile.
+    await this.statementRepository.update(
+      { id: statement.id, workspaceId: statement.workspaceId },
+      { folderId: statement.folderId },
+    );
     return { folderId: statement.folderId };
   }
 

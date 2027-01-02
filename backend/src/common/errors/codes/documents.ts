@@ -172,6 +172,30 @@ export const DOCUMENTS_ERRORS = {
   RECEIPT_TRANSACTION_TAKEN: 'Another receipt is already attached to that transaction',
   RECEIPT_MATCH_REMOVED:
     'The bank transaction this receipt matched was just removed. Approve the receipt again to book it',
+  RECEIPT_ATTACH_TARGET_DUPLICATE:
+    'That transaction is marked as a duplicate and counts nowhere: attach the receipt to the row it duplicates',
+  RECEIPT_ATTACH_TARGET_TRANSFER:
+    'That transaction is a transfer between your own accounts, not a payment a receipt documents',
+  RECEIPT_ATTACH_TARGET_SPLIT_PART:
+    'That transaction is one part of a split: undo the split to attach the receipt to the whole payment',
+  RECEIPT_ATTACH_TARGET_OTHER_DIRECTION:
+    'That transaction goes the other way from the receipt: one is money in, the other money out',
+  RECEIPT_ATTACH_TARGET_PENDING:
+    'That transaction is still pending at the bank and counts nowhere yet: attach the receipt once the bank books it',
+  RECEIPT_ATTACH_TARGET_STATEMENT_READING:
+    'That transaction is on a statement that is still being read and counts nowhere yet: attach the receipt once reading finishes',
+  RECEIPT_ATTACH_TARGET_STATEMENT_FAILED:
+    'That transaction is on a statement that could not be read and counts nowhere',
+  RECEIPT_ATTACH_TARGET_STATEMENT_TRASHED:
+    'That transaction is on a statement in the trash and counts nowhere: restore the statement first',
+  RECEIPT_ATTACH_TARGET_NOT_COUNTED:
+    "That transaction isn't counted in spending, so a receipt can't be attached to it",
+  RECEIPT_SUGGESTION_STALE:
+    "The suggested bank transaction can't take this receipt any more. Open the receipt to pick a bank row or book it as new",
+  RECEIPT_SUGGESTION_PENDING:
+    "The suggested bank transaction isn't booked by the bank yet. Approve this receipt once it is",
+  RECEIPT_SUGGESTION_UNAVAILABLE:
+    "This receipt's suggested match isn't available to you. Open the receipt to pick a bank row or book it as new",
   RECEIPT_ATTACHED_FIGURES_LOCKED:
     'This receipt is attached to a transaction already in your accounts: change its date, amount, currency or type on that transaction',
   RECEIPT_DATE_REQUIRED: 'Set the receipt date before approving it',

@@ -5,11 +5,14 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeftRight, FileText, Tag, Wallet } from '@/app/components/icons';
 import { usePermissions } from '@/app/hooks/usePermissions';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
+import { useLocale } from '@/app/i18n';
 import { useExperimentalMode } from '@/app/lib/experimental-mode';
 import { apiQueryDecoded } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
+import { getCategoryDisplayName } from '@/app/lib/statement-categories';
 import type { Command, CommandGroup } from './command-registry';
 import type { PageCommands } from './page-commands-store';
+import { withShownCategoryNames } from './palette-category-names';
 
 export type SearchResultKind = 'transaction' | 'statement' | 'payable' | 'receivable' | 'category';
 
@@ -106,6 +109,16 @@ export function usePaletteSections(
     placeholderData: keepPreviousData,
   });
 
+  // The server searches stored names; the list lets a category be found by the name shown.
+  const categoriesQuery = useQuery({
+    queryKey: queryKeys.categories(workspaceId),
+    queryFn: ({ signal }) =>
+      apiQueryDecoded({ url: '/categories', signal, contract: 'CategoryList' }),
+    enabled: searching,
+    staleTime: 5 * 60_000,
+  });
+  const { locale } = useLocale();
+
   const recentQuery = useQuery({
     queryKey: queryKeys.searchRecent(workspaceId),
     queryFn: ({ signal }) =>
@@ -132,7 +145,15 @@ export function usePaletteSections(
     }));
 
     // Results go last so a landing debounce never shifts the rows above the cursor.
-    const results = searching ? (searchQuery.data?.results ?? []) : [];
+    const results = searching
+      ? withShownCategoryNames({
+          results: searchQuery.data?.results ?? [],
+          categories: categoriesQuery.data ?? [],
+          needle: query.toLowerCase(),
+          adding: searchQuery.isFetched && !searchQuery.isPlaceholderData,
+          shownName: category => getCategoryDisplayName(category, locale),
+        })
+      : [];
     const recent = needle === '' ? (recentQuery.data?.results ?? []) : [];
     const tail = searching
       ? [{ group: 'results' as const, rows: toResultRows(results) }]
@@ -147,6 +168,11 @@ export function usePaletteSections(
     needle,
     searching,
     searchQuery.data,
+    searchQuery.isFetched,
+    searchQuery.isPlaceholderData,
+    categoriesQuery.data,
+    query,
+    locale,
     recentQuery.data,
   ]);
 

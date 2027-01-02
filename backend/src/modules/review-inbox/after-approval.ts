@@ -23,6 +23,7 @@ export async function afterApproval(
   events: EventEmitter2 | undefined,
   { workspaceId, viewerMemberId }: { workspaceId: string; viewerMemberId: string | null },
   { updated: rows, postedIds }: { updated: Transaction[]; postedIds: string[] },
+  asViewer = new Map<string, Receipt>(),
 ): Promise<HeldRows> {
   const posted = new Set(postedIds);
   const waiting: string[] = [];
@@ -40,7 +41,7 @@ export async function afterApproval(
       const target = await approveScanReceipt(
         receipts.manager,
         workspaceId,
-        receipt,
+        asViewer.get(receipt.id) ?? receipt,
         scanRowId,
         events,
       );
