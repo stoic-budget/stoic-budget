@@ -523,10 +523,7 @@ export class SubscriptionsService {
     const toWorkspace = summaryConverter(this.exchangeRatesService, workspaceCurrency, workspaceId);
     const normalizedMonthlyCosts = await Promise.all(
       active.map(sub =>
-        toWorkspace.convert(
-          this.normalizeToMonthly(Number(sub.amount), sub.frequency),
-          sub.currency,
-        ),
+        toWorkspace.convert(monthlyCost(Number(sub.amount), sub.frequency), sub.currency),
       ),
     );
     const totalMonthlyCost = normalizedMonthlyCosts.reduce((sum, amount) => sum + amount, 0);
@@ -1356,23 +1353,6 @@ export class SubscriptionsService {
   /** Last charge is the latest payment; the next one moves past a payment on or after it. */
   advancePastCharge(subscription: Subscription, chargeDay: string): void {
     advancePastCharge(subscription, chargeDay, []);
-  }
-
-  private normalizeToMonthly(amount: number, frequency: SubscriptionFrequency): number {
-    switch (frequency) {
-      case SubscriptionFrequency.WEEKLY:
-        return amount * 4.33;
-      case SubscriptionFrequency.BIWEEKLY:
-        return (amount * 4.33) / 2;
-      case SubscriptionFrequency.MONTHLY:
-        return amount;
-      case SubscriptionFrequency.QUARTERLY:
-        return amount / 3;
-      case SubscriptionFrequency.SEMIANNUAL:
-        return amount / 6;
-      case SubscriptionFrequency.ANNUAL:
-        return amount / 12;
-    }
   }
 
   /** One step on, back on the billing day after a short month (31 Jan, 28 Feb, 31 Mar). */

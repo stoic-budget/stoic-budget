@@ -1,10 +1,11 @@
-import { normalizeDate, normalizeNumber } from '../../../common/utils/number-normalizer.util';
+import { normalizeNumber } from '../../../common/utils/number-normalizer.util';
 import { extractTablesFromPdf, extractTextFromPdf } from '../../../common/utils/pdf-parser.util';
 import { BankName, FileType } from '../../../entities/statement.entity';
 import {
   mapPdfTableRowsToTransactions,
   pickReconciledTransactions,
 } from '../helpers/pdf-table.helper';
+import { rowDate } from '../helpers/row-date.helper';
 import type { ParsedStatement, ParsedTransaction } from '../interfaces/parsed-statement.interface';
 import { BaseParser } from './base.parser';
 
@@ -173,11 +174,9 @@ export class KaspiParser extends BaseParser {
       // Date (DD.MM.YYYY)
       const dateMatch = line.match(/^(\d{2}\.\d{2}\.\d{4})(?:\s+\d{2}:\d{2}:\d{2})?$/);
       if (dateMatch && !currentTransaction.transactionDate) {
-        const normalizedDate = this.normalizeDate(dateMatch[1]);
-        if (normalizedDate) {
-          currentTransaction.transactionDate = normalizedDate;
-          continue;
-        }
+        // A day its month lacks goes on as a lost row, so the import holds the statement.
+        currentTransaction.transactionDate = rowDate(dateMatch[1]) ?? new Date(Number.NaN);
+        continue;
       }
 
       // Amount
@@ -290,7 +289,7 @@ export class KaspiParser extends BaseParser {
         continue;
       }
 
-      const transactionDate = idxDate >= 0 ? normalizeDate(row[idxDate]) : null;
+      const transactionDate = idxDate >= 0 ? rowDate(row[idxDate]) : null;
       if (!transactionDate) {
         continue;
       }

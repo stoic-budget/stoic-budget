@@ -16,7 +16,7 @@ paths:
 ## 2. Data Protection (PII)
 - **Encryption at Rest**: Sensitive data (bank details, personal names, keys) must be encrypted in the database using high-standard algorithms (AES-256).
 - **Masking**: Display only the last 4 digits of bank accounts or cards in the UI.
-- **Sanitization**: All user inputs must be sanitized using `class-validator` and `DOMPurify` to prevent XSS and SQL injection.
+- **Input validation**: Validate every request input with the contract schemas (`effect.md`); they reject unknown properties. Never render user text as HTML, and pass values to SQL as query parameters.
 
 ## 3. Authorization (RBAC/ABAC)
 - **Fail-Safe Defaults**: Access must be denied by default. Explicitly grant permissions.
