@@ -11,6 +11,9 @@ import { GoalMonthNote } from './GoalMonthNote';
 import { useIsWideSection } from './section-span';
 import { CardEmpty, CardLink, DashboardCard } from './ui';
 
+/** A goal is a tall block: two of them are about as tall as a five-row card beside. */
+const HALF_GOALS = 2;
+
 interface GoalsProgressCardProps {
   /** The month the dashboard is showing, `YYYY-MM`. */
   month: string;
@@ -75,7 +78,7 @@ export function GoalsProgressCard({
               : { display: 'flex', flexDirection: 'column', gap: 2 }
           }
         >
-          {goals.map(goal => (
+          {goals.slice(0, wide ? goals.length : HALF_GOALS).map(goal => (
             <GoalCard
               key={goal.id}
               goal={goal}

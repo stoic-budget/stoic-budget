@@ -10,7 +10,11 @@ import { formatMoney } from '@/app/lib/format-money';
 import { iconComponentFor } from '@/app/lib/icons/icon-component';
 import { iconName } from '@/app/lib/icons/icon-value';
 import { useOverviewMonth } from './overview-month';
+import { useIsWideSection } from './section-span';
 import { CardLink, DashboardCard, ListRow } from './ui';
+
+/** Habits listed when the card shares its row; the rest are on the habits page. */
+const HALF_HABITS = 5;
 
 /**
  * The viewer's habits in the month the Overview shows: what each came to,
@@ -24,6 +28,7 @@ export function HabitsCard(): React.JSX.Element | null {
   const { locale } = useLocale();
   const shown = useOverviewMonth();
   const habits = useHabits(shown?.month ?? null);
+  const wide = useIsWideSection();
   const list = habits.data ?? [];
   if (list.length === 0) {
     return null;
@@ -35,7 +40,7 @@ export function HabitsCard(): React.JSX.Element | null {
       action={<CardLink href="/subscriptions/habits">{t.allHabits}</CardLink>}
     >
       <MissingRatesBanner missing={habitMissingRates(list)} />
-      {list.map(habit => {
+      {list.slice(0, wide ? list.length : HALF_HABITS).map(habit => {
         const Icon = iconComponentFor(iconName(habit.icon) ?? 'tag');
         const money = (amount: number) => formatMoney(amount, habit.currency, locale);
         const since =
