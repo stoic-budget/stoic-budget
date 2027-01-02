@@ -60,7 +60,8 @@ describe('RollbackService', () => {
     expect(transactionRepository.update).not.toHaveBeenCalled();
   });
 
-  it('rolls back statement delete by recreating entity', async () => {
+  // Not a trash entry (no source, no workspace): the snapshot path, not the trash undo.
+  it('rolls back a statement delete that is not a trash by recreating the entity', async () => {
     const event: AuditEvent = {
       id: 'evt-2',
       entityId: 's1',
