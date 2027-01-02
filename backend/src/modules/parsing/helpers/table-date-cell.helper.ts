@@ -10,11 +10,11 @@ const DATE_REGEX = /\d{2}\.\d{2}\.\d{4}(?:\s+\d{2}:\d{2}:\d{2})?/;
 const SHORT_DATE_CELL = /^\d{1,2}\.\d{1,2}\.\d{4}(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?$/;
 
 /**
- * A cell that is an amount and nothing else: "15,00", "-1 000.50 KZT", "15,00 ₸",
- * "€15.00", "(15,00)", "15.00 CR", "15.00-".
+ * A cell that is an amount: no word or "№" before the number, only an ISO code
+ * or "US$" ("US$ 15.00", "KZT 15,00"), and no digits after it, so any currency
+ * word or mark may follow ("15,00 руб.", "15,00 тенге", "15.00 Dr", "15,00*").
  */
-const FIGURE_CELL =
-  /^[-+(]?\s*(?:(?:[A-Z]{3}|[₸€$£₽])\s*)?[-+]?\d[\d\s.,']*\)?\s*(?:[A-Z]{3}|[₸€$£₽]|тг\.?)?\s*(?:-|CR|DR)?$/;
+const FIGURE_CELL = /^(?:US\$|[A-Z]{3}(?=[\s\d+-]))?[^\p{L}№\d.,]*\d[\d\s.,']*[^\d]*$/u;
 const isMoney = (cell: string) =>
   FIGURE_CELL.test(cell.trim()) && !DATE_REGEX.test(cell) && !!normalizeNumber(cell);
 

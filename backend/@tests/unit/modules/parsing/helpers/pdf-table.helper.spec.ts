@@ -107,7 +107,30 @@ describe('pdf-table.helper', () => {
     ]);
   });
 
-  it.each(['15,00 ₸', '€15.00', '15.00 CR', '(15,00)', '15,00 тг', '15.00-'])(
+  it.each([
+    '15,00 ₸',
+    '€15.00',
+    '15.00 CR',
+    '(15,00)',
+    '15,00 тг',
+    '15.00-',
+    '15,00 руб.',
+    '15,00 тенге',
+    '15,00 р.',
+    '15,00 грн',
+    '15,00 ₴',
+    '15,00 сом',
+    '15,00 zł',
+    '15,00 Kč',
+    '15,00 ₪',
+    'US$ 15.00',
+    '15,00 kzt',
+    '15.00 Dr',
+    '15.00 cr',
+    '15,00*',
+    '−15,00',
+    '–15,00',
+  ])(
     'still takes a fee row dated only in its purpose when its amount is "%s"',
     fee => {
       const transactions = mapPdfTableRowsToTransactions([
