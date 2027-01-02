@@ -13,6 +13,7 @@ const INTERNAL_SCOPES = new Set([
   'docs',
   'e2e',
   'lint',
+  'migrations',
   'review',
   'test',
   'tests',
@@ -21,9 +22,11 @@ const INTERNAL_SCOPES = new Set([
 // The app loads the newest entry on every start, so a release stays a short read.
 const SECTION_LIMIT = 10;
 
-const SECTION_ORDER = ['Features', 'Improvements', 'Fixes'];
+const BREAKING = 'Breaking changes';
 
-const SUMMARY_NOUNS = { Features: 'feature', Improvements: 'improvement', Fixes: 'fix' };
+const SECTION_ORDER = [BREAKING, 'Features', 'Improvements', 'Fixes'];
+
+const SUMMARY_NOUNS = { [BREAKING]: 'breaking change', Features: 'feature', Improvements: 'improvement', Fixes: 'fix' };
 
 const conventionalCommitPattern = /^(?<type>[a-z]+)(?:\((?<scope>[^)]+)\))?(?<breaking>!)?: (?<description>.+)$/i;
 
@@ -75,7 +78,8 @@ const parseCommit = commit => {
     return null;
   }
 
-  const section = COMMIT_TYPE_LABELS[match.groups.type.toLowerCase()];
+  // A `!` commit is listed whatever its type: it may take something away.
+  const section = match.groups.breaking ? BREAKING : COMMIT_TYPE_LABELS[match.groups.type.toLowerCase()];
   const scope = match.groups.scope?.trim();
 
   if (!section || INTERNAL_SCOPES.has(scope?.toLowerCase()) || isDocsOnlyCommit(commit)) {
@@ -112,8 +116,10 @@ const buildSummary = groups => {
 const buildMarkdown = groups => {
   const sections = SECTION_ORDER.filter(section => groups[section].length > 0).map(section => {
     const items = groups[section];
-    const list = `## ${section}\n${items.slice(0, SECTION_LIMIT).map(createBullet).join('\n')}`;
-    const more = items.length - SECTION_LIMIT;
+    // Breaking changes are all listed: none may hide behind the count.
+    const limit = section === BREAKING ? items.length : SECTION_LIMIT;
+    const list = `## ${section}\n${items.slice(0, limit).map(createBullet).join('\n')}`;
+    const more = items.length - limit;
     return more > 0 ? `${list}\n\nAnd ${more} more.` : list;
   });
 
@@ -122,7 +128,7 @@ const buildMarkdown = groups => {
 
 /** `commits` come oldest first; each section lists the newest ones. */
 export const buildReleaseNotes = ({ branchName, commits, headSha, releaseDate }) => {
-  const groups = { Features: [], Improvements: [], Fixes: [] };
+  const groups = { [BREAKING]: [], Features: [], Improvements: [], Fixes: [] };
 
   for (const commit of commits.toReversed()) {
     const parsed = parseCommit(commit);

@@ -99,6 +99,23 @@ test('buildReleaseNotes caps a section at the newest ten and counts the rest', (
   assert.equal(lines.at(-1), 'And 3 more.');
 });
 
+test('buildReleaseNotes lists every breaking change first, whatever its type', () => {
+  const entry = buildReleaseNotes({
+    branchName: 'main',
+    commits: [
+      ...Array.from({ length: 11 }, (_, index) => ({ subject: `refactor!: drop ${index + 1}` })),
+      { subject: 'feat: add goals' },
+    ],
+    headSha: 'fedcba9876543210',
+    releaseDate: '2026-04-03T09:30:00.000Z',
+  });
+
+  assert.equal(entry.summary, 'This release includes 11 breaking changes and 1 feature.');
+  assert.match(entry.markdown, /^## Breaking changes\n- Drop 11\n/);
+  assert.equal(entry.markdown.match(/^- Drop/gm).length, 11);
+  assert.doesNotMatch(entry.markdown, /more\./);
+});
+
 test('latestEntry picks the newest entry by date and leaves its commits out', () => {
   const entry = (id, date) => ({ id, date, title: id, markdown: '', commits: [{ sha: id }] });
   const entries = [
