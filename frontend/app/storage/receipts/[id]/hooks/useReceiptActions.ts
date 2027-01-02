@@ -3,6 +3,7 @@
 import { useRouter, useSearchParams } from 'next/navigation';
 import { type RefObject, useState } from 'react';
 import toast from 'react-hot-toast';
+import { refusalText } from '@/app/components/receipts/helpers/refused-by-server';
 import type { EditableReceiptParsedData } from '@/app/components/receipts/receipt-types';
 import { useHeldToasts } from '@/app/components/review/useHeldToasts';
 import { useIntlayer } from '@/app/i18n';
@@ -52,8 +53,10 @@ export function useReceiptActions(
       invalidateDocumentLists();
       router.push(searchParams.get('from') === 'review' ? '/review' : '/statements/submit');
     })()
-      .catch(async () => {
-        toast.error(t.approveFailed.value);
+      // The server's reason when it refused (the row is taken, a transfer, money going the other
+      // way); our own text when no answer came or the server failed.
+      .catch(async error => {
+        toast.error(refusalText(error, t.approveFailed.value));
       })
       .finally(async () => {
         setSaving(false);

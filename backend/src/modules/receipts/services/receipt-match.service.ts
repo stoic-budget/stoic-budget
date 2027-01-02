@@ -1,28 +1,37 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { type Repository } from 'typeorm';
+import type { Repository } from 'typeorm';
+import { onlyFlows } from '../../../common/utils/counted-transactions.util';
 import { appDefaultCurrency, currencyAsScanned } from '../../../common/utils/currency.util';
-import { redactPrivateRows } from '../../../common/utils/transaction-privacy.util';
+import { canReadPrivate } from '../../../common/utils/transaction-privacy.util';
 import { loadCurrency } from '../../../common/utils/workspace-time-zone.util';
-import { Receipt } from '../../../entities/receipt.entity';
+import { Receipt, ReceiptStatus } from '../../../entities/receipt.entity';
 import { Transaction } from '../../../entities/transaction.entity';
 import { Workspace } from '../../../entities/workspace.entity';
+import { WorkspaceMember } from '../../../entities/workspace-member.entity';
 import { isFullyPrepaid, PREPAID_LOOKBACK_DAYS } from '../../e-invoices/einvoice-summary';
+import { receiptAsSeen, unreadableRowIds } from '../helpers/readable-match';
+import { type CandidateRow, suggestionAmong, suggestionWindow } from './receipt-suggestion';
 import {
   type MatchCandidate,
-  matchPrepaidReceipt,
-  matchReceiptOrAmountDue,
-  RECEIPT_MULTI_DATE_WINDOW_DAYS,
+  RECEIPT_SAME_PAYEE_SIMILARITY,
   type ReceiptMatchInput,
   type ReceiptTransactionMatch,
   type ScoredCandidate,
+  sameCurrency,
+  sameDirection,
   scoreCandidatesOrAmountDue,
+  vendorSimilarity,
 } from './receipt-transaction-match';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** The manual picker looks further and loosens the amount: a tip or a fee is what it is for. */
 const PICKER_WINDOW_DAYS = 7;
 const PICKER_LIMIT = 10;
+/** Places kept for rows in another currency: a bank's descriptor may share no word with the receipt. */
+const PICKER_OTHER_CURRENCY = 3;
+
+type StoredMatch = ReceiptTransactionMatch & { computedAt: string };
 
 /**
  * Finds the bank row a parsed receipt documents, so approving the receipt
@@ -56,9 +65,12 @@ export class ReceiptMatchService {
   }
 
   /**
-   * Unlinked, non-duplicate, non-transfer rows of the workspace around the
-   * receipt's date. With a viewer, another member's private rows come as that
-   * viewer sees them — date and amount, no merchant — and are scored that way.
+   * Unlinked, non-transfer rows of the workspace around the receipt's date that
+   * count as money earned or spent once confirmed (`onlyFlows`): no duplicate,
+   * nothing pending at the bank or on a statement still being read, failed or
+   * trashed, no crypto row the person does not count (#1795). With a viewer
+   * (`null` for one who owns no row), another member's private rows are left
+   * out: an approve refuses them, so they are no row to offer.
    */
   private async loadCandidates(
     receipt: Receipt,
@@ -66,16 +78,17 @@ export class ReceiptMatchService {
     windowDays: number,
     viewerMemberId?: string | null,
     strict = false,
-  ): Promise<MatchCandidate[]> {
+  ): Promise<CandidateRow[]> {
     const at = new Date(input.date as string).getTime();
-    const query = this.transactionRepository
-      .createQueryBuilder('t')
-      .leftJoin('t.statement', 's')
-      .where('t.workspaceId = :workspaceId', { workspaceId: receipt.workspaceId })
-      .andWhere('t.isDuplicate = false')
+    const query = onlyFlows(
+      this.transactionRepository
+        .createQueryBuilder('t')
+        .where('t.workspaceId = :workspaceId', { workspaceId: receipt.workspaceId }),
+      't',
+      { includeUnconfirmed: true, includeExcluded: true },
+    )
       .andWhere('t.transferPairId IS NULL')
       .andWhere('t.splitGroupId IS NULL')
-      .andWhere('(t.statementId IS NULL OR s.deletedAt IS NULL)')
       .andWhere('t.transactionDate BETWEEN :since AND :until', {
         since: new Date(at - windowDays * DAY_MS),
         until: new Date(at + windowDays * DAY_MS),
@@ -91,10 +104,11 @@ export class ReceiptMatchService {
         ownStatementId: receipt.statementId,
       });
     }
-    const rows = await query.getMany();
-    if (viewerMemberId !== undefined) {
-      redactPrivateRows(rows, viewerMemberId);
-    }
+    const loaded = await query.getMany();
+    const rows =
+      viewerMemberId === undefined
+        ? loaded
+        : loaded.filter(row => canReadPrivate(row, viewerMemberId));
     // A row with no currency is in the workspace's own, so the picker never shows an empty code.
     // A suggestion is stored on the receipt, so it reads the currency strictly: when the workspace
     // cannot be read the suggestion fails instead of guessing the installation default.
@@ -110,37 +124,76 @@ export class ReceiptMatchService {
       counterpartyName: row.counterpartyName,
       vendorNormalized: row.vendorNormalized,
       transactionType: row.transactionType,
+      isPrivate: row.isPrivate,
+      ownerMemberId: row.ownerMemberId,
     }));
   }
 
-  /** Computes the suggestion and stores it on the receipt's metadata (null when nothing fits). */
+  private async memberOf(receipt: Receipt): Promise<string | null> {
+    const member = await this.transactionRepository.manager.getRepository(WorkspaceMember).findOne({
+      where: { workspaceId: receipt.workspaceId, userId: receipt.userId },
+      select: { id: true },
+    });
+    return member?.id ?? null;
+  }
+
+  /**
+   * Computes the suggestion and stores it on the receipt's metadata (null when
+   * nothing fits). It never names a private row the receipt's uploader cannot
+   * read. When nothing they can read fits but such a row could be the purchase,
+   * only that fact is kept: an approve that names no row must not book it a
+   * second time.
+   */
   async suggest(receipt: Receipt): Promise<ReceiptTransactionMatch | null> {
     const input = this.inputOf(receipt);
     let match: ReceiptTransactionMatch | null = null;
+    let withheld = false;
     if (input) {
       try {
-        const prepaid = isFullyPrepaid(receipt.parsedData ?? {});
-        const candidates = await this.loadCandidates(
+        const rows = await this.loadCandidates(
           receipt,
           input,
-          prepaid ? PREPAID_LOOKBACK_DAYS : RECEIPT_MULTI_DATE_WINDOW_DAYS,
+          suggestionWindow(receipt),
           undefined,
           true,
         );
-        match = prepaid
-          ? matchPrepaidReceipt(input, candidates)
-          : matchReceiptOrAmountDue(input, candidates, receipt.parsedData?.einvoice?.amountDue);
+        const uploader = rows.some(row => row.isPrivate) ? await this.memberOf(receipt) : null;
+        ({ match, withheld } = suggestionAmong(receipt, input, rows, uploader));
       } catch (error) {
         this.logger.warn(
           `Receipt match failed for ${receipt.id}: ${error instanceof Error ? error.message : String(error)}`,
         );
       }
     }
+    const { transactionMatchWithheld: _, ...metadata } = receipt.metadata ?? {};
     receipt.metadata = {
-      ...(receipt.metadata ?? {}),
+      ...metadata,
       transactionMatch: match ? { ...match, computedAt: new Date().toISOString() } : null,
+      ...(withheld ? { transactionMatchWithheld: true } : {}),
     };
     return match;
+  }
+
+  /**
+   * The suggestion `viewerMemberId` may act on: the stored one, or, where it was
+   * withheld from the uploader, worked out again for this viewer: the row's
+   * owner finds it, and is not refused over rows they can read themselves.
+   */
+  async matchFor(
+    receipt: Receipt,
+    viewerMemberId: string | null,
+  ): Promise<{ match: StoredMatch | null; withheld: boolean }> {
+    if (!receipt.metadata?.transactionMatchWithheld) {
+      return { match: receipt.metadata?.transactionMatch ?? null, withheld: false };
+    }
+    const input = this.inputOf(receipt);
+    if (!input) return { match: null, withheld: false };
+    const rows = await this.loadCandidates(receipt, input, suggestionWindow(receipt));
+    const { match, withheld } = suggestionAmong(receipt, input, rows, viewerMemberId);
+    return {
+      match: match ? { ...match, computedAt: new Date().toISOString() } : null,
+      withheld,
+    };
   }
 
   /** Candidates for the manual picker, best first, as `viewerMemberId` may see them. */
@@ -150,7 +203,22 @@ export class ReceiptMatchService {
   ): Promise<Array<ScoredCandidate & { candidate: MatchCandidate }>> {
     const input = this.inputOf(receipt);
     if (!input) return [];
-    const rows = await this.loadCandidates(receipt, input, PICKER_WINDOW_DAYS, viewerMemberId);
+    const daysFrom = (row: MatchCandidate): number =>
+      Math.abs(new Date(row.transactionDate).getTime() - new Date(input.date as string).getTime()) /
+      DAY_MS;
+    // The stored suggestion's rows always come along, even a prepaid invoice's payment weeks
+    // back: the page shows a suggestion only with its rows, and offers the rest otherwise.
+    const own = (await this.matchFor(receipt, viewerMemberId)).match;
+    const suggested = new Set(own?.transactionIds ?? []);
+    const prepaid = isFullyPrepaid(receipt.parsedData ?? {});
+    const rows = (
+      await this.loadCandidates(
+        receipt,
+        input,
+        prepaid ? PREPAID_LOOKBACK_DAYS : PICKER_WINDOW_DAYS,
+        viewerMemberId,
+      )
+    ).filter(row => suggested.has(row.id) || daysFrom(row) <= PICKER_WINDOW_DAYS);
     const scored = scoreCandidatesOrAmountDue(
       input,
       rows,
@@ -158,30 +226,104 @@ export class ReceiptMatchService {
       PICKER_WINDOW_DAYS,
     );
     const seen = new Set(scored.map(entry => entry.candidate.id));
-    // Amount mismatches (a tip, a fee) still deserve a place at the bottom of the list.
+    // Rows the amount does not match still deserve a place below: the bank charged another
+    // currency, or a tip or a fee was added (#1795). The same payee goes first, then the
+    // nearest amount in the receipt's currency (another currency's figure is not comparable),
+    // then the nearest date. A row of the other direction is another payment.
+    const amountGap = (row: MatchCandidate): number =>
+      sameCurrency(input, row) ? Math.abs(row.amount - input.amount) : Number.MAX_VALUE;
     const loose = rows
-      .filter(row => !seen.has(row.id))
+      .filter(row => !seen.has(row.id) && (sameDirection(input, row) || suggested.has(row.id)))
       .map(row => ({
         candidate: row,
         score: 0,
-        daysApart:
-          Math.abs(
-            new Date(row.transactionDate).getTime() - new Date(input.date as string).getTime(),
-          ) / DAY_MS,
-        vendorSimilarity: 0,
+        daysApart: daysFrom(row),
+        vendorSimilarity: vendorSimilarity(input.vendor, row),
       }))
       .sort(
         (a, b) =>
-          Math.abs(a.candidate.amount - input.amount) - Math.abs(b.candidate.amount - input.amount),
+          Number(b.vendorSimilarity >= RECEIPT_SAME_PAYEE_SIMILARITY) -
+            Number(a.vendorSimilarity >= RECEIPT_SAME_PAYEE_SIMILARITY) ||
+          amountGap(a.candidate) - amountGap(b.candidate) ||
+          a.daysApart - b.daysApart,
       );
-    return [...scored, ...loose].slice(0, PICKER_LIMIT);
+    const ranked = [...scored, ...loose];
+    const top = ranked.slice(0, PICKER_LIMIT);
+    // The shop's row in another currency stays in reach even when its descriptor is unlike the
+    // receipt's vendor and nearer amounts fill the list: a few places go to the nearest dates.
+    // Rows in another currency already listed keep their place; rows in the receipt's own
+    // currency make room, from the bottom.
+    const otherCurrency = (entry: ScoredCandidate) => !sameCurrency(input, entry.candidate);
+    const kept = loose
+      .filter(entry => otherCurrency(entry) && !top.includes(entry))
+      .sort((a, b) => a.daysApart - b.daysApart)
+      .slice(0, Math.max(0, PICKER_OTHER_CURRENCY - top.filter(otherCurrency).length));
+    const pinned = new Set([
+      ...ranked.filter(entry => suggested.has(entry.candidate.id)),
+      ...top.filter(otherCurrency),
+      ...kept,
+    ]);
+    const rest = ranked
+      .filter(entry => !pinned.has(entry))
+      .slice(0, Math.max(0, PICKER_LIMIT - pinned.size));
+    return ranked.filter(entry => pinned.has(entry) || rest.includes(entry));
   }
 
-  /** Re-runs the suggestion for one receipt and persists it. */
+  /**
+   * The stored suggestion as `viewerMemberId` may act on it: one naming another
+   * member's private row is no suggestion for them, since an approve refuses
+   * that row (and its id is theirs to keep). They are told only that there is
+   * one they cannot use, so the page does not say no row was matched.
+   */
+  async suggestionFor(
+    receipt: Receipt,
+    viewerMemberId: string | null,
+  ): Promise<{ suggestion: ReceiptTransactionMatch | null; suggestionUnavailable?: true }> {
+    const { match, withheld } = await this.matchFor(receipt, viewerMemberId);
+    if (withheld) return { suggestion: null, suggestionUnavailable: true };
+    if (!match) return { suggestion: null };
+    const hidden = await unreadableRowIds(
+      this.transactionRepository,
+      receipt.workspaceId,
+      match.transactionIds ?? [],
+      viewerMemberId,
+    );
+    return hidden.size > 0
+      ? { suggestion: null, suggestionUnavailable: true }
+      : { suggestion: match };
+  }
+
+  /** The receipt a write answers, as `viewerMemberId` may read it (see `receiptAsSeen`). */
+  seenBy<T extends Receipt>(receipt: T, viewerMemberId: string | null): Promise<T> {
+    return receiptAsSeen(receipt, this.transactionRepository, viewerMemberId);
+  }
+
+  seenAllBy<T extends Receipt>(receipts: T[], viewerMemberId: string | null): Promise<T[]> {
+    return Promise.all(receipts.map(receipt => this.seenBy(receipt, viewerMemberId)));
+  }
+
+  /**
+   * Re-runs the suggestion for one receipt and stores only that: saving the
+   * whole receipt would write back what it read, undoing an edit or an approve
+   * made meanwhile (#1795). An approved receipt keeps the suggestion it had.
+   */
   async refresh(receiptId: string, workspaceId: string): Promise<Receipt | null> {
     const receipt = await this.receiptRepository.findOne({ where: { id: receiptId, workspaceId } });
     if (!receipt) return null;
     await this.suggest(receipt);
-    return this.receiptRepository.save(receipt);
+    const { transactionMatch = null, transactionMatchWithheld } = receipt.metadata ?? {};
+    await this.receiptRepository.query(
+      `UPDATE receipts
+          SET metadata = ((CASE WHEN jsonb_typeof(metadata) = 'object' THEN metadata ELSE '{}'::jsonb END)
+                - 'transactionMatchWithheld') || $1::jsonb
+        WHERE id = $2 AND workspace_id = $3 AND status <> $4 AND deleted_at IS NULL`,
+      [
+        JSON.stringify({ transactionMatch, transactionMatchWithheld }),
+        receiptId,
+        workspaceId,
+        ReceiptStatus.APPROVED,
+      ],
+    );
+    return receipt;
   }
 }

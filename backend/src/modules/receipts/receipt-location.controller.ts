@@ -1,6 +1,6 @@
 import { BadRequestException, Controller, Delete, Patch } from '@nestjs/common';
 import { ApiOperation, ApiResponse } from '@nestjs/swagger';
-import { WorkspaceId } from '../../common/decorators/workspace.decorator';
+import { WorkspaceId, WorkspaceMemberId } from '../../common/decorators/workspace.decorator';
 import { WorkspaceAuth } from '../../common/decorators/workspace-auth.decorator';
 import { SchemaBody } from '../../common/effect/schema-body';
 import { SchemaParams } from '../../common/effect/schema-query';
@@ -12,11 +12,15 @@ import { ReceiptParams, ReceiptRecordUpdate, UpdateReceiptLocationBody } from '.
 import type { User } from '../../entities';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { ReceiptLocationService } from './services/receipt-location.service';
+import { ReceiptMatchService } from './services/receipt-match.service';
 
 /** Where a receipt was bought: a point the user picks, or back to the automatic one. */
 @Controller('receipts')
 export class ReceiptLocationController {
-  constructor(private readonly locationService: ReceiptLocationService) {}
+  constructor(
+    private readonly locationService: ReceiptLocationService,
+    private readonly receiptMatchService: ReceiptMatchService,
+  ) {}
 
   @Patch(':id/location')
   @WorkspaceAuth(Permission.STATEMENT_EDIT)
@@ -32,6 +36,7 @@ export class ReceiptLocationController {
     @WorkspaceId() workspaceId: string,
     @SchemaBody(UpdateReceiptLocationBody) dto: UpdateReceiptLocationBody,
     @CurrentUser() user: User,
+    @WorkspaceMemberId() selfMemberId: string | null,
   ) {
     const receipt = await this.locationService.setManual(
       id,
@@ -42,7 +47,7 @@ export class ReceiptLocationController {
     if (!receipt) {
       throw new BadRequestException(appError('RECEIPT_NOT_FOUND'));
     }
-    return receipt;
+    return this.receiptMatchService.seenBy(receipt, selfMemberId);
   }
 
   @Delete(':id/location')
@@ -57,11 +62,12 @@ export class ReceiptLocationController {
     @SchemaParams(ReceiptParams) { id }: ReceiptParams,
     @WorkspaceId() workspaceId: string,
     @CurrentUser() user: User,
+    @WorkspaceMemberId() selfMemberId: string | null,
   ) {
     const receipt = await this.locationService.resetToAuto(id, workspaceId, user.id);
     if (!receipt) {
       throw new BadRequestException(appError('RECEIPT_NOT_FOUND'));
     }
-    return receipt;
+    return this.receiptMatchService.seenBy(receipt, selfMemberId);
   }
 }
