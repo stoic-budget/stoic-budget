@@ -36,7 +36,8 @@ describe('Picking a category or attaching a file leaves a trash made meanwhile i
   };
   const stored = async (id: string) => {
     const [statement] = await dataSource.query(
-      'SELECT deleted_at AS "deletedAt", category_id AS "categoryId", file_name AS "fileName" FROM statements WHERE id = $1',
+      `SELECT deleted_at AS "deletedAt", category_id AS "categoryId", file_name AS "fileName",
+        parsing_details #>> '{importPreview,attachments}' AS "attachments" FROM statements WHERE id = $1`,
       [id],
     );
     const rows = await dataSource.query('SELECT is_duplicate FROM transactions WHERE statement_id = $1', [id]);
@@ -108,6 +109,7 @@ describe('Picking a category or attaching a file leaves a trash made meanwhile i
       .expect(200);
     expect(spy).toHaveBeenCalled();
 
-    expect(await stored(id)).toMatchObject({ ...inTrash, fileName: 'acme-receipt.csv' });
+    // A manual expense counts its attached file, and the count is stored with it.
+    expect(await stored(id)).toMatchObject({ ...inTrash, fileName: 'acme-receipt.csv', attachments: '1' });
   });
 });

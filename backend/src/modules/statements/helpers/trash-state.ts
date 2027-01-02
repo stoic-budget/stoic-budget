@@ -27,6 +27,8 @@ export async function writeStatementColumns(
   statement: Statement,
   columns: Partial<Statement>,
 ): Promise<Statement> {
+  // `update()` bumps `updated_at` in the database; the answer shows it too.
+  statement.updatedAt = new Date();
   await manager
     .getRepository(Statement)
     .update(
