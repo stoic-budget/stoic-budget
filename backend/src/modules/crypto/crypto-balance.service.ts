@@ -6,10 +6,14 @@ import { todayInZone } from '../../common/utils/workspace-time-zone.util';
 import { addDays } from '../../contracts/money/day';
 import { BalanceAccount, BalanceAccountKind } from '../../entities/balance-account.entity';
 import { BalanceSnapshot } from '../../entities/balance-snapshot.entity';
+import { CryptoWallet } from '../../entities/crypto-wallet.entity';
+import { Transaction } from '../../entities/transaction.entity';
 import { WorkspaceMember } from '../../entities/workspace-member.entity';
 import { BalanceService } from '../balance/balance.service';
 import { CurrencyConverter } from '../exchange-rates/currency-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { deletePromotingCopies } from '../transactions/helpers/promote-copies';
+import { sendBackBeforeDirectDelete } from '../transactions/helpers/rows-deleted-directly';
 import { CryptoHoldingsService } from './crypto-holdings.service';
 
 /** The section of the balance sheet the crypto line lives under. */
@@ -42,14 +46,23 @@ export class CryptoBalanceService {
   /**
    * Deletes a wallet and writes the portfolio without it, so net worth drops at
    * once instead of keeping the last value until something else writes (#694).
+   * Its rows go with it: a receipt approved onto one
+   * goes back to Review first, in the same transaction (#1884).
    */
-  async removeWallet(
-    wallets: { delete(id: string): Promise<unknown> },
-    walletId: string,
-    workspaceId: string,
-    userId: string,
-  ): Promise<void> {
-    await wallets.delete(walletId);
+  async removeWallet(walletId: string, workspaceId: string, userId: string): Promise<void> {
+    await this.accountRepo.manager.transaction(async manager => {
+      const rows = await manager.find(Transaction, {
+        select: { id: true },
+        where: { workspaceId, cryptoWalletId: walletId },
+      });
+      const going = await sendBackBeforeDirectDelete(
+        manager,
+        workspaceId,
+        rows.map(row => row.id),
+      );
+      await deletePromotingCopies(manager.getRepository(Transaction), workspaceId, going);
+      await manager.delete(CryptoWallet, { id: walletId, workspaceId });
+    });
     await this.writePortfolioSnapshot(workspaceId, userId);
   }
 

@@ -87,15 +87,18 @@ describe('ReceiptsService', () => {
 
     transactionRepository = {
       count: vi.fn().mockResolvedValue(0),
-      // assertRowsRemovable: no locked loan interest carried by the rows.
+      // assertRowsRemovable: no locked loan interest carried by the rows. An approve
+      // with no row picked looks for a match (getMany): none here.
       createQueryBuilder: vi.fn(() => {
         const qb = {
           setFindOptions: () => qb,
           innerJoin: () => qb,
-          getCount: async () => 0,
-          // An attach asks whether the row is counted in spending.
+          leftJoin: () => qb,
           where: () => qb,
           andWhere: () => qb,
+          getCount: async () => 0,
+          getMany: async () => [],
+          // An attach asks whether the row is counted in spending.
           getExists: async () => true,
         };
         return qb;

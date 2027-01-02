@@ -360,7 +360,6 @@ describe('Picking the bank row for a receipt (e2e)', () => {
         await transactions().update(bank.id, { statementId: trashed.id });
       },
     ],
-    ['gone', (bank: Transaction) => transactions().delete(bank.id)],
   ] as Array<[string, (bank: Transaction) => Promise<unknown>]>)(
     'refuses an approve naming no row when the stored suggestion is now %s, and books nothing',
     async (_, spoil) => {
@@ -379,6 +378,36 @@ describe('Picking the bank row for a receipt (e2e)', () => {
       expect(receipt.status).toBe('draft');
     },
   );
+
+  it('books the expense when no suggested row exists any more: a deleted row never counts', async () => {
+    const bank = await bankRow();
+    // A total no other row of the workspace is near.
+    const id = await receiptOf(913.17);
+    await storeSuggestion(id, [bank.id]);
+    await transactions().delete(bank.id);
+
+    const approved = await as(request(server()).post(`/receipts/${id}/approve`)).send({}).expect(201);
+
+    expect(approved.body.attached).toBe(false);
+    const receipt = await receiptRows().findOneByOrFail({ id });
+    expect(receipt.status).toBe('approved');
+    expect(receipt.transactionId).not.toBe(bank.id);
+    expect(receipt.createdTransaction).toBe(true);
+  });
+
+  it('refuses when only some suggested rows are gone: the rest would be paid twice', async () => {
+    const first = await bankRow();
+    const second = await bankRow();
+    const id = await receiptOf();
+    await storeSuggestion(id, [first.id, second.id]);
+    await transactions().delete(first.id);
+    const before = await transactions().countBy({ workspaceId: owner.workspaceId });
+
+    const refused = await as(request(server()).post(`/receipts/${id}/approve`)).send({}).expect(409);
+
+    expect(refused.body.error?.code ?? refused.body.code).toBe('RECEIPT_SUGGESTION_STALE');
+    expect(await transactions().countBy({ workspaceId: owner.workspaceId })).toBe(before);
+  });
 
   it('says to wait when the stored suggestion is still pending at the bank, and books nothing', async () => {
     const bank = await bankRow();

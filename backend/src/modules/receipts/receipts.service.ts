@@ -44,7 +44,6 @@ import { TransactionAttachmentsService } from '../transactions/services/transact
 import { TransactionDeleteService } from '../transactions/services/transaction-delete.service';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { bookedRowUpdate } from './booked-row-update';
-import { attachableRow } from './helpers/attachable-row';
 import {
   attachedReceiptEdits,
   attachedRowRead,
@@ -54,7 +53,7 @@ import {
 import { scanTransactionUpdate, updateBookedRow, withLedgerSides } from './helpers/booked-row';
 import { changedFields } from './helpers/changed-fields';
 import { receiptsAsSeen } from './helpers/readable-match';
-import { approveChoice } from './helpers/receipt-for-approve';
+import { approveChoice, lockAttachTarget } from './helpers/receipt-for-approve';
 import { receiptTransactionFields, withFormEdits } from './helpers/receipt-transaction-fields';
 import { findScanTransaction } from './helpers/scan-transaction';
 import { announceReceiptApproval, approvalAnswer } from './receipt-approval-events';
@@ -558,16 +557,7 @@ export class ReceiptsService {
       // `attachTo: null` is the explicit "no, this is a new expense".
       const { asked, attachTo } = await approveChoice(manager, receipt, options, scanTransaction);
       if (attachTo) {
-        const found = await transactions.findOne({ where: { id: attachTo, workspaceId } });
-        // Another member's private row is not found; a row picked by hand the picker never offers is refused.
-        const target = await attachableRow(manager, found, asked, options);
-        const taken = await receipts.findOne({
-          where: { transactionId: attachTo, workspaceId },
-          select: { id: true },
-        });
-        if (taken && taken.id !== receipt.id) {
-          throw new ConflictException(appError('RECEIPT_TRANSACTION_TAKEN'));
-        }
+        const target = await lockAttachTarget(manager, attachTo, asked, options);
         // The bank row is the real payment; the transaction the scan booked
         // would count it twice. Flagged, not deleted, like any duplicate.
         // Flagging the scan row as a duplicate would take it out of a return it

@@ -186,14 +186,46 @@ export class ReceiptMatchService {
     if (!receipt.metadata?.transactionMatchWithheld) {
       return { match: receipt.metadata?.transactionMatch ?? null, withheld: false };
     }
+    return this.matchNow(receipt, viewerMemberId);
+  }
+
+  private async matchNow(
+    receipt: Receipt,
+    viewerMemberId: string | null,
+    strict = false,
+  ): Promise<{ match: StoredMatch | null; withheld: boolean }> {
     const input = this.inputOf(receipt);
     if (!input) return { match: null, withheld: false };
-    const rows = await this.loadCandidates(receipt, input, suggestionWindow(receipt));
+    const window = suggestionWindow(receipt);
+    const rows = await this.loadCandidates(receipt, input, window, undefined, strict);
     const { match, withheld } = suggestionAmong(receipt, input, rows, viewerMemberId);
     return {
       match: match ? { ...match, computedAt: new Date().toISOString() } : null,
       withheld,
     };
+  }
+
+  /**
+   * `suggest` for an approve that has no stored match to go by, inside its
+   * transaction: worked out for the approving member, and a failure is the
+   * approve's, not swallowed (after a failed query the transaction is aborted).
+   * `asked` is the receipt the approve is checked against: the receipt itself,
+   * its match kept for saving, unless the match names a row the uploader cannot
+   * read; then a copy, never to be saved.
+   */
+  async suggestForApprove(
+    receipt: Receipt,
+    viewerMemberId: string | null,
+  ): Promise<{ asked: Receipt; withheld: boolean }> {
+    const { match, withheld } = await this.matchNow(receipt, viewerMemberId, true);
+    const ids = match?.transactionIds ?? [];
+    const uploader = ids.length > 0 ? await this.memberOf(receipt) : null;
+    const transactions = this.transactionRepository;
+    const hidden = await unreadableRowIds(transactions, receipt.workspaceId, ids, uploader);
+    const metadata = { ...receipt.metadata, transactionMatch: match };
+    if (hidden.size > 0) return { asked: { ...receipt, metadata } as Receipt, withheld };
+    receipt.metadata = metadata;
+    return { asked: receipt, withheld };
   }
 
   /** Candidates for the manual picker, best first, as `viewerMemberId` may see them. */

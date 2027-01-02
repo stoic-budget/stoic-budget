@@ -26,9 +26,9 @@ export function writeConvertedStatement(
 ): Promise<{ savedStatement: Statement; savedTransactions: Transaction[]; warnings: string[] }> {
   const { workspaceId, userId, replacedStatementId, statement, drafts, rows } = input;
   return manager.transaction(async tx => {
-    if (replacedStatementId) {
-      await removeConvertedRows(tx, audit, workspaceId, replacedStatementId, userId);
-    }
+    const pointCopiesAt = replacedStatementId
+      ? await removeConvertedRows(tx, audit, workspaceId, replacedStatementId, userId)
+      : null;
     const savedStatement = await tx.getRepository(Statement).save(statement);
     const transactions = tx.getRepository(Transaction);
     for (const draft of drafts) {
@@ -37,6 +37,7 @@ export function writeConvertedStatement(
     // Identical rows import as identical statement lines do: kept, the repeat flagged.
     const warnings = await flagRepeatedRows(transactions, workspaceId, drafts, rows);
     const savedTransactions = await transactions.save(drafts);
+    await pointCopiesAt?.(savedTransactions);
     return { savedStatement, savedTransactions, warnings };
   });
 }

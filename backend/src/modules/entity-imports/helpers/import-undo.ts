@@ -9,8 +9,14 @@ import { Payable } from '../../../entities/payable.entity';
 import { Statement } from '../../../entities/statement.entity';
 import { Subscription } from '../../../entities/subscription.entity';
 import { Transaction } from '../../../entities/transaction.entity';
+import { deletePromotingCopies } from '../../transactions/helpers/promote-copies';
 import { putBackRepaymentsOf } from '../../transactions/helpers/repayments-on-delete';
+import {
+  lockReceiptsForDelete,
+  sendBackBeforeDirectDelete,
+} from '../../transactions/helpers/rows-deleted-directly';
 import { lockDeleteClosure } from '../../transactions/helpers/transaction-delete-links';
+import { dropTransferFees } from '../../transactions/helpers/transfer-fee';
 import type { AuditWriter } from '../../transactions/services/reimbursement-category';
 import { removeImportedHoldings, restoreUpdatedRefs, type UndoneHoldings } from './undo-holdings';
 
@@ -36,26 +42,24 @@ export async function removeImportBatch(
     batch.createdRefs.filter(ref => ref.kind === kind).map(ref => ref.id);
   const statements = byKind('statement');
   if (statements.length) {
-    // Repayments elsewhere linked to these rows go back to their own category before the
-    // foreign key clears the link (#1849), locked as a delete locks them.
     const rows = await manager.getRepository(Transaction).find({
+      select: { id: true, transferPairId: true },
       where: { workspaceId, statementId: In(statements) },
-      select: { id: true },
     });
     const rowIds = rows.map(row => row.id);
+    // Receipts, then the rows and everything linked to them, as a row delete locks them.
+    await lockReceiptsForDelete(manager, workspaceId, rowIds);
     await lockDeleteClosure(manager, workspaceId, rowIds);
+    // Receipts approved onto the rows go back to Review, not "Approved" on nothing.
+    const going = await sendBackBeforeDirectDelete(manager, workspaceId, rowIds);
+    // Repayments elsewhere linked to these rows go back to their own category before the
+    // foreign key clears the link (#1849).
     await putBackRepaymentsOf(manager, audit, workspaceId, rowIds, userId);
     // A leg left behind (a row of another import or statement this batch paired) is no transfer
     // any more. A mirror leg stays paired: the database deletes it with its row.
-    await manager.query(
-      `DELETE FROM transactions
-        WHERE workspace_id = $1
-          AND transfer_fee_of_id IN (SELECT id FROM transactions
-                                      WHERE workspace_id = $1 AND transfer_pair_id IN (
-                                        SELECT transfer_pair_id FROM transactions
-                                         WHERE workspace_id = $1 AND statement_id = ANY($2::uuid[])))`,
-      [workspaceId, statements],
-    );
+    await dropTransferFees(manager, workspaceId, [
+      ...new Set(rows.flatMap(row => (row.transferPairId ? [row.transferPairId] : []))),
+    ]);
     await manager.query(
       `UPDATE transactions SET transfer_pair_id = NULL, transfer_pair_source = NULL
         WHERE workspace_id = $1 AND (statement_id IS NULL OR statement_id <> ALL($2::uuid[]))
@@ -64,7 +68,7 @@ export async function removeImportBatch(
                                     WHERE workspace_id = $1 AND statement_id = ANY($2::uuid[]))`,
       [workspaceId, statements],
     );
-    await manager.getRepository(Transaction).delete({ workspaceId, statementId: In(statements) });
+    await deletePromotingCopies(manager.getRepository(Transaction), workspaceId, going);
     count +=
       (await manager.getRepository(Statement).delete({ workspaceId, id: In(statements) }))
         .affected ?? 0;

@@ -20,6 +20,7 @@ import { Workspace } from '../../../entities/workspace.entity';
 import { restoreTagSet, touchesTags } from '../../transactions/helpers/tag-set-restore';
 import type { AuditWriter } from '../../transactions/services/reimbursement-category';
 import type { RollbackResult } from '../interfaces/audit-event.interface';
+import { undoTransactionCreate } from './transaction-create-undo';
 import { undoStatementTrash } from './undo-statement-trash';
 import { rollbackFailed, undoTransactionDelete } from './undo-transaction-delete';
 import { rollbackWorkspaceEntry } from './workspace-rollback';
@@ -127,10 +128,10 @@ export class RollbackService {
       }
       return { success: true, message: 'Update rolled back', recordedAsEdit: true };
     }
-    if (event.action !== AuditAction.DELETE) {
-      return this.applyRollback(event, this.transactionRepository);
-    }
-    return this.undoTransactionDelete(event, this.transactionRepository.manager, userId);
+    // A created row's undo sends a receipt approved onto it back to Review.
+    return event.action === AuditAction.DELETE
+      ? this.undoTransactionDelete(event, this.transactionRepository.manager, userId)
+      : undoTransactionCreate(this.transactionRepository.manager, event);
   }
 
   /**

@@ -5,6 +5,7 @@ import { BankSyncService } from '../../../../src/modules/bank-sync/bank-sync.ser
 import { BankSyncDedupeService } from '../../../../src/modules/bank-sync/bank-sync-dedupe.service';
 import { BankSyncPendingService } from '../../../../src/modules/bank-sync/bank-sync-pending.service';
 import { BankSyncAuthError } from '../../../../src/modules/bank-sync/bank-sync-provider.interface';
+import { deletePromotingCopies } from '../../../../src/modules/transactions/helpers/promote-copies';
 import {
   accountConfig,
   fakeStore,
@@ -15,6 +16,11 @@ import {
   user,
   workspaceId,
 } from './support';
+
+// Removed rows go through this, so copies of them count again; it runs its own transaction.
+vi.mock('../../../../src/modules/transactions/helpers/promote-copies', () => ({
+  deletePromotingCopies: vi.fn(),
+}));
 
 const connectionConfig = (overrides: Record<string, unknown> = {}) => ({
   provider: 'simplefin',
@@ -52,7 +58,7 @@ interface Harness {
   statements: { create: ReturnType<typeof vi.fn> };
   imported: () => string[];
   /** What the pull wrote to stored rows inside its database transaction. */
-  writes: { update: ReturnType<typeof vi.fn>; delete: ReturnType<typeof vi.fn> };
+  writes: { update: ReturnType<typeof vi.fn>; find: ReturnType<typeof vi.fn> };
   reassess: ReturnType<typeof vi.fn>;
   emit: ReturnType<typeof vi.fn>;
 }
@@ -82,11 +88,14 @@ function harness(options: {
 
   const writes = {
     update: vi.fn(async () => ({ affected: 1 })),
-    delete: vi.fn(async () => ({ affected: 1 })),
+    getRepository: vi.fn(() => ({})),
     // Postgres answers a list: no rows booked from text messages here.
-    query: vi.fn(async () => []),
-    find: vi.fn(async (_entity: unknown, { where }: { where: { fingerprint: { value: string[] } } }) =>
-      options.fingerprintTaken
+    query: vi.fn(async (sql: string) => (sql.startsWith('WITH sent') ? [[], 0] : [])),
+    find: vi.fn(async (_entity: unknown, { where }: { where: { isPending?: boolean; fingerprint: { value: string[] } } }) =>
+      // The rows to remove that are still pending once locked.
+      where.isPending === true
+        ? (options.pendingRows ?? [])
+        : options.fingerprintTaken
         ? [{ id: 'tx-uploaded', fingerprint: where.fingerprint.value[0], documentNumber: null }]
         : [],
     ),
@@ -705,11 +714,13 @@ describe('BankSyncPullService pending rows', () => {
 
     await h.pull.sync(user, workspaceId, 'c1');
 
-    expect(h.writes.delete).toHaveBeenCalledWith(expect.anything(), {
-      id: expect.objectContaining({ _value: ['tx-pending'] }),
-      workspaceId,
-      isPending: true,
+    expect(h.writes.find).toHaveBeenCalledWith(expect.anything(), {
+      select: { id: true },
+      where: { id: expect.objectContaining({ _value: ['tx-pending'] }), workspaceId, isPending: true },
     });
+    expect(deletePromotingCopies).toHaveBeenCalledWith(expect.anything(), workspaceId, [
+      'tx-pending',
+    ]);
   });
 
   it('leaves pending rows of another account of the same connection alone', async () => {

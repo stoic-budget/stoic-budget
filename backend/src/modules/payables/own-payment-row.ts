@@ -3,6 +3,7 @@ import { assertRowsRemovable } from '../../common/utils/tax-lock.util';
 import type { Payable } from '../../entities/payable.entity';
 import { PayablePayment } from '../../entities/payable-payment.entity';
 import { Transaction } from '../../entities/transaction.entity';
+import { sendBackBeforeDirectDelete } from '../transactions/helpers/rows-deleted-directly';
 
 /**
  * What follows a payment's deletion, in the same database transaction: the
@@ -43,6 +44,8 @@ export async function afterPaymentRemoved<T>(
       select: { id: true },
       where: { workspaceId, duplicateOfId: In(ids) },
     });
+    // A receipt approved onto the row goes back to Review (#1884).
+    await sendBackBeforeDirectDelete(manager, workspaceId, ids);
     await rows.delete({ workspaceId, id: In(ids) });
     if (copies.length > 0) {
       await rows.update(

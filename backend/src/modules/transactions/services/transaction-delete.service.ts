@@ -23,6 +23,7 @@ import type { DataDeletedEvent } from '../../notifications/events/notification-e
 import { recountStatementTotals } from '../../statements/helpers/statement-totals';
 import { keepReceiptsOnSplit, sendReceiptsBackToReview } from '../helpers/receipts-on-deleted-rows';
 import { putBackRepaymentsOf } from '../helpers/repayments-on-delete';
+import { lockReceiptsForDelete, lockRows } from '../helpers/rows-deleted-directly';
 import {
   type DeletedRowLinks,
   deleteAndDetach,
@@ -58,7 +59,9 @@ type RemovedRow = { row: Transaction; links: DeletedRowLinks };
  * reverses the orphaned postings. A receipt approved onto a deleted row goes
  * back to Review, to be booked or attached again (#1800), unless the row was a
  * split part and other parts stay: then it moves to one of them. Undo approves
- * a receipt sent back onto the row again, while it still waits in Review.
+ * a receipt sent back onto the row again, while it still waits in Review. A
+ * receipt on a transfer fee the delete drops goes back to Review too (#1884);
+ * undo books the fee again as a new row and does not re-attach that receipt.
  */
 @Injectable()
 export class TransactionDeleteService {
@@ -211,7 +214,16 @@ export class TransactionDeleteService {
     // The same request sent twice queues here, and the second one then finds
     // the rows gone instead of deleting twice. Two deletes touching each
     // other's partners queue too: the whole closure is locked in id order.
+    // The receipts first, as an approve takes them: one approving a receipt on
+    // these rows meanwhile is waited for, not deadlocked, and seen approved.
+    const { rows: going, locked } = await lockReceiptsForDelete(manager, workspaceId, ids);
     const closure = await lockDeleteClosure(manager, workspaceId, ids);
+    // The fees of the pairs and what cascades with the rows, as an approve onto one would.
+    await lockRows(
+      manager,
+      workspaceId,
+      locked.filter(id => !closure.some(row => row.id === id)),
+    );
     const targets = closure.filter(row => ids.includes(row.id));
     if (targets.length !== ids.length) {
       throw new NotFoundException(appError('TRANSACTION_NOT_FOUND'));
@@ -236,6 +248,9 @@ export class TransactionDeleteService {
 
     await keepReceiptsOnSplit(manager, workspaceId, ids, closure, leaveReceiptId);
     const sent = await sendReceiptsBackToReview(manager, workspaceId, ids, leaveReceiptId);
+    // A fee booked off a deleted row whose pair is already gone cascades with it (#1884).
+    const offshoots = going.filter(id => !ids.includes(id));
+    await sendReceiptsBackToReview(manager, workspaceId, offshoots, leaveReceiptId);
     for (const { row, links } of removed) {
       const receipts = sent.filter(receipt => receipt.transactionId === row.id);
       if (receipts.length > 0) links.receipts = receipts;
