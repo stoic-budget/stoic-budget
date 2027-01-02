@@ -27,10 +27,12 @@ import apiClient from '@/app/lib/api';
 import { normalizeAvatarUrl } from '@/app/lib/avatar-url';
 import type { WorkspaceOverview } from '@/app/lib/contracts';
 import { avatarInitial, avatarTone } from '@/app/lib/initial-avatar';
-import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
+import { apiQueryDecoded } from '@/app/lib/query-fn-schema';
 import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
 import { tokens } from '@/lib/theme-tokens';
+import { useInvitationWrites } from './hooks/useInvitationWrites';
 import { useMemberWrites } from './hooks/useMemberWrites';
+import { getApiMessage } from './member-error-message';
 import { WorkspaceMembersSkeleton } from './WorkspaceMembersSkeleton';
 import {
   filterAndSortMembers,
@@ -86,14 +88,6 @@ const readMemberPermissions = (member: {
 
 const isWorkspaceRole = (role: string): role is WorkspaceRole =>
   (ALL_ROLES as string[]).includes(role);
-
-const getApiMessage = (err: unknown, fallback: string) => {
-  if (!err || typeof err !== 'object') {
-    return fallback;
-  }
-  const response = (err as { response?: { data?: { message?: string } } }).response;
-  return response?.data?.message ?? fallback;
-};
 
 const formatDate = (value: string | null | undefined, fallback: string) => {
   if (!value) {
@@ -167,6 +161,7 @@ export default function WorkspaceMembersView() {
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [showInviteForm, setShowInviteForm] = useState(false);
   const memberWrites = useMemberWrites(overview?.workspace.id);
+  const invitationWrites = useInvitationWrites(overview?.workspace.id);
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState<InviteRole>('member');
   const [inviteLoading, setInviteLoading] = useState(false);
@@ -286,14 +281,13 @@ export default function WorkspaceMembersView() {
     setInviteLoading(true);
 
     await (async () => {
-      await apiClient.post(`/workspaces/${overview.workspace.id}/invitations`, {
+      await invitationWrites.invite({
         email: inviteEmail,
         role: inviteRole,
         permissions: inviteRole === 'member' ? invitePermissions : undefined,
-      } satisfies ContractInput<'InviteMemberBody'>);
+      });
 
       setInviteEmail('');
-      toast.success(t.toasts.inviteSent.value);
       await loadOverview();
     })()
       .catch(async err => {
@@ -401,14 +395,13 @@ export default function WorkspaceMembersView() {
     setResendingInvitationId(invite.id);
 
     await (async () => {
-      await apiClient.post(`/workspaces/${overview.workspace.id}/invitations`, {
+      await invitationWrites.invite({
         email: invite.email,
         // Ownership moves only by transfer; an owner-role invitation from before
         // that rule goes out again as admin.
         role: invite.role === 'owner' ? 'admin' : invite.role,
         permissions: invite.role === 'member' ? (invite.permissions ?? undefined) : undefined,
-      } satisfies ContractInput<'InviteMemberBody'>);
-      toast.success(t.toasts.inviteResent.value);
+      });
       await loadOverview();
     })()
       .catch(async err => {

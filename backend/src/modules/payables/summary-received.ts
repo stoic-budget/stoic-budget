@@ -1,5 +1,7 @@
 import type { Repository } from 'typeorm';
+import { PayableStatus } from '../../entities/payable.entity';
 import type { PayablePayment } from '../../entities/payable-payment.entity';
+import { invoiceOwedBack } from './payable-credits';
 import { roundFor } from './payable-money';
 import { parsePayableDate } from './payable-query.util';
 import type { summaryRates } from './summary-rates';
@@ -61,26 +63,38 @@ export async function receivedInWorkspace(
 }
 
 /**
- * The summary's Paid card and its "not in an account yet", bill by bill. The part not in an
- * account is converted at the same rate as what the bill brought in: never larger than it.
+ * The summary's Paid card, its "not in an account yet" and what came in past what the bills
+ * now ask for (on receivables, owed back to clients), bill by bill. Each part is converted at
+ * the same rate as what the bill brought in: never larger than it.
  */
 export async function receivedTotals(
   rates: ReturnType<typeof summaryRates>,
   payments: Pick<Repository<PayablePayment>, 'find'>,
-  unbookedPayments: Pick<UnbookedPaymentsService, 'unbookedByPayable'> | undefined,
+  unbookedPayments:
+    | (Pick<UnbookedPaymentsService, 'unbookedByPayable'> &
+        Partial<Pick<UnbookedPaymentsService, 'manager'>>)
+    | undefined,
   workspaceId: string,
 ) {
-  const [unbooked, byPayable] = await Promise.all([
+  const [unbooked, byPayable, invoiceOwed] = await Promise.all([
     unbookedPayments?.unbookedByPayable(workspaceId) ?? new Map<string, number>(),
     paymentsByPayable(payments, workspaceId),
+    unbookedPayments?.manager
+      ? invoiceOwedBack(unbookedPayments.manager, workspaceId)
+      : new Map<string, number>(),
   ]);
   const paidTotal = rates.sum();
   const unbookedTotal = rates.sum();
+  const overpaidTotal = rates.sum();
   let paidTotalCount = 0;
   let unbookedCount = 0;
   return {
     async add(
-      bill: Parameters<typeof receivedInWorkspace>[1] & { id: string },
+      bill: Parameters<typeof receivedInWorkspace>[1] & {
+        id: string;
+        amount: number | string;
+        status: PayableStatus;
+      },
       received: number,
     ): Promise<void> {
       const inWorkspace = await receivedInWorkspace(
@@ -96,12 +110,23 @@ export async function receivedTotals(
         unbookedTotal.add(inWorkspace === null ? null : (inWorkspace * notBooked) / received);
         unbookedCount += 1;
       }
+      // Only a bill paid in full owes anything back: a part-paid one still asks for money. An
+      // invoiced receivable owes back what its invoice page says (an edit to the receivable
+      // promises nothing back by itself); any other bill lowered after its payments, the rest.
+      const overpaid =
+        bill.status === PayableStatus.PAID
+          ? (invoiceOwed.get(bill.id) ?? roundFor(bill, received - Number(bill.amount)))
+          : 0;
+      if (overpaid > 0) {
+        overpaidTotal.add(inWorkspace === null ? null : (inWorkspace * overpaid) / received);
+      }
     },
     value: () => ({
       paidTotal: paidTotal.value(),
       paidTotalCount,
       unbookedTotal: unbookedTotal.value(),
       unbookedCount,
+      overpaidTotal: overpaidTotal.value(),
     }),
   };
 }

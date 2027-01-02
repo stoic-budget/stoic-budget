@@ -5,6 +5,7 @@ import type { Transaction } from '../../entities/transaction.entity';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import type { PayPeriodService } from '../pay-period/pay-period.service';
 import { categoryFamily } from '../reports/budget-variance.util';
+import { measuredFromFigure } from './budget-alert-figures';
 import {
   alertCurrentPeriod,
   alertPastPeriods,
@@ -15,6 +16,7 @@ import { type HistoryRequest, measurePeriods, type PeriodFigure } from './budget
 import {
   clampToWindow,
   computePeriodRange,
+  createdDay,
   localDay,
   parseDateOnly,
   previousPeriods,
@@ -69,11 +71,12 @@ export async function alertForPostedRows(
       .map(row => parseDateOnly(row.transactionDate));
     if (days.length === 0) continue;
     const current = range(budget, now);
+    const created = await createdDay(deps.budgets, budget, new Date(0));
     const past = new Map<string, Range>();
     for (const day of days) {
       const period = range(budget, day);
       // Nobody planned against a budget that did not exist yet.
-      const existed = !budget.createdAt || dayAfter(period.end) > new Date(budget.createdAt);
+      const existed = dayAfter(period.end) > created;
       if (period.end < current.start && existed && clampToWindow(period, budget)) {
         past.set(localDay(period.start), period);
       }
@@ -88,7 +91,7 @@ export async function alertForPostedRows(
         ? budget.startsOn
           ? parseDateOnly(budget.startsOn)
           : budget.createdAt
-            ? new Date(budget.createdAt)
+            ? created
             : earliest
         : earliest;
     const periods = previousPeriods(
@@ -108,16 +111,13 @@ export async function alertForPostedRows(
     for (const figure of figures.get(budget.id) ?? []) {
       byStart.set(localDay(range(budget, figure.start).start), figure);
     }
-    const measured = (figure: PeriodFigure) => ({
-      spentAmount: figure.spent,
-      percentUsed: figure.percentUsed,
-    });
     const currentFigure = byStart.get(localDay(current.start));
-    if (currentFigure) await alertCurrentPeriod(deps, budget, measured(currentFigure), current);
+    if (currentFigure)
+      await alertCurrentPeriod(deps, budget, measuredFromFigure(currentFigure), current);
     const over: MeasuredPeriod[] = [];
     for (const [start, period] of past) {
       const figure = byStart.get(start);
-      if (figure) over.push({ period, measured: measured(figure) });
+      if (figure) over.push({ period, measured: measuredFromFigure(figure) });
     }
     await alertPastPeriods(deps, budget, over);
   }

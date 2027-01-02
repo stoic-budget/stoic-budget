@@ -64,6 +64,7 @@ import {
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { rateOrNull } from '../exchange-rates/rate-lookup';
 import { PayPeriodService } from '../pay-period/pay-period.service';
+import { filteredPayables } from '../payables/payable-query.util';
 import {
   pendingReceiptsQuery,
   QUEUE_DATE_COLUMN,
@@ -71,8 +72,7 @@ import {
   uncategorizedRowsQuery,
   unconfirmedRowsQuery,
 } from '../review-inbox/review-queue.queries';
-import { type RecentAccountRow, recentAccountLabel } from './bank-display-names';
-import { recentRowHrefs } from './bill-hrefs';
+import { readableRowSql, recentRowHrefs } from './bill-hrefs';
 import { loanBills, type SpendableShare } from './card-loan-bills';
 import { addWithinLimit, bucketCashFlow, monthlyFlow, withheldBuckets } from './cash-flow-buckets';
 import { commitmentAmount } from './commitment-amount';
@@ -93,8 +93,10 @@ import {
   getWindowBounds,
   parseMonthWindow,
 } from './dashboard-window.util';
+import { dataPresence } from './data-presence';
 import { heldTotalIn } from './held-total';
 import { OPEN_BILL_SQL, OWED_COLUMNS, openBillParams } from './owed-bills';
+import { RECENT_ROW_KIND_SQL, type RecentListedRow, recentRowSources } from './recent-row-source';
 import { foldFlowRows, snapshotFlowColumns } from './snapshot-flows';
 import { OTHER_CATEGORY_COLOR } from './top-categories';
 import { topCategories, topMerchants } from './top-lists';
@@ -463,14 +465,12 @@ export class DashboardService {
       });
     }
 
-    const overduePayments = await this.payableRepo.count({
-      where: {
-        workspaceId,
-        status: PayableStatus.OVERDUE,
-        deletedAt: IsNull(),
-        ...this.inWindow('dueDate', window),
-      },
-    });
+    // The bills the Overdue list it links to shows: past their day, part paid ones too (#1753).
+    const overduePayments = await this.withinWindow(
+      await filteredPayables(this.payableRepo, workspaceId, { status: 'overdue' }),
+      'payable.dueDate',
+      window,
+    ).getCount();
 
     if (overduePayments > 0) {
       actions.push({
@@ -703,33 +703,29 @@ export class DashboardService {
       .addSelect('s.accountNumber', 'accountNumber')
       .addSelect('COALESCE(tw.name, sw.name)', 'walletName')
       .addSelect('s.id', 'statementId')
+      .addSelect(RECENT_ROW_KIND_SQL, 'rowKind')
+      .addSelect('t.splitGroupId', 'splitGroupId')
       .addSelect('s.status', 'statementStatus')
       .addSelect('s.parsingDetails', 'parsingDetails')
+      .addSelect(readableRowSql('t'), 'readable')
       .orderBy('t.transactionDate', 'DESC')
       .addOrderBy('t.createdAt', 'DESC')
       .limit(RECENT_TRANSACTIONS_LIMIT)
       .setParameter(PRIVACY_VIEWER_PARAM, viewerMemberId)
       .getRawMany<
         {
-          id: string;
           description: string;
           moved: string;
           transactionType: TransactionType;
           currency: string;
           date: string;
-          categoryId: string | null;
-          categoryName: string | null;
-          categoryColor: string | null;
-          categoryIcon: string | null;
-          statementId: string | null;
-          statementStatus: Statement['status'];
-          parsingDetails: Statement['parsingDetails'];
-        } & RecentAccountRow
+        } & RecentListedRow
       >();
 
     // A transaction has no page of its own: a click opens its document, or for
     // one entered by hand the bill it settled; with neither it gets no link.
     const hrefOf = await recentRowHrefs(this.receiptRepo, this.payableRepo, workspaceId, rows);
+    const sourceOf = await recentRowSources(this.receiptRepo, workspaceId, rows);
     const days = rows.map(row => ({ currency: row.currency, day: row.date }));
     const convert = await this.dayConverter(targetCurrency, days, workspaceId);
 
@@ -748,7 +744,7 @@ export class DashboardService {
           amount,
           currency: targetCurrency,
           date: row.date,
-          account: recentAccountLabel(row),
+          ...sourceOf(row),
           categoryId: row.categoryId,
           categoryName: row.categoryName,
           categoryColor: row.categoryColor || OTHER_CATEGORY_COLOR,
@@ -776,7 +772,8 @@ export class DashboardService {
   /**
    * With a `window`, every queue is limited to items dated inside it (statements by upload,
    * transactions by date, receipts by receipt date); without one the totals are live and
-   * all-time. `lastUploadDate` is always all-time — it drives the "never uploaded" empty state.
+   * all-time. `lastUploadDate` and `hasData` are always all-time: the empty state is only for
+   * a workspace with nothing in it (see `dataPresence`).
    */
   private async getDataHealth(
     workspaceId: string,
@@ -789,7 +786,7 @@ export class DashboardService {
       statementsPendingSubmit,
       receiptsPendingReview,
       parsingWarnings,
-      latestStatement,
+      presence,
       unapprovedCash,
     ] = await Promise.all([
       this.getUncategorizedCount(workspaceId, window),
@@ -823,14 +820,8 @@ export class DashboardService {
       // Parsing warnings of every month: a warning stays until it is dealt with,
       // and the dashboard's link opens all of them (`?has=warnings`).
       this.createParsingWarningsQuery(workspaceId).getCount(),
-      // latest statement upload date
-      this.statementRepo.findOne({
-        where: { workspaceId, deletedAt: IsNull() },
-        order: { createdAt: 'DESC' },
-        select: {
-          createdAt: true,
-        },
-      }),
+      // latest statement upload date, and whether the workspace has anything at all
+      dataPresence(this.statementRepo, workspaceId),
       // money in rows nobody has confirmed yet
       this.getUnconfirmedCash(workspaceId, window),
     ]);
@@ -842,7 +833,7 @@ export class DashboardService {
       statementsPendingSubmit,
       receiptsPendingReview,
       unapprovedCash,
-      lastUploadDate: latestStatement?.createdAt?.toISOString() ?? null,
+      ...presence,
       parsingWarnings,
     };
   }

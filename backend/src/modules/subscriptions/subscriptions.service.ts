@@ -16,7 +16,7 @@ import { currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { roundToScale } from '../../common/utils/money.util';
 import { rankKnown } from '../../common/utils/rank.util';
 import { canReadPrivate, redactPrivateRows } from '../../common/utils/transaction-privacy.util';
-import { clockDate } from '../../common/utils/workspace-clock.util';
+import { clockDate, clockToday } from '../../common/utils/workspace-clock.util';
 import type {
   CreateSubscriptionBody,
   LinkSubscriptionChargeBody,
@@ -31,7 +31,6 @@ import type {
   SubscriptionSummary,
   UpdateSubscriptionBody,
 } from '../../contracts';
-import { formatDay } from '../../contracts/money/day';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
 import { Budget } from '../../entities/budget.entity';
 import { Category } from '../../entities/category.entity';
@@ -93,6 +92,7 @@ import { toChargeRow, toDay } from './subscription-charge-row';
 import { rememberDismissedVendors } from './subscription-dismissals';
 import { dueRows } from './subscription-due-rows';
 import {
+  chargeToSaveFor,
   describePriceChange,
   findDuplicateGroups,
   monthlyCost,
@@ -105,6 +105,7 @@ import {
 import { forgetPayeeRule, NOT_REJECTED_FOR_SUBSCRIPTION, rejectedRows } from './subscription-links';
 import { chargeDayReached, chargingSoon } from './subscription-sweep';
 import { ownCurrency, summaryConverter } from './summary-currency';
+import { upcomingChargesParam } from './upcoming-charges-param';
 
 const DEFAULT_CALENDAR_MONTHS = 6;
 /** How far back a bank row can still be picked as a payment. */
@@ -522,10 +523,7 @@ export class SubscriptionsService {
     const toWorkspace = summaryConverter(this.exchangeRatesService, workspaceCurrency, workspaceId);
     const normalizedMonthlyCosts = await Promise.all(
       active.map(sub =>
-        toWorkspace.convert(
-          this.normalizeToMonthly(Number(sub.amount), sub.frequency),
-          sub.currency,
-        ),
+        toWorkspace.convert(monthlyCost(Number(sub.amount), sub.frequency), sub.currency),
       ),
     );
     const totalMonthlyCost = normalizedMonthlyCosts.reduce((sum, amount) => sum + amount, 0);
@@ -836,7 +834,9 @@ export class SubscriptionsService {
       throw new BadRequestException(appError('SUBSCRIPTION_SINKING_FUND_CADENCE'));
     }
     const clock = await this.setAsideClock(workspaceId, [subscription]);
-    const setAside = monthlySetAside(subscription, clock);
+    // On its charge day a charge is due now: the goal saves for the one after it (#2104).
+    const target = chargeToSaveFor(subscription, clock.now);
+    const setAside = monthlySetAside({ ...subscription, nextChargeDate: target as never }, clock);
     if (subscription.sinkingGoalId) {
       return { goalId: subscription.sinkingGoalId, monthlySetAside: setAside, created: false };
     }
@@ -847,9 +847,7 @@ export class SubscriptionsService {
       name: `${subscription.vendorName} · ${subscription.frequency}`,
       targetAmount: Number(subscription.amount),
       currency: subscription.currency,
-      targetDate: subscription.nextChargeDate
-        ? formatDay(new Date(subscription.nextChargeDate))
-        : undefined,
+      targetDate: target ?? undefined,
     });
     subscription.sinkingGoalId = goal.id;
     await this.subscriptionRepository.save(subscription);
@@ -930,12 +928,7 @@ export class SubscriptionsService {
         category: NotificationCategory.WORKSPACE_ACTIVITY,
         severity: NotificationSeverity.INFO,
         messageKey: subs.length === 1 ? 'subscription.upcoming.one' : 'subscription.upcoming',
-        messageParams: {
-          charges: {
-            kind: 'charges',
-            items: charges.map(c => ({ name: c.vendor, amount: c.amount, currency: c.currency })),
-          },
-        },
+        messageParams: { charges: upcomingChargesParam(charges) },
         entityType: 'subscription',
         entityId: subs[0].id,
         meta: { subscriptions: charges },
@@ -951,7 +944,8 @@ export class SubscriptionsService {
     );
   }
 
-  @Cron(CronExpression.EVERY_DAY_AT_6AM)
+  // Hourly, so a charge day that ends at any zone's midnight moves within the hour, not at 06:00 server time.
+  @Cron(CronExpression.EVERY_HOUR)
   async updatePastDueNextDates(): Promise<void> {
     // A past version keeps the charge dates it was copied with.
     const pastDue = await chargeDayReached(this.subscriptionRepository);
@@ -961,8 +955,8 @@ export class SubscriptionsService {
       pastDue,
       this.subscriptionRepository,
       this.chargeRepository,
-      // Only the stop for a long catch-up: which subscriptions are due was decided by their workspace's day.
-      new Date(),
+      // A long catch-up stops at the first charge not over on the workspace's day, today's included.
+      subscription => clockToday(this.subscriptionRepository, subscription.workspaceId),
       this.logger,
     );
   }
@@ -1359,23 +1353,6 @@ export class SubscriptionsService {
   /** Last charge is the latest payment; the next one moves past a payment on or after it. */
   advancePastCharge(subscription: Subscription, chargeDay: string): void {
     advancePastCharge(subscription, chargeDay, []);
-  }
-
-  private normalizeToMonthly(amount: number, frequency: SubscriptionFrequency): number {
-    switch (frequency) {
-      case SubscriptionFrequency.WEEKLY:
-        return amount * 4.33;
-      case SubscriptionFrequency.BIWEEKLY:
-        return (amount * 4.33) / 2;
-      case SubscriptionFrequency.MONTHLY:
-        return amount;
-      case SubscriptionFrequency.QUARTERLY:
-        return amount / 3;
-      case SubscriptionFrequency.SEMIANNUAL:
-        return amount / 6;
-      case SubscriptionFrequency.ANNUAL:
-        return amount / 12;
-    }
   }
 
   /** One step on, back on the billing day after a short month (31 Jan, 28 Feb, 31 Mar). */

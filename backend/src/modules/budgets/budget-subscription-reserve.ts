@@ -52,9 +52,9 @@ export async function reserveSubscriptions(
     reserve.items.push({
       subscriptionId: subscription.id,
       vendorName: subscription.vendorName,
-      amount: amount === null ? null : roundToScale(amount),
+      amount: amount === null ? null : roundToScale(amount, budget.currency),
     });
   }
-  reserve.amount = missing.length > 0 ? null : roundToScale(total);
+  reserve.amount = missing.length > 0 ? null : roundToScale(total, budget.currency);
   return { reserve, missing };
 }

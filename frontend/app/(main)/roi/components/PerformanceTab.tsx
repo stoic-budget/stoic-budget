@@ -1,13 +1,13 @@
 'use client';
 
-import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Skeleton from '@mui/material/Skeleton';
+import Typography from '@mui/material/Typography';
 import Link from 'next/link';
 import { LazyReturnsArea } from '@/app/components/charts/lazy-charts';
-import { DashboardCard, KpiCard } from '@/app/components/dashboard/ui';
 import { EmptyState } from '@/app/components/ui/EmptyState';
+import { NoticeLine } from '@/app/components/ui/notice-line';
 import { TextTabs } from '@/app/components/ui/text-tabs';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
@@ -22,13 +22,8 @@ import {
   rangeLabel,
 } from '../returns-display';
 import { ReturnsFlags } from './ReturnsFlags';
+import { Figures, ReturnFigure, Section } from './ReturnsLayout';
 import { SourcesTable } from './SourcesTable';
-
-const KPI_GRID_SX = {
-  display: 'grid',
-  gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', lg: 'repeat(4, 1fr)' },
-  gap: 1.5,
-} as const;
 
 /** An annual rate is only stated for a window that is at least a year long. */
 const YEAR_DAYS = 365;
@@ -44,7 +39,7 @@ export function PerformanceTab({ range, onRangeChange }: PerformanceTabProps) {
   const { data, isPending, isError } = useReturns(range);
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
       {!(data && onlyCrypto(data)) && (
         <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
           <TextTabs<ReturnsRange>
@@ -59,7 +54,7 @@ export function PerformanceTab({ range, onRangeChange }: PerformanceTabProps) {
         </Box>
       )}
 
-      {isError && <Alert severity="error">{t.loadError}</Alert>}
+      {isError && <NoticeLine tone="error">{t.loadError}</NoticeLine>}
       {isPending && <PerformanceSkeleton />}
       {data && <PerformanceBody data={data} />}
     </Box>
@@ -73,20 +68,20 @@ function PerformanceSkeleton() {
   const caption = <Skeleton variant="text" width={140} />;
   return (
     <>
-      <Box sx={KPI_GRID_SX}>
-        <KpiCard label={t.netInvested.value} value={bar} caption={caption} />
-        <KpiCard label={t.valueNow.value} value={bar} />
-        <KpiCard label={t.gainPeriod.value} value={bar} />
-        <KpiCard label={t.returnLabel.value} value={bar} caption={caption} />
-      </Box>
-      <DashboardCard title={t.chartTitle}>
+      <Figures>
+        <ReturnFigure label={t.netInvested.value} value={bar} caption={caption} />
+        <ReturnFigure label={t.valueNow.value} value={bar} />
+        <ReturnFigure label={t.gainPeriod.value} value={bar} />
+        <ReturnFigure label={t.returnLabel.value} value={bar} caption={caption} />
+      </Figures>
+      <Section title={t.chartTitle}>
         <div className="seneca-chart__box">
           <Skeleton variant="rounded" height="100%" />
         </div>
-      </DashboardCard>
-      <DashboardCard title={t.sourcesTitle}>
+      </Section>
+      <Section title={t.sourcesTitle}>
         <SourcesTable sources={null} formatMoney={String} sourceName={() => ''} />
-      </DashboardCard>
+      </Section>
     </>
   );
 }
@@ -117,30 +112,31 @@ function PerformanceBody({ data }: { data: ReturnsData }) {
     return <EmptyState illustration="net-worth" description={t.empty} action={openHoldings} />;
   }
 
+  // What the figures stand on reads as footnotes, under the accounts it is about.
   const breakdown = (
     <>
+      <Section title={t.sourcesTitle}>
+        <SourcesTable sources={data.sources} formatMoney={money} sourceName={sourceName} />
+      </Section>
+
       <ReturnsFlags
         flags={data.flags}
         missing={data.missing}
         sources={data.sources}
         sourceName={sourceName}
       />
-
-      <DashboardCard title={t.sourcesTitle}>
-        <SourcesTable sources={data.sources} formatMoney={money} sourceName={sourceName} />
-      </DashboardCard>
     </>
   );
 
   if (nothingCounted(data)) {
     return (
       <>
-        <EmptyState
-          compact
-          illustration="net-worth"
-          description={t.nothingCounted}
-          action={openHoldings}
-        />
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 2 }}>
+          <Typography sx={{ maxWidth: 640, color: 'var(--text-muted)' }}>
+            {t.nothingCounted}
+          </Typography>
+          {openHoldings}
+        </Box>
         {breakdown}
       </>
     );
@@ -148,6 +144,8 @@ function PerformanceBody({ data }: { data: ReturnsData }) {
 
   const { summary } = data;
   const positive = (summary.gain ?? 0) >= 0;
+  // A zero, like a missing figure, is neither up nor down.
+  const tone = (value: number | null) => (!value ? 'neutral' : positive ? 'positive' : 'negative');
   const annual =
     data.days >= YEAR_DAYS && summary.annualizedPercent !== null
       ? t.annualizedCaption.value.replace(
@@ -158,33 +156,37 @@ function PerformanceBody({ data }: { data: ReturnsData }) {
 
   return (
     <>
-      <Box data-testid="returns-kpis" sx={KPI_GRID_SX}>
-        <KpiCard
+      <Figures>
+        <ReturnFigure
           label={t.netInvested.value}
           value={money(summary.netInvested)}
           // All time, unlike the period columns below: what is in the account now.
           caption={`${t.netInvestedCaption.value} · ${t.allTime.value}`}
         />
-        <KpiCard label={t.valueNow.value} value={money(summary.endValue)} caption={valueCaption} />
-        <KpiCard
+        <ReturnFigure
+          label={t.valueNow.value}
+          value={money(summary.endValue)}
+          caption={valueCaption}
+        />
+        <ReturnFigure
           label={t.gainPeriod.value}
           value={money(summary.gain)}
-          tone={summary.gain === null ? 'neutral' : positive ? 'positive' : 'negative'}
+          tone={tone(summary.gain)}
           caption={
             summary.income !== null && summary.income > 0
               ? t.gainIncomeCaption.value.replace('{{income}}', money(summary.income))
               : undefined
           }
         />
-        <KpiCard
+        <ReturnFigure
           label={t.returnLabel.value}
           value={formatSignedPercent(summary.returnPercent, locale)}
-          tone={summary.returnPercent === null ? 'neutral' : positive ? 'positive' : 'negative'}
+          tone={tone(summary.returnPercent)}
           caption={annual ? `${t.methodCaption.value} · ${annual}` : t.methodCaption}
         />
-      </Box>
+      </Figures>
 
-      <DashboardCard title={t.chartTitle}>
+      <Section title={t.chartTitle}>
         <div className="seneca-chart__box" data-testid="returns-chart">
           {unmeasured === null ? (
             <LazyReturnsArea
@@ -213,7 +215,7 @@ function PerformanceBody({ data }: { data: ReturnsData }) {
             </Box>
           )}
         </div>
-      </DashboardCard>
+      </Section>
 
       {breakdown}
     </>

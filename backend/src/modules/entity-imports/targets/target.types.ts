@@ -10,6 +10,8 @@ export interface RowResult {
   status: RowStatus;
   /** Machine-readable reason for skipped/error rows (translated on the client). */
   reason?: string;
+  /** What the reason is about, as the sheet wrote it ("din" or "AUS$" for `unknown_currency`, "US$ / CAD" for `two_currencies`). */
+  detail?: string;
   id?: string;
 }
 

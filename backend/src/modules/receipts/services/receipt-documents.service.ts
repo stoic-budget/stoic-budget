@@ -8,12 +8,15 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { Repository } from 'typeorm';
 import { visibleTagSql } from '../../../common/utils/tag-privacy.util';
-import { THUMBNAIL_CACHE_TTL_MS } from '../../../common/utils/thumbnail-cache.util';
+import {
+  snapThumbnailWidth,
+  THUMBNAIL_CACHE_TTL_MS,
+} from '../../../common/utils/thumbnail-cache.util';
 import { runExecutable } from '../../../common/utils/thumbnail-command.util';
 import { PRIVACY_VIEWER_PARAM } from '../../../common/utils/transaction-privacy.util';
 import { resolveInUploadsDir, resolveUploadsDir } from '../../../common/utils/uploads.util';
 import type { ReceiptDocumentsQuery } from '../../../contracts';
-import { Category, Receipt, ReceiptSource, ReceiptStatus } from '../../../entities';
+import { Category, Receipt, ReceiptSource, ReceiptStatus, Transaction } from '../../../entities';
 import {
   hiddenRowParams,
   readableReceiptIds,
@@ -21,6 +24,8 @@ import {
 } from '../../statements/document-visibility';
 import { SUBSCRIPTION_RECEIPT_SQL } from '../../subscriptions/subscription-documents.sql';
 import { attachReceiptCategories } from '../helpers/attach-receipt-categories';
+import { filterReceiptsByRows } from '../helpers/filter-receipts-by-rows';
+import { scaleReceiptImage } from '../helpers/scale-receipt-image';
 
 const AMOUNT_PRESENT_SQL = "NULLIF(TRIM(receipt.parsed_data->>'amount'), '') IS NOT NULL";
 const AMOUNT_MISSING_SQL = "NULLIF(TRIM(receipt.parsed_data->>'amount'), '') IS NULL";
@@ -56,6 +61,7 @@ const inferMimeTypeFromPath = (filePath: string): string => {
 @Injectable()
 export class ReceiptDocumentsService {
   private readonly logger = new Logger(ReceiptDocumentsService.name);
+  private readonly scaling = new Map<string, Promise<ReceiptThumbnail>>();
 
   constructor(
     @Inject(CACHE_MANAGER)
@@ -64,6 +70,8 @@ export class ReceiptDocumentsService {
     private readonly receiptRepository: Repository<Receipt>,
     @InjectRepository(Category)
     private readonly categoryRepository: Repository<Category>,
+    @InjectRepository(Transaction)
+    private readonly transactionRepository: Repository<Transaction>,
   ) {}
 
   async list(
@@ -74,7 +82,6 @@ export class ReceiptDocumentsService {
     const {
       status,
       stage,
-      categoryId,
       subscription,
       includeInvalid: includeInvalidReceipts = false,
       hasAmount: hasAmountFilter,
@@ -134,20 +141,12 @@ export class ReceiptDocumentsService {
       queryBuilder.andWhere(SUBSCRIPTION_RECEIPT_SQL);
     }
 
-    if (categoryId) {
-      queryBuilder.leftJoin('receipt.transaction', 'transaction');
-
-      if (categoryId === 'uncategorized' || categoryId === 'none') {
-        queryBuilder.andWhere(
-          "COALESCE(NULLIF(receipt.parsed_data ->> 'categoryId', ''), transaction.category_id::text) IS NULL",
-        );
-      } else {
-        queryBuilder.andWhere(
-          "(transaction.category_id = :categoryId OR receipt.parsed_data ->> 'categoryId' = :categoryId)",
-          { categoryId },
-        );
-      }
-    }
+    await filterReceiptsByRows(
+      queryBuilder,
+      filter,
+      { categories: this.categoryRepository, transactions: this.transactionRepository },
+      workspaceId,
+    );
 
     const take = Math.min(limit, 100);
 
@@ -181,7 +180,7 @@ export class ReceiptDocumentsService {
     }
 
     const normalizedWidth = Number.isFinite(Number(width)) ? Math.round(Number(width)) : 200;
-    const thumbnailWidth = Math.min(1600, Math.max(80, normalizedWidth));
+    const thumbnailWidth = snapThumbnailWidth(normalizedWidth);
     const cacheVersion = receipt.updatedAt?.getTime?.() ?? 0;
     const cacheKey = `receipts:thumbnail:${id}:${cacheVersion}:${thumbnailWidth}`;
     const cached = await this.cacheManager.get<string>(cacheKey);
@@ -202,12 +201,7 @@ export class ReceiptDocumentsService {
     const mimeType = attachmentMeta?.mimeType || inferMimeTypeFromPath(attachmentPath);
 
     if (mimeType.startsWith('image/')) {
-      try {
-        return { kind: 'image', mimeType, data: await fs.promises.readFile(attachmentPath) };
-      } catch (error) {
-        this.logger.error(`Failed to read receipt image thumbnail for ${id}:`, error);
-        return { kind: 'failed' };
-      }
+      return this.imageThumbnail(id, attachmentPath, mimeType, thumbnailWidth, `${cacheKey}:webp`);
     }
 
     if (!attachmentPath.toLowerCase().endsWith('.pdf')) {
@@ -242,6 +236,55 @@ export class ReceiptDocumentsService {
         // ignore cleanup errors
       }
     }
+  }
+
+  /** A photo at the width asked for, so a list row does not download the whole picture. */
+  private async imageThumbnail(
+    id: string,
+    attachmentPath: string,
+    mimeType: string,
+    width: number,
+    cacheKey: string,
+  ): Promise<ReceiptThumbnail> {
+    const cached = await this.cacheManager.get<string>(cacheKey);
+    if (cached) {
+      return { kind: 'image', mimeType: 'image/webp', data: Buffer.from(cached, 'base64') };
+    }
+    // Requests for the same thumbnail while it is being made wait for that one.
+    const pending = this.scaling.get(cacheKey);
+    if (pending) return pending;
+    const job = this.scaleAndCache(id, attachmentPath, mimeType, width, cacheKey).finally(() =>
+      this.scaling.delete(cacheKey),
+    );
+    this.scaling.set(cacheKey, job);
+    return job;
+  }
+
+  private async scaleAndCache(
+    id: string,
+    attachmentPath: string,
+    mimeType: string,
+    width: number,
+    cacheKey: string,
+  ): Promise<ReceiptThumbnail> {
+    // Read once its turn to be scaled comes: a request still waiting holds no file.
+    const read: { original?: Buffer; error?: unknown } = {};
+    const scaled = await scaleReceiptImage(async () => {
+      try {
+        read.original = await fs.promises.readFile(attachmentPath);
+      } catch (error) {
+        read.error = error;
+        throw error;
+      }
+      return read.original;
+    }, width);
+    if (!scaled) {
+      if (read.original) return { kind: 'image', mimeType, data: read.original };
+      this.logger.error(`Failed to read receipt image thumbnail for ${id}:`, read.error);
+      return { kind: 'failed' };
+    }
+    await this.cacheManager.set(cacheKey, scaled.data.toString('base64'), THUMBNAIL_CACHE_TTL_MS);
+    return { kind: 'image', ...scaled };
   }
 
   private async attachmentOnDisk(receipt: Receipt): Promise<string | null> {

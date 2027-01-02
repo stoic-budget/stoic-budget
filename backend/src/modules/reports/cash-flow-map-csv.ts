@@ -47,5 +47,6 @@ export function cashFlowMapToCsv(
     });
     lines.push(cell(note));
   }
-  return `${lines.join('\n')}\n`;
+  // The BOM tells Excel the file is UTF-8, so Cyrillic or Hebrew category names read right.
+  return `\uFEFF${lines.join('\n')}\n`;
 }

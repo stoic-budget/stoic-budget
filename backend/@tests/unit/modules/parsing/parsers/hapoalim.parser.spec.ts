@@ -194,6 +194,19 @@ www.isracard.co.il
       expect(result.metadata.locale).toBe('he-IL');
     });
 
+    it('starts a statement billed on the 31st a month earlier, not on the 3rd (#2166)', async () => {
+      const parser = new HapoalimParser();
+      const billed = (day: string) =>
+        SAMPLE_FOREIGN_TEXT.replace('סה"כ חיוב לתאריך 02/01/26', `סה"כ חיוב לתאריך ${day}`);
+
+      const march = await parser.parse('/tmp/mock.jpg', billed('31/03/26'));
+      expectDateParts(march.metadata.dateFrom, '2026-02-28');
+      expectDateParts(march.metadata.dateTo, '2026-03-31');
+
+      const may = await parser.parse('/tmp/mock.jpg', billed('31/05/26'));
+      expectDateParts(may.metadata.dateFrom, '2026-04-30');
+    });
+
     it('skips OCR text parsing when the caller reports low OCR confidence', async () => {
       const parser = new HapoalimParser();
       // Below MIN_OCR_CONFIDENCE (0.4): must not trust this text for

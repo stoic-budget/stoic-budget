@@ -37,14 +37,20 @@ export class CurrencyConverter {
     /** Days before a currency's first quote, at that quote: see `withFirstQuoteCarriedBack`. */
     private readonly beforeFirstQuote = new Map<string, number>(),
     private readonly carryBack = false,
-    private readonly missingCurrencies = new Set<string>(),
-    /** The earliest day each left-out currency was asked for: where a manual rate must start. */
-    private readonly missingFirstDays = new Map<string, string>(),
-    /** Those with no rate at all (not even a carried quote): the amounts that were counted as 0. */
-    private readonly leftOutCurrencies = new Set<string>(),
     /** The workspace currency, when `target` is another one: each gap then names `target`. */
     private readonly otherTarget?: string,
+    /** The day of each currency's first quote, where `beforeFirstQuote` carries one back. */
+    private readonly firstQuotes = new Map<string, string>(),
   ) {}
+
+  /** Each converter keeps its own gaps, so each figure names only what it left out. */
+  private readonly missingCurrencies = new Set<string>();
+  /** The earliest day each left-out currency was asked for: where a manual rate must start. */
+  private readonly missingFirstDays = new Map<string, string>();
+  /** The latest such day: whether a window of days had a currency left out. */
+  private readonly missingLastDays = new Map<string, string>();
+  /** The latest day each currency was read at a quote carried back from a later day. */
+  private readonly carriedLastDays = new Map<string, string>();
 
   static async load(
     exchangeRates: ExchangeRatesService,
@@ -70,9 +76,6 @@ export class CurrencyConverter {
       rates,
       undefined,
       false,
-      undefined,
-      undefined,
-      undefined,
       await foreignTarget(exchangeRates, target, workspaceId),
     );
   }
@@ -92,6 +95,7 @@ export class CurrencyConverter {
   ): Promise<CurrencyConverter> {
     const rates = new Map<string, number | null>();
     const beforeFirstQuote = new Map<string, number>();
+    const firstQuotes = new Map<string, string>();
     if (dates.length === 0) {
       return new CurrencyConverter(target, rates);
     }
@@ -115,6 +119,7 @@ export class CurrencyConverter {
         rates.set(rateKey(currency, date), index >= 0 ? curve[index].rate : null);
       }
       carryFirstQuote(beforeFirstQuote, currency, dates, curve);
+      if (curve.length > 0) firstQuotes.set(currency, curve[0].date);
     }
 
     return new CurrencyConverter(
@@ -122,10 +127,8 @@ export class CurrencyConverter {
       rates,
       beforeFirstQuote,
       false,
-      undefined,
-      undefined,
-      undefined,
       await foreignTarget(exchangeRates, target, workspaceId),
+      firstQuotes,
     );
   }
 
@@ -134,9 +137,9 @@ export class CurrencyConverter {
    * quote instead of none. Only for a balance held across the days, such as
    * net worth: an amount that was already there did not appear from nothing
    * on the day a rate was first stored. A flow on such a day keeps no rate,
-   * so convert flows with the converter this was made from. Both report
-   * into the same `missing`, and a currency read at a carried quote is named
-   * there too: the day had no rate of its own, and the user should know.
+   * so convert flows with the converter this was made from. A carried quote
+   * is counted, so its currency is not named in `missing`; `carriedSince`
+   * says where one was used. The new converter keeps its own gaps.
    */
   withFirstQuoteCarriedBack(): CurrencyConverter {
     return new CurrencyConverter(
@@ -144,10 +147,20 @@ export class CurrencyConverter {
       this.rates,
       this.beforeFirstQuote,
       true,
-      this.missingCurrencies,
-      this.missingFirstDays,
-      this.leftOutCurrencies,
       this.otherTarget,
+      this.firstQuotes,
+    );
+  }
+
+  /** The same rates with gaps of its own: for a figure that must name only what it left out. */
+  withOwnGaps(): CurrencyConverter {
+    return new CurrencyConverter(
+      this.target,
+      this.rates,
+      this.beforeFirstQuote,
+      this.carryBack,
+      this.otherTarget,
+      this.firstQuotes,
     );
   }
 
@@ -159,7 +172,8 @@ export class CurrencyConverter {
     const key = rateKey(currency, date);
     const carried = this.carryBack ? this.beforeFirstQuote.get(key) : undefined;
     if (carried !== undefined) {
-      this.noteMissing(currency, date, true);
+      const last = this.carriedLastDays.get(currency);
+      if (last === undefined || date > last) this.carriedLastDays.set(currency, date);
       return amount * carried;
     }
     const rate = this.rates.get(key);
@@ -197,29 +211,46 @@ export class CurrencyConverter {
     return total;
   }
 
-  private noteMissing(currency: string, date: string, carried = false): void {
+  private noteMissing(currency: string, date: string): void {
     this.missingCurrencies.add(currency);
-    if (!carried) {
-      this.leftOutCurrencies.add(currency);
-      logGap(currency, date, this.otherTarget);
-    }
+    logGap(currency, date, this.otherTarget);
     const first = this.missingFirstDays.get(currency);
     if (first === undefined || date < first) this.missingFirstDays.set(currency, date);
+    const last = this.missingLastDays.get(currency);
+    if (last === undefined || date > last) this.missingLastDays.set(currency, date);
   }
 
   /** `missing`, each with the earliest day it was asked for: a manual rate from that day covers it. */
   get missingFrom(): MissingRate[] {
-    return this.leftOut.map(currency =>
-      gapOf(currency, this.missingFirstDays.get(currency) as string, this.otherTarget),
-    );
+    return this.missingSince('');
+  }
+
+  /**
+   * `missingFrom`, but only the currencies left out on `day` or later: the gaps a window starting
+   * on `day` shows. A day before it, asked for only to look further back, names nothing.
+   */
+  missingSince(day: string): MissingRate[] {
+    return this.missing
+      .filter(currency => (this.missingLastDays.get(currency) as string) >= day)
+      .map(currency =>
+        gapOf(currency, this.missingFirstDays.get(currency) as string, this.otherTarget),
+      );
+  }
+
+  /** Currencies read at their first quote on `day` or later, with that quote's day, sorted. */
+  carriedSince(day: string): Array<{ currency: string; firstQuote: string }> {
+    return [...this.carriedLastDays]
+      .filter(([, last]) => last >= day)
+      .map(([currency]) => ({ currency, firstQuote: this.firstQuotes.get(currency) as string }))
+      .sort((a, b) => a.currency.localeCompare(b.currency));
   }
 
   /** Currencies whose amounts were counted as 0 for want of any rate, sorted: those make a dash. */
   get leftOut(): string[] {
-    return [...this.leftOutCurrencies].sort();
+    return this.missing;
   }
 
-  /** Currencies whose amounts were left out, or read at a carried quote, sorted. */
+  /** Currencies whose amounts were left out for want of a rate, sorted. */
   get missing(): string[] {
     return [...this.missingCurrencies].sort();
   }

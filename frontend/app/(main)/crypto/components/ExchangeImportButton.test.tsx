@@ -32,6 +32,39 @@ describe('ExchangeImportButton', () => {
     expect(screen.getByText(/12/)).toBeInTheDocument();
   });
 
+  it.each([
+    [1, 'Corrected: 1 earlier row'],
+    [12, 'Corrected: 12 earlier rows'],
+  ])('says how many earlier rows it corrected (%i)', async (corrected, text) => {
+    const onImport = vi.fn().mockResolvedValue({
+      exchange: 'Kraken',
+      imported: 0,
+      skipped: 0,
+      walletId: 'w-1',
+      corrected,
+    });
+
+    render(<ExchangeImportButton importing={false} labels={labels} onImport={onImport} />);
+    pick(csv());
+
+    await waitFor(() => expect(screen.getByText(new RegExp(`${text}$`))).toBeInTheDocument());
+  });
+
+  it('says nothing about corrections when there were none', async () => {
+    const onImport = vi.fn().mockResolvedValue({
+      exchange: 'Kraken',
+      imported: 0,
+      skipped: 0,
+      walletId: 'w-1',
+    });
+
+    render(<ExchangeImportButton importing={false} labels={labels} onImport={onImport} />);
+    pick(csv());
+
+    await waitFor(() => expect(screen.getByText(/Kraken/)).toBeInTheDocument());
+    expect(screen.queryByText(/earlier row/)).not.toBeInTheDocument();
+  });
+
   it('names the coins it recognised by itself and the ones to choose', async () => {
     const onImport = vi.fn().mockResolvedValue({
       exchange: 'Binance',

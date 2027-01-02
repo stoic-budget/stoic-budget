@@ -10,6 +10,7 @@ import {
   AdminUser,
   DisclaimerAccepted,
   EmailChangeConfirmed,
+  EmailChangeRequested,
   InvitationAccepted,
   InvitationSent,
   LoginResponse,
@@ -20,6 +21,7 @@ import {
   PasskeyCreationOptions,
   PasskeyList,
   PasskeyRequestOptions,
+  ResetLinkRequested,
   TimeZoneList,
   UserPermissionsUpdate,
   UserProfile,
@@ -115,8 +117,9 @@ describe('API contracts: people (e2e)', () => {
     const mover = await register('mover');
     const next = emailOf('moved');
     emails.push(next);
-    await as(mover, 'patch', '/users/me/email', { email: next, currentPassword: PASSWORD }).expect(
-      ok,
+    await answer(
+      EmailChangeRequested,
+      as(mover, 'patch', '/users/me/email', { email: next, currentPassword: PASSWORD }),
     );
     const token = randomUUID();
     const service = app.get(EmailChangeService);
@@ -137,7 +140,7 @@ describe('API contracts: people (e2e)', () => {
   it('password reset, sessions and logouts', async () => {
     const resetter = await register('resetter');
     const auth = () => request(app.getHttpServer()).post('/auth/forgot-password');
-    await answer(MessageResult, auth().send({ email: resetter.email }));
+    await answer(ResetLinkRequested, auth().send({ email: resetter.email }));
     const token = randomUUID();
     await dataSource.query('UPDATE password_reset_tokens SET token_hash = $1 WHERE user_id = $2', [
       app.get(PasswordResetService)['hashToken'](token),

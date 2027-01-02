@@ -176,7 +176,7 @@ export class StatementUploadsController {
 
     try {
       for (const file of files) {
-        validateFile(file, { allowEInvoiceXml: true });
+        validateFile(file, { allowEInvoiceXml: true, allowHeic: true });
       }
     } catch (error) {
       await unlinkAll(files);

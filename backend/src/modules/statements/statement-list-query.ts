@@ -2,15 +2,12 @@ import type { Repository, SelectQueryBuilder } from 'typeorm';
 import type { StatementsQuery } from '../../contracts';
 import { BankName, type Statement, StatementStatus } from '../../entities/statement.entity';
 import type { Transaction } from '../../entities/transaction.entity';
-import {
-  rowAwaitingCategorySql,
-  UNCATEGORIZED_SQL_PARAMS,
-} from '../categories/uncategorized-category';
 import { reviewHoldsStatementRows } from '../review-inbox/review-queue.queries';
 import { SUBSCRIPTION_EXPENSE_SQL } from '../subscriptions/subscription-documents.sql';
 import { statementHoldsHiddenRowSql } from './document-visibility';
 import { statementIsMixedSql } from './helpers/mixed-totals';
 import { getDatePresetRange } from './statement-date-presets.util';
+import { applyRowMatch } from './statement-row-match';
 import { buildStatementSearchClause } from './statement-search.util';
 
 /**
@@ -298,33 +295,7 @@ export function applyStatementRowFilters(
     .where('transaction.workspaceId = :workspaceId', { workspaceId })
     .andWhere('transaction.statementId IS NOT NULL');
 
-  if (filters.categoryId === 'uncategorized') {
-    // The rows the list counts as waiting for a category, by the same rule.
-    rowSubQuery.andWhere(rowAwaitingCategorySql('transaction'), UNCATEGORIZED_SQL_PARAMS);
-  } else if (filters.categoryId === 'none') {
-    // A chart's "no category" band: the rows it adds up, with no category at all.
-    rowSubQuery.andWhere('transaction.categoryId IS NULL');
-  } else if (categoryIds) {
-    // A parent's figure in the reports includes its subcategories; so does its list.
-    rowSubQuery.andWhere('transaction.categoryId IN (:...categoryIds)', { categoryIds });
-  }
-  if (filters.merchant) {
-    // The merchant key the analytics charts group by.
-    rowSubQuery.andWhere(
-      'LOWER(TRIM(COALESCE(transaction.vendorNormalized, transaction.counterpartyName))) = :merchant',
-      { merchant: filters.merchant.trim().toLowerCase() },
-    );
-  }
-  if (filters.transactionsFrom) {
-    rowSubQuery.andWhere('transaction.transactionDate >= :transactionsFrom', {
-      transactionsFrom: filters.transactionsFrom,
-    });
-  }
-  if (filters.transactionsTo) {
-    rowSubQuery.andWhere('transaction.transactionDate <= :transactionsTo', {
-      transactionsTo: filters.transactionsTo,
-    });
-  }
+  applyRowMatch(rowSubQuery, filters, categoryIds);
 
   qb.andWhere(`statement.id IN (${rowSubQuery.getQuery()})`).setParameters(
     rowSubQuery.getParameters(),

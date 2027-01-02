@@ -1,4 +1,5 @@
 import { fromMinor as fromMinorIn, toMinor } from '../../../common/utils/money.util';
+import { minorPerMajor, roundHalfAwayFromZero } from '../../../contracts/money/minor';
 import {
   type AmortizationRun,
   amortize,
@@ -170,6 +171,26 @@ export function roundsWithinTerm(input: LoanPlanInput): boolean {
 }
 
 /**
+ * The regular amount the plan pays after `past` payment dates (annuity
+ * payment, linear principal): what `reduce_term` keeps. The plan's last
+ * payment takes only what is left, so before it, or once its date has passed
+ * with money still owed (extra payments cut the term), the one before it is
+ * kept. Undefined when the plan has none.
+ */
+function plannedLevel(input: LoanPlanInput, past: number): number | undefined {
+  const planned = amortize(planRun(input));
+  const level = Math.min(past, planned.length - 2);
+  const row = planned[level];
+  if (!row || level < 0) {
+    return undefined;
+  }
+  // Before the first payment date the plan's regular payment, not its
+  // first one (that carries the days of a broken first period).
+  const payment = level === 0 ? quotedPayment(planRun(input)) : row.payment;
+  return input.method === 'annuity' ? payment : row.principal;
+}
+
+/**
  * What is left to pay from the real balance on `today`, over the payment dates
  * left in the term. Interest runs from the last payment date (the balance is
  * what was left after it). With `reduce_term` the planned payment is kept, so
@@ -197,14 +218,7 @@ export function projectSchedule(
   const run = runOf(future, balance, from, remaining, firstIsRegular);
 
   if (input.extraMode === 'reduce_term' && input.method !== 'interest_only') {
-    const planned = amortize(planRun(input));
-    const next = planned[past];
-    if (next && past < planned.length - 1) {
-      // Before the first payment date the plan's regular payment, not its
-      // first one (that carries the days of a broken first period).
-      const payment = past === 0 ? quotedPayment(planRun(input)) : next.payment;
-      run.keep = input.method === 'annuity' ? payment : next.principal;
-    }
+    run.keep = plannedLevel(input, past);
   }
   const rows = amortize(run);
   const regular = (firstIsRegular ? rows[0] : rows[1]) ?? rows[0];
@@ -219,13 +233,18 @@ export interface WhatIfResult {
   baseline: ScheduleSummary;
   scenario: ScheduleSummary;
   monthsSaved: number;
-  interestSaved: number;
+  /** Null when the interest is too large to count exactly in minor units (#1725). */
+  interestSaved: number | null;
   /** After the what-if's first extra payment: the payment as planned and as it would be. */
   paymentBefore: number | null;
   paymentAfter: number | null;
 }
 
 const summaryOf = ({ rows: _rows, ...summary }: Schedule): ScheduleSummary => summary;
+
+/** Whether `toMinor` counts this figure exactly: past 2^53 minor units it would throw. */
+const countable = (amount: number, currency: string | undefined) =>
+  Number.isSafeInteger(roundHalfAwayFromZero(amount * minorPerMajor(currency)));
 
 /**
  * The plan against the plan plus some extra payments made in `mode`. The
@@ -263,11 +282,16 @@ export function whatIf(
     baseline: summaryOf(baseline),
     scenario: summaryOf(scenario),
     monthsSaved: baseline.periods - scenario.periods,
-    interestSaved: fromMinorIn(
-      toMinor(baseline.totalInterest, input.currency) -
-        toMinor(scenario.totalInterest, input.currency),
-      input.currency,
-    ),
+    // No saving rather than one that is nearly right.
+    interestSaved:
+      countable(baseline.totalInterest, input.currency) &&
+      countable(scenario.totalInterest, input.currency)
+        ? fromMinorIn(
+            toMinor(baseline.totalInterest, input.currency) -
+              toMinor(scenario.totalInterest, input.currency),
+            input.currency,
+          )
+        : null,
     paymentBefore: after ? (baseline.rows[first + 1]?.payment ?? null) : null,
     paymentAfter: after ? after.payment : null,
   };

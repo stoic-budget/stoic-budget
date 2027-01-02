@@ -153,6 +153,7 @@ describe('own moves in the cost basis (real Postgres, #695)', () => {
       holdings,
       balance as never,
       builtInCoins() as never,
+      { createEvent: vi.fn() } as never,
     );
     sync = new CryptoSyncService(
       walletRepo,

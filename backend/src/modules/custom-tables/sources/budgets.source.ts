@@ -55,7 +55,7 @@ export class BudgetsSource implements SourceAdapter {
           category: budget.category?.name ?? '',
           limit,
           spent,
-          remaining: spent === null ? null : roundToScale(limit - spent),
+          remaining: spent === null ? null : roundToScale(limit - spent, budget.currency),
           percentUsed: spent === null ? null : limit > 0 ? Math.round((spent / limit) * 100) : 0,
           periodType: budget.periodType,
           periodStart: toDateOnly(budget.currentPeriodStart),

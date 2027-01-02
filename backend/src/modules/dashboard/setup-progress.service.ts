@@ -48,8 +48,9 @@ export class SetupProgressService {
   ) {}
 
   async getSetupProgress(workspaceId: string, user: User): Promise<SetupProgress> {
-    // Receipts count too: a scan-only user never has a statement, and the
-    // dashboard's lastUploadDate looks at statements alone.
+    // Receipts count too: a scan-only user never has a statement. This is the
+    // checklist's "upload a statement or receipt" step only; whether the
+    // dashboard has anything to show is the dashboard's dataPresence.
     const [statement, receipt, userCategory, rule, budget, goal, wallet, telegram] =
       await Promise.all([
         this.statementRepo.exists({ where: { workspaceId, deletedAt: IsNull() } }),

@@ -99,4 +99,19 @@ describe('GoalCard', () => {
 
     expect(container.textContent).toContain('Deadline: December 1, 2020');
   });
+
+  it('holds its buttons in the box the touch-screen hit areas are written for', () => {
+    const { container } = render(
+      <GoalCard
+        goal={goal()}
+        locale="en"
+        labels={labels}
+        actions={<button type="button">Edit</button>}
+      />,
+    );
+
+    // _touch.scss grows `.seneca-goal-card__actions > .MuiButton-root` to 44px on phones.
+    const actions = container.querySelector('.seneca-goal-card__actions');
+    expect(actions?.textContent).toBe('Edit');
+  });
 });

@@ -154,7 +154,8 @@ export class SubscriptionsController {
         cell(row.riskStatus),
       ].join(','),
     );
-    return `${[header, ...lines].join('\n')}\n`;
+    // The BOM tells Excel the file is UTF-8, so Cyrillic or Hebrew vendor names read right.
+    return `\uFEFF${[header, ...lines].join('\n')}\n`;
   }
 
   @Get('duplicates')

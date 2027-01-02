@@ -68,6 +68,8 @@ export const queryKeys = {
     ['payables', o.workspaceId, o.payableId, 'payments'] as const,
   // Tile-server configuration is the same in every workspace, hence no workspace segment.
   mapStyles: () => ['map-styles'] as const,
+  // A server setting, the same in every workspace.
+  websiteIcons: () => ['website-icons'] as const,
   categoryUsage: (workspaceId: string | null) => ['categories', workspaceId, 'usage'] as const,
   category: (workspaceId: string | null, id: string) =>
     ['categories', workspaceId, 'one', id] as const,
@@ -137,6 +139,8 @@ export const queryKeys = {
   // Under the transactions prefix, so an edit or a new rate refreshes it with the rows.
   transactionHomeValue: (workspaceId: string | null, id: string) =>
     ['transactions', workspaceId, 'home-value', id] as const,
+  transactionDeletePreview: (workspaceId: string | null, id: string) =>
+    ['transactions', workspaceId, 'delete-preview', id] as const,
   leftToSpend: (workspaceId: string | null, month: string) =>
     ['budgets', workspaceId, 'left-to-spend', month] as const,
   balanceSheet: (o: { workspaceId: string | null; date: string | null; locale: string }) =>

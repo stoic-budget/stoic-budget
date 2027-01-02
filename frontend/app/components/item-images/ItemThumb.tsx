@@ -4,10 +4,12 @@ import MuiTooltip from '@mui/material/Tooltip';
 import dynamic from 'next/dynamic';
 import { useState } from 'react';
 import { VendorIcon } from '@/app/components/VendorIcon';
+import { useWebsiteIcons } from '@/app/hooks/useWebsiteIcons';
 import { useIntlayer } from '@/app/i18n';
 import { KIND_ICONS } from './item-kind-icons';
 import { ImagePlus } from './item-line-icons';
 import { type ItemSubject, itemImageSrc, useItemVisual } from './useItemImage';
+import { vendorHasPicture } from './vendor-has-picture';
 
 const ItemImagePicker = dynamic(() => import('./ItemImagePicker').then(m => m.ItemImagePicker), {
   ssr: false,
@@ -31,9 +33,10 @@ interface ItemThumbProps {
 export function ItemThumb({ subject, id, name, size = 40 }: ItemThumbProps) {
   const t = useIntlayer('itemImages');
   const { data: visual } = useItemVisual(subject, id);
+  const websiteIcons = useWebsiteIcons();
   const image = visual?.image ?? null;
   const paid = visual?.vendor;
-  const vendor = paid && (paid.logoUrl || paid.website || paid.domain) ? paid : null;
+  const vendor = paid && vendorHasPicture(paid, websiteIcons) ? paid : null;
   const [open, setOpen] = useState(false);
   const Icon = visual?.kind ? (KIND_ICONS[visual.kind] ?? null) : null;
   const initial = name.trim().charAt(0).toUpperCase();

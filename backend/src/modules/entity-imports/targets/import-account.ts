@@ -17,32 +17,43 @@ export function importHeader(headers: readonly string[]): string | undefined {
   return text || undefined;
 }
 
+/** The account the person chose for the sheet, or null when they chose none. */
+export async function chosenAccount(ctx: ImportContext): Promise<Wallet | null> {
+  if (!ctx.walletId) {
+    return null;
+  }
+  const wallet = await ctx.manager.getRepository(Wallet).findOne({
+    where: { id: ctx.walletId, workspaceId: ctx.workspaceId },
+  });
+  if (!wallet) {
+    throw new NotFoundException(appError('WALLET_NOT_FOUND'));
+  }
+  return wallet;
+}
+
 /**
  * The account an imported sheet's rows belong to: the one the person chose,
- * which must hold the sheet's currency, or else the one earlier imports with
- * the same header row went to.
+ * which must hold every row's currency, or else the one earlier imports with
+ * the same header row went to, when every row is in its currency.
  */
 export async function accountOfImport(
   ctx: ImportContext,
-  currency: string,
+  chosen: Wallet | null,
+  currencies: readonly string[],
   source: string | null,
 ): Promise<ImportAccount | null> {
-  if (ctx.walletId) {
-    const wallet = await ctx.manager.getRepository(Wallet).findOne({
-      where: { id: ctx.walletId, workspaceId: ctx.workspaceId },
-    });
-    if (!wallet) {
-      throw new NotFoundException(appError('WALLET_NOT_FOUND'));
-    }
-    if (normalizeCurrencyCode(wallet.currency) !== normalizeCurrencyCode(currency)) {
+  if (chosen) {
+    const held = normalizeCurrencyCode(chosen.currency);
+    const other = currencies.find(currency => normalizeCurrencyCode(currency) !== held);
+    if (other !== undefined) {
       throw new BadRequestException(
         appError('WALLET_STATEMENT_CURRENCY_MISMATCH', {
-          walletCurrency: normalizeCurrencyCode(wallet.currency),
-          currency: normalizeCurrencyCode(currency),
+          walletCurrency: held,
+          currency: normalizeCurrencyCode(other),
         }),
       );
     }
-    return wallet;
+    return chosen;
   }
   if (!source) {
     return null;
@@ -54,5 +65,8 @@ export async function accountOfImport(
   const active = await ctx.manager
     .getRepository(Wallet)
     .find({ where: { workspaceId: ctx.workspaceId, isActive: true } });
-  return pickWalletBySource(active, linked, source, currency);
+  // An account the person did not choose takes the sheet only when every row is in its currency.
+  const picked = pickWalletBySource(active, linked, source, currencies[0]);
+  const held = normalizeCurrencyCode(picked?.currency);
+  return currencies.every(currency => normalizeCurrencyCode(currency) === held) ? picked : null;
 }

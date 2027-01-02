@@ -85,6 +85,42 @@ describe('renderNotification', () => {
     );
   });
 
+  it('names the day of each upcoming charge', () => {
+    const one = {
+      charges: {
+        kind: 'charges',
+        items: [{ name: 'Example Music', amount: 10, currency: 'USD', date: '2026-10-18' }],
+      },
+    } as const;
+    expect(renderNotification('en', 'subscription.upcoming.one', one, now).message).toBe(
+      'Example Music $10.00 (Oct 18) is due soon',
+    );
+  });
+
+  it('says how much of how much a budget spent, in its currency and for its period', () => {
+    const params = {
+      budgetName: 'Food',
+      percentUsed: 217,
+      spent: { kind: 'money', amount: 434, currency: 'EUR' },
+      limit: { kind: 'money', amount: 200, currency: 'EUR' },
+      period: { kind: 'periods', items: [{ start: '2026-10-01', end: '2026-10-31' }] },
+    } as const;
+    expect(renderNotification('en', 'budget.exceeded', params, now).message).toBe(
+      'Budget "Food" is over its limit for October: €434.00 spent of its €200.00 limit (217%)',
+    );
+    expect(renderNotification('en', 'budget.warning', { ...params, percentUsed: 85 }, now).message).toBe(
+      'Budget "Food" has reached 85% of its limit for October: €434.00 spent of its €200.00 limit',
+    );
+    for (const locale of Object.keys(NOTIFICATION_TRANSLATIONS)) {
+      for (const key of ['budget.exceeded', 'budget.warning'] as const) {
+        const { message } = renderNotification(locale, key, params, now);
+        expect(message, `${locale} ${key}`).not.toMatch(/[{}]/);
+        expect(message, `${locale} ${key}`).toMatch(/434/);
+        expect(message, `${locale} ${key}`).toMatch(/200/);
+      }
+    }
+  });
+
   it('names the country instead of its code in the official-rates notice', () => {
     expect(
       renderNotification('en', 'tax.rates.official', { country: { kind: 'region', code: 'DE' } }, now)
@@ -159,6 +195,23 @@ describe('renderNotification', () => {
         expect(`${title} ${message}`, `${locale} ${key}`).not.toMatch(/[{}]|\.\./);
         expect(message.includes('Restaurants'), `${locale} ${key}`).toBe(key !== 'goal.overdue');
       }
+    }
+  });
+
+  // "Member One imported 1 transactions" (#1815): the count stands after a label, so no
+  // noun or verb has to agree with it. Languages that do not inflect for a number keep it.
+  it('counts imported transactions after a label, so one import never reads "1 transactions"', () => {
+    const params = { actorName: 'Member One', transactionCount: 1 };
+    expect(renderNotification('en', 'import.committed', params, now).message).toBe(
+      'Transactions imported by Member One: 1',
+    );
+    const inSentence = new Set(['ja', 'zh', 'ko', 'vi', 'id', 'tr', 'kk']);
+    for (const [locale, map] of Object.entries(NOTIFICATION_TRANSLATIONS)) {
+      if (inSentence.has(locale)) continue;
+      expect({ locale, message: map['import.committed'].message }).toEqual({
+        locale,
+        message: expect.stringMatching(/:\s\{\{transactionCount\}\}$/),
+      });
     }
   });
 

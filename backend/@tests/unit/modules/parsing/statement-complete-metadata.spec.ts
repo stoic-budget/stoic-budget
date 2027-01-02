@@ -26,6 +26,21 @@ describe('a statement currency the file never printed (#1574)', () => {
     expect(statementCurrency.ofRow({ currency: 'USD' }, 'USD')).toEqual({ currency: 'USD' });
   });
 
+  it('takes text read in place of a code for no currency (#1769)', () => {
+    expect(statementCurrency.ofRow({ currency: 'AHLUNG ACME STORE' }, 'EUR')).toEqual({
+      currency: 'EUR',
+      currencyAssumed: true,
+    });
+    // Digits alone are a figure, not a code.
+    expect(statementCurrency.ofRow({ currency: '900' }, 'EUR')).toEqual({
+      currency: 'EUR',
+      currencyAssumed: true,
+    });
+    expect(statementCurrency.ofRow({ currency: ' gbp ' }, 'EUR')).toEqual({ currency: 'GBP' });
+    // A code with no rate stays itself, so a total names it instead of counting it as EUR.
+    expect(statementCurrency.ofRow({ currency: 'USDT' }, 'EUR')).toEqual({ currency: 'USDT' });
+  });
+
   it('is not marked when the file states it, even when it matches the workspace', () => {
     const done = completeMetadata(parsed('USD'), [], 'USD');
 

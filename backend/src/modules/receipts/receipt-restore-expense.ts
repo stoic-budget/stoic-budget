@@ -1,10 +1,10 @@
-import { type EntityManager, LessThanOrEqual, MoreThanOrEqual } from 'typeorm';
+import type { EntityManager } from 'typeorm';
 import type { ReceiptExpenseRefusal } from '../../contracts';
-import { type Day, formatDay } from '../../contracts/money/day';
 import { AuditAction, AuditEvent, EntityType } from '../../entities/audit-event.entity';
-import { TaxReturn, TaxReturnStatus } from '../../entities/tax-return.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import type { AuditService } from '../audit/audit.service';
+import { wasUndoneBefore } from '../audit/rollback/undo-transaction-delete';
+import { daysOfDeletedRows, inFiledPeriod } from '../tax/deleted-row-days';
 import { lockFilings } from '../tax/filed-periods';
 
 export interface ExpenseOutcome {
@@ -22,33 +22,20 @@ const refused = (
 ): ExpenseOutcome => ({ auditEventId, transactionId, status: 'not_restored', reason });
 
 /**
- * The days of the rows a delete took, from the snapshots its event kept: the row and its
- * mirror legs. Null when any of them has no date: the filed-period check cannot be made,
- * so the expense is not put back.
- */
-function daysOf(event: { diff?: unknown; meta?: unknown }): string[] | null {
-  const before = (event.diff as { before?: unknown } | null)?.before;
-  const mirrors = (event.meta as { links?: { mirrors?: unknown } } | null)?.links?.mirrors;
-  const days = [before, ...(Array.isArray(mirrors) ? mirrors : [])].map(row => {
-    const date = (row as { transactionDate?: unknown } | null)?.transactionDate;
-    const parsed = typeof date === 'string' || date instanceof Date ? new Date(date) : null;
-    return parsed && !Number.isNaN(parsed.getTime()) ? formatDay(parsed) : null;
-  });
-  return days.every((day): day is Day => day !== null) ? days : null;
-}
-
-/**
  * Puts back the expense one audit event deleted, by undoing that event (the
- * activity log's own undo, not its admin-only route). Never throws for a refusal:
- * the receipt comes back either way, and the outcome says why the expense did not.
+ * activity log's own undo, not its owner-and-admin route). Never throws for a
+ * refusal: the receipt comes back either way, and the outcome says why the
+ * expense did not. Asked in this order:
  * - the history entry is gone (kept a year): expired;
- * - the row, or a mirror leg that comes back with it, is dated in a period already
- *   filed: refused, or the books of that return would change without anyone filing again;
- * - the undo refuses (a category, account or statement it needs is gone, a
- *   transfer's partner): refused;
+ * - the entry is not a transaction's delete: refused;
  * - the row is there already (undone from the activity log meanwhile): already back;
  * - the event was undone before and the row deleted again since, on purpose: it is
- *   not undone a second time (the undo wrote a rollback entry that names the event).
+ *   not undone a second time (the undo wrote a rollback entry that names the event);
+ * - the entry is spent or never offered an undo: refused;
+ * - the row, or a mirror leg that comes back with it, is dated in a period already
+ *   filed: refused, or the books of that return would change without anyone filing again;
+ * - the undo refuses (a category, account or branch it needs is gone, a
+ *   transfer's partner): refused.
  * A restored row that another counting row repeats (the same day, amount, currency
  *   and payee) is reported, not refused.
  *
@@ -76,11 +63,7 @@ export async function restoreExpense(
       if (!event) return refused(auditEventId, null, 'RECEIPT_EXPENSE_EXPIRED');
       const transactionId = event.entityId;
       rowId = transactionId;
-      if (
-        event.entityType !== EntityType.TRANSACTION ||
-        event.action !== AuditAction.DELETE ||
-        !event.isUndoable
-      ) {
+      if (event.entityType !== EntityType.TRANSACTION || event.action !== AuditAction.DELETE) {
         return refused(auditEventId, transactionId, 'RECEIPT_EXPENSE_UNDO_REFUSED');
       }
       if (await tx.exists(Transaction, { where: { id: transactionId, workspaceId } })) {
@@ -89,7 +72,11 @@ export async function restoreExpense(
       if (await wasUndoneBefore(tx, workspaceId, event.id)) {
         return { auditEventId, transactionId, status: 'already_undone' };
       }
-      const days = daysOf(event);
+      // A delete that was undone is spent (#1774), so it is asked after "already undone".
+      if (!event.isUndoable) {
+        return refused(auditEventId, transactionId, 'RECEIPT_EXPENSE_UNDO_REFUSED');
+      }
+      const days = daysOfDeletedRows(event);
       // No date to check against the filed periods: not put back (fail closed).
       if (!days) return refused(auditEventId, transactionId, 'RECEIPT_EXPENSE_UNDO_REFUSED');
       // A filing in progress holds the workspace's filing lock until it commits: wait
@@ -125,35 +112,6 @@ export async function restoreExpense(
     // Nothing to undo: the row stays back.
   }
   return outcome;
-}
-
-async function inFiledPeriod(
-  manager: EntityManager,
-  workspaceId: string,
-  day: string,
-): Promise<boolean> {
-  return manager.exists(TaxReturn, {
-    where: {
-      workspaceId,
-      status: TaxReturnStatus.FILED,
-      periodStart: LessThanOrEqual(day),
-      periodEnd: MoreThanOrEqual(day),
-    },
-  });
-}
-
-/** An undo of this event is in the trail already: `AuditService.rollback` writes `meta.rollbackOf`. */
-async function wasUndoneBefore(
-  manager: EntityManager,
-  workspaceId: string,
-  eventId: string,
-): Promise<boolean> {
-  const rows = (await manager.query(
-    `SELECT 1 FROM audit_events
-      WHERE workspace_id = $1 AND action = 'rollback' AND meta ->> 'rollbackOf' = $2 LIMIT 1`,
-    [workspaceId, eventId],
-  )) as unknown[];
-  return rows.length > 0;
 }
 
 /**

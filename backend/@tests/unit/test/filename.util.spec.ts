@@ -12,4 +12,13 @@ describe('normalizeFilename', () => {
   it('keeps already-cyrillic filenames intact', () => {
     expect(normalizeFilename('Выписка 01.01.2026.pdf')).toBe('Выписка 01.01.2026.pdf');
   });
+
+  it('keeps a right UTF-8 name outside Cyrillic as it is', () => {
+    expect(normalizeFilename('Café receipt Ünïcode 🧾.pdf')).toBe('Café receipt Ünïcode 🧾.pdf');
+  });
+
+  it('drops bidirectional overrides and turns control characters into "_"', () => {
+    expect(normalizeFilename('x\u202Egpj.exe\u2066.pdf')).toBe('xgpj.exe.pdf');
+    expect(normalizeFilename('a\r\nSet-Cookie: x=1.pdf')).toBe('a__Set-Cookie: x=1.pdf');
+  });
 });

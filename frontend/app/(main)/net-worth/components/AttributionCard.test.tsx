@@ -28,6 +28,7 @@ describe('AttributionCard', () => {
             { id: 'b', code: 'LIABILITY_LOANS', name: 'Car loan', amount: -120 },
           ],
           byKind: [{ kind: 'money', amount: 380 }],
+          missing: [],
         }}
         savings={null}
         formatMoney={money}
@@ -51,6 +52,7 @@ describe('AttributionCard', () => {
             { kind: 'revaluation', amount: 25 },
             { kind: 'fx', amount: 15 },
           ],
+          missing: [],
         }}
         savings={null}
         formatMoney={money}
@@ -69,6 +71,7 @@ describe('AttributionCard', () => {
         attribution={{
           byAccount: [{ id: 'a', code: 'ASSET_CASH', name: 'Cash', amount: 600 }],
           byKind: [{ kind: 'money', amount: 600 }],
+          missing: [],
         }}
         savings={{ income: 1000, rate: 60 }}
         formatMoney={money}
@@ -88,6 +91,7 @@ describe('AttributionCard', () => {
         attribution={{
           byAccount: [{ id: 'a', code: 'ASSET_CASH', name: 'Cash', amount: 600 }],
           byKind: [{ kind: 'money', amount: 600 }],
+          missing: [],
         }}
         savings={{ income: 0, rate: null }}
         formatMoney={money}
@@ -101,7 +105,7 @@ describe('AttributionCard', () => {
   it('shows nothing at all when nothing moved', () => {
     const { container } = render(
       <AttributionCard
-        attribution={{ byAccount: [], byKind: [] }}
+        attribution={{ byAccount: [], byKind: [], missing: [] }}
         savings={null}
         formatMoney={money}
         labels={labels}
@@ -117,6 +121,7 @@ describe('AttributionCard', () => {
         attribution={{
           byAccount: [{ id: 'a', code: 'ASSET_CASH', name: 'Cash', amount: null }],
           byKind: [{ kind: 'money', amount: null }],
+          missing: [],
         }}
         savings={null}
         formatMoney={money}
