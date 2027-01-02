@@ -15,6 +15,7 @@ import {
   Workspace,
 } from '../../entities';
 import { AuditService } from '../audit/audit.service';
+import { CURRENCY_ALIASES } from '../parsing/helpers/currency-aliases.helper';
 import { resolveDate } from './snapshot-series';
 
 /** A row read from an imported file; the currency falls back to the workspace's. */
@@ -131,9 +132,10 @@ export class BalanceHistoryService {
         const existing = await repository.findOne({
           where: { workspaceId, accountId: account.id, snapshotDate },
         });
+        const currency = currencyCode(row.currency, fallbackCurrency) || fallbackCurrency;
         const values = {
-          amount: roundToScale(row.amount, row.currency || fallbackCurrency),
-          currency: row.currency || fallbackCurrency,
+          amount: roundToScale(row.amount, currency),
+          currency,
           createdBy: userId,
         };
         await repository.save(
@@ -194,4 +196,54 @@ function toDateOnly(value: string | Date): string {
 function toNumber(value: unknown): number {
   const parsed = typeof value === 'number' ? value : Number.parseFloat(String(value ?? ''));
   return Number.isFinite(parsed) ? parsed : 0;
+}
+
+/**
+ * Spellings of a currency the narrow sign doesn't give ("руб." for the
+ * Belarusian rouble, "£" for the Egyptian pound).
+ */
+const ALSO_WRITTEN: Record<string, string[]> = {
+  руб: ['BYN'],
+  '£': ['EGP'],
+};
+
+/**
+ * The code a file's currency cell stands for. Spreadsheets write the currency
+ * the way people do ("₸", "тг", "руб.", "rub"); stored as written it has no
+ * exchange rate, and net worth leaves the line out or goes blank. A sign
+ * several currencies share ("$", "£", "Rs") reads as the most common one
+ * unless the workspace keeps another written that way.
+ */
+function currencyCode(written: string | undefined, workspaceCurrency: string): string | undefined {
+  const text = written?.trim();
+  if (!text) {
+    return undefined;
+  }
+  const key = text.toLowerCase();
+  const alias = [key, key.replace(/\.$/u, '')].find(spelling =>
+    Object.hasOwn(CURRENCY_ALIASES, spelling),
+  );
+  if (!alias) {
+    return text.toUpperCase();
+  }
+  const spelling = alias.replace(/\.$/u, '');
+  const ownSpelling =
+    narrowSign(workspaceCurrency) === spelling ||
+    (Object.hasOwn(ALSO_WRITTEN, spelling) && ALSO_WRITTEN[spelling].includes(workspaceCurrency));
+  return ownSpelling ? workspaceCurrency : CURRENCY_ALIASES[alias];
+}
+
+/** How a currency is written in short ("$" for UYU, "Rs" for MUR), lower-cased. */
+function narrowSign(currency: string): string | null {
+  try {
+    return (
+      // not money: reads only the currency's short sign, no amount is formatted
+      new Intl.NumberFormat('en', { style: 'currency', currency, currencyDisplay: 'narrowSymbol' })
+        .formatToParts(1)
+        .find(part => part.type === 'currency')
+        ?.value.toLowerCase() ?? null
+    );
+  } catch {
+    return null;
+  }
 }
