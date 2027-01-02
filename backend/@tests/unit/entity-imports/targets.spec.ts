@@ -535,6 +535,61 @@ describe('the currency a re-imported row names', () => {
     expect(budgets.update).not.toHaveBeenCalled();
   });
 
+  it('previews in a dry run what the import then does with each row', async () => {
+    const rows = [
+      ['Food', '500', ''],
+      ['Food', '650', '', 'weekly'],
+      ['Food', '700', 'usd', 'quarterly'],
+      ['Garden', '90', ''],
+    ];
+    const existing = [
+      { ...budget },
+      { ...budget, id: 'b-2', periodType: 'weekly' },
+      { ...budget, id: 'b-3', periodType: 'quarterly', limitAmount: '700.00' },
+    ];
+    const mapping = { category: 0, limit: 1, currency: 2, periodType: 3 };
+    const preview = buildContext(mapping, { Budget: repoMock(existing) });
+    // A dry run creates no category: one the file would create is not there yet.
+    preview.category = vi.fn(async (name: string) => (name === 'Garden' ? null : 'cat-food'));
+    const real = buildContext(mapping, { Budget: repoMock(existing.map(item => ({ ...item }))) });
+    real.category = vi.fn(async (name: string) => `cat-${name.toLowerCase()}`);
+
+    const dry = await new BudgetsTarget().run(rows, preview, true);
+    const done = await new BudgetsTarget().run(rows, real, false);
+
+    expect(dry).toEqual([
+      { index: 0, status: 'skipped', reason: 'unchanged', id: 'b-1' },
+      { index: 1, status: 'updated', id: 'b-2' },
+      // Same limit, but the row names another currency: the budget is rewritten.
+      { index: 2, status: 'updated', id: 'b-3' },
+      { index: 3, status: 'created' },
+    ]);
+    expect(done.map(({ status }) => status)).toEqual(dry.map(({ status }) => status));
+  });
+
+  it('previews a new category named twice as one budget, and a name of signs as no category', async () => {
+    const preview = buildContext({ category: 0, limit: 1 }, { Budget: repoMock([]) });
+    preview.category = vi.fn(async () => null);
+
+    const dry = await new BudgetsTarget().run(
+      [
+        ['Garden', '90'],
+        ['garden.', '90'],
+        ['Garden!', '120'],
+        ['---', '50'],
+      ],
+      preview,
+      true,
+    );
+
+    expect(dry).toEqual([
+      { index: 0, status: 'created' },
+      { index: 1, status: 'skipped', reason: 'unchanged' },
+      { index: 2, status: 'updated' },
+      { index: 3, status: 'error', reason: 'category' },
+    ]);
+  });
+
   it.each(['$500'])('does not take a currency from "%s"', async limit => {
     const budgets = repoMock([{ ...budget, currency: 'CAD' }]);
     const ctx = buildContext({ category: 0, limit: 1 }, { Budget: budgets });

@@ -1,13 +1,44 @@
-import { BudgetPeriodType } from '../../../entities/budget.entity';
-import { budgetsByCategory, upsertBudget } from '../helpers/budget-upsert';
+import { type Budget, BudgetPeriodType } from '../../../entities/budget.entity';
+import { budgetPreview, budgetsByCategory, upsertBudget } from '../helpers/budget-upsert';
 import {
   currencyProblemRow,
+  nameKey,
   normalizeCurrencyCode,
   parseImportNumber,
   statedCurrency,
 } from '../helpers/import-values';
 import { resolveEnumAlias } from '../target-aliases';
 import type { ImportContext, ImportTarget, RowResult } from './target.types';
+
+/**
+ * A dry run's outcome for a row, as the import would give it. The category lookup creates nothing
+ * here, so a category the file would create is keyed by its name; the planned budget is recorded
+ * as the import records a created one, so a later row for the same category reads it.
+ */
+async function previewRow(
+  ctx: ImportContext,
+  byKey: Map<string, Budget>,
+  categoryName: string,
+  periodType: BudgetPeriodType,
+  row: string[],
+  limit: number,
+): Promise<Pick<RowResult, 'status' | 'reason' | 'id'>> {
+  if (!nameKey(categoryName)) {
+    return { status: 'error', reason: 'category' };
+  }
+  const categoryKey =
+    (await ctx.category(categoryName, 'expense')) ?? `new:${nameKey(categoryName)}`;
+  const stated = statedCurrency(ctx.cell(row, 'currency'), ctx.cell(row, 'limit'));
+  const outcome = budgetPreview(byKey, categoryKey, periodType, limit, stated);
+  if (outcome.status === 'created') {
+    byKey.set(`${categoryKey}|${periodType}`, {
+      id: '',
+      limitAmount: limit,
+      currency: stated ?? ctx.currency,
+    } as unknown as Budget);
+  }
+  return outcome;
+}
 
 /**
  * One budget per category and period (goal-less). An existing one gets its
@@ -49,8 +80,10 @@ export class BudgetsTarget implements ImportTarget {
       }
       seenInFile.add(fileKey);
       if (dryRun) {
-        // Category lookup is read-only in a dry run; new categories count as created.
-        results.push({ index, status: 'created' });
+        results.push({
+          index,
+          ...(await previewRow(ctx, byKey, categoryName, periodType, row, value)),
+        });
         continue;
       }
       const categoryId = await ctx.category(categoryName, 'expense');
