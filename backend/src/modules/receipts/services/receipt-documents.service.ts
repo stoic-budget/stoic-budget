@@ -23,8 +23,8 @@ import {
   receiptHoldsHiddenRowSql,
 } from '../../statements/document-visibility';
 import { SUBSCRIPTION_RECEIPT_SQL } from '../../subscriptions/subscription-documents.sql';
-import { attachReceiptCategories } from '../helpers/attach-receipt-categories';
 import { filterReceiptsByRows } from '../helpers/filter-receipts-by-rows';
+import { receiptsAsSeen } from '../helpers/readable-match';
 import { scaleReceiptImage } from '../helpers/scale-receipt-image';
 
 const AMOUNT_PRESENT_SQL = "NULLIF(TRIM(receipt.parsed_data->>'amount'), '') IS NOT NULL";
@@ -141,12 +141,8 @@ export class ReceiptDocumentsService {
       queryBuilder.andWhere(SUBSCRIPTION_RECEIPT_SQL);
     }
 
-    await filterReceiptsByRows(
-      queryBuilder,
-      filter,
-      { categories: this.categoryRepository, transactions: this.transactionRepository },
-      workspaceId,
-    );
+    const repos = { categories: this.categoryRepository, transactions: this.transactionRepository };
+    await filterReceiptsByRows(queryBuilder, filter, repos, workspaceId);
 
     const take = Math.min(limit, 100);
 
@@ -154,8 +150,9 @@ export class ReceiptDocumentsService {
 
     return {
       // The picked category lives in `parsedData.categoryId`; the list renders
-      // its name, so it is resolved here rather than by every caller.
-      receipts: await attachReceiptCategories(receipts, this.categoryRepository, workspaceId),
+      // its name, so it is resolved here rather than by every caller. A suggestion
+      // naming another member's private row is not theirs to see (#1795).
+      receipts: await receiptsAsSeen(receipts, repos, workspaceId, viewerMemberId),
       total,
       limit: take,
       offset: skip,

@@ -5,6 +5,7 @@ import { CustomTableColumnType } from '../../../entities/custom-table-column.ent
 import { CustomTableRow } from '../../../entities/custom-table-row.entity';
 import { type CustomTableRowFilterDto } from '../dto/list-custom-table-rows.dto';
 import { buildTypedValueExprs, isNumericColumnType } from './row-query';
+import { rowTextMatch } from './row-search';
 
 export type QueryParams = Record<string, string | number | boolean | string[] | number[] | null>;
 
@@ -32,10 +33,8 @@ export function applyRowFilters(
         if (!rawValue) {
           return;
         }
-        const valueParam = `f_val_${index}`;
-        query.andWhere(`r.data::text ILIKE :${valueParam}`, {
-          [valueParam]: `%${rawValue}%`,
-        });
+        const match = rowTextMatch('r', `f_val_${index}`, rawValue, typeByKey);
+        query.andWhere(match.sql, match.params);
         return;
       }
 

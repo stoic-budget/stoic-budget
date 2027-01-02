@@ -22,27 +22,44 @@ const DIRECTION_WORDS: Record<string, string> = {
 const NOT_FULLY_PAID =
   /\bnot (?:yet |fully )?paid\b|\b(?:partially|partial|partly|part) paid\b|\bto be paid\b|неоплач|не оплач|частично оплач/;
 
-// Checked before the plain lookup: "biweekly" holds "weekly", "semi annual" holds "annual".
+// Checked before the plain lookup: "biweekly" holds "weekly", "semi annual" holds "annual", and
+// "12 months" holds "month". A bare count ("12 months") is read only as the whole cell: inside
+// "Monthly (12 months contract)" it is a term, not the period.
 const FREQUENCIES: [string, RegExp][] = [
   [
     'biweekly',
-    /\bbi ?weekly\b|\bfortnight(?:ly)?\b|\bevery (?:2|two|other) weeks?\b|zweiwöchentlich|(?:раз в|каждые) (?:2|две) недели/,
+    /\bbi ?weekly\b|\bfortnight(?:ly)?\b|\bevery (?:2|two|other) weeks?\b|^(?:2|two) weeks?$|zweiwöchentlich|(?:раз в|каждые) (?:2|две) недели/,
   ],
   [
     'semiannual',
-    /\b(?:semi|bi) ?annual(?:ly)?\b|\bhalf ?yearly\b|\bevery (?:6|six) months\b|\btwice a year\b|halbjährlich|(?:раз в|каждые) полгода/,
+    /\b(?:semi|bi) ?annual(?:ly)?\b|\bhalf ?yearly\b|^(?:every )?half ?(?:a )?year$|\bevery (?:6|six) months\b|^(?:6|six) months$|\btwice a year\b|halbjährlich|(?:раз в|каждые) полгода/,
   ],
-  ['quarterly', /\bevery (?:3|three) months\b/],
-  ['annual', /\bevery (?:12|twelve) months\b/],
+  ['quarterly', /\bevery (?:3|three) months\b|^(?:3|three) months$/],
+  ['annual', /\bevery (?:12|twelve) months\b|^(?:12|twelve) months$/],
 ];
+
+const UNSUPPORTED_COUNT =
+  '(?:(?:2|4|5|7|8|9|10|11|two|four|five) months?|(?:[2-9]|two|three|four|five) years?|(?:[3-9]|three|four|five) weeks?)';
 
 // A period the plans have no value for. Read as monthly or annual it would bill twice or half as
 // much, so the importer refuses the row instead.
-const NO_SUCH_FREQUENCY =
-  /\bbi ?monthly\b|\bsemi ?monthly\b|\bevery other (?:month|year)\b|\btwice (?:a|per) month\b|\bevery (?:(?:2|4|5|7|8|9|10|11|two|four|five) months?|(?:[2-9]|two|three|four|five) years?|(?:[3-9]|three|four|five) weeks?)\b/;
+const NO_SUCH_FREQUENCY = new RegExp(
+  `\\bbi ?monthly\\b|\\bsemi ?monthly\\b|\\bevery other (?:month|year)\\b|\\btwice (?:a|per) month\\b|\\bevery ${UNSUPPORTED_COUNT}\\b|^${UNSUPPORTED_COUNT}$`,
+);
+
+// Any other count of units as the whole cell ("12 weeks", "every 24 months", "1.5 years") is no
+// plan's period either: the plain lookup would read it as weekly, monthly or annual.
+const COUNTED = /^(?:every )?(\d+(?: \d+)?) (?:weeks?|months?|years?)$/;
 
 export function isUnsupportedFrequency(raw: string): boolean {
-  return NO_SUCH_FREQUENCY.test(normalizeHeader(raw));
+  const words = normalizeHeader(raw);
+  const counted = COUNTED.exec(words);
+  return (
+    NO_SUCH_FREQUENCY.test(words) ||
+    (counted !== null &&
+      Number(counted[1]) !== 1 &&
+      !FREQUENCIES.some(([, pattern]) => pattern.test(words)))
+  );
 }
 
 // "kilogramme" and "килограмма" hold "gramme" and "грамм": the prefix is read first.

@@ -19,6 +19,7 @@ import { type StatementUploadedEvent } from '../notifications/events/notificatio
 import { StatementParsingQueue } from '../parsing/queue/statement-parsing.queue';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 
+import { writeStatementColumns } from './helpers/trash-state';
 import { ensureCanEditStatements, ensureCanModifyStatement } from './statement-access';
 import { accountOfUpload, branchOfUpload } from './statement-accounts';
 
@@ -196,6 +197,7 @@ export class StatementUploadService {
     await ensureCanModifyStatement(this.workspaceMemberRepository, statement, userId, workspaceId);
 
     const previousFilePath = statement.filePath;
+    const readDetails = statement.parsingDetails;
     statement.fileName = normalizeFilename(file.originalname);
     statement.filePath = file.path;
     statement.fileType = resolveFileType(file) as FileType;
@@ -215,7 +217,20 @@ export class StatementUploadService {
       };
     }
 
-    const updatedStatement = await this.statementRepository.save(statement);
+    // The file's columns alone: a full save would write back a trash made meanwhile.
+    const { fileName, filePath, fileType, fileSize, fileHash, parsingDetails } = statement;
+    const updatedStatement = await writeStatementColumns(
+      this.statementRepository.manager,
+      statement,
+      {
+        fileName,
+        filePath,
+        fileType,
+        fileSize,
+        fileHash,
+        ...(parsingDetails !== readDetails && { parsingDetails }),
+      },
+    );
 
     try {
       const fileData = await readUploadedFile(file.path);

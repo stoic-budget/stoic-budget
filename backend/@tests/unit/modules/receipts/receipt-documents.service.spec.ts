@@ -19,6 +19,8 @@ describe('ReceiptDocumentsService', () => {
     query: vi.fn(async () => [{ hidden: false }]),
     createQueryBuilder: vi.fn(),
     findOne: vi.fn(),
+    // The rows a stored suggestion names, to leave out another member's private one.
+    manager: { getRepository: () => ({ find: vi.fn(async () => []) }) },
   };
   const categoryRepository = { find: vi.fn() };
   const cache = { get: vi.fn(), set: vi.fn() };

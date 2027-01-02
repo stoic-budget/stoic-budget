@@ -17,6 +17,7 @@ import {
   tooFineFigures,
 } from '../useInvoiceForm';
 import { WizardField, WizardTotals } from '../WizardChrome';
+import { FigureInput } from './FigureInput';
 
 /** The lines of the invoice, one card each, with the amount worked out as you type. */
 export function ItemsStep({ form }: { form: InvoiceForm }): React.ReactElement {
@@ -105,16 +106,15 @@ export function ItemsStep({ form }: { form: InvoiceForm }): React.ReactElement {
           {/* One row, one height: Qty | Unit | Unit price, bottoms aligned. */}
           <div className="seneca-invoice-wizard__qty-row">
             <WizardField label={page.detail.quantity.value} htmlFor={`invoice-qty-${index}`}>
-              <Input
+              <FigureInput
                 id={`invoice-qty-${index}`}
-                type="number"
                 min="0"
                 step="1"
                 inputMode="decimal"
                 className="seneca-invoice-wizard__number"
                 {...invalid(index, 'quantity')}
-                value={String(line.quantity)}
-                onChange={event => form.updateLine(index, { quantity: Number(event.target.value) })}
+                value={line.quantity}
+                onValue={quantity => form.updateLine(index, { quantity })}
               />
             </WizardField>
             <WizardField label={einvoice.unit.value}>
@@ -124,9 +124,8 @@ export function ItemsStep({ form }: { form: InvoiceForm }): React.ReactElement {
               />
             </WizardField>
             <WizardField label={page.detail.unitPrice.value} htmlFor={`invoice-price-${index}`}>
-              <Input
+              <FigureInput
                 id={`invoice-price-${index}`}
-                type="number"
                 min="0"
                 step="0.01"
                 inputMode="decimal"
@@ -137,10 +136,8 @@ export function ItemsStep({ form }: { form: InvoiceForm }): React.ReactElement {
                   </span>
                 }
                 {...invalid(index, 'unitPrice')}
-                value={String(line.unitPrice)}
-                onChange={event =>
-                  form.updateLine(index, { unitPrice: Number(event.target.value) })
-                }
+                value={line.unitPrice}
+                onValue={unitPrice => form.updateLine(index, { unitPrice })}
               />
             </WizardField>
           </div>
@@ -152,7 +149,11 @@ export function ItemsStep({ form }: { form: InvoiceForm }): React.ReactElement {
               <LineAdjustmentInput
                 value={line.adjustmentPercent}
                 errorId={invalid(index, 'adjustmentPercent')['aria-describedby']}
-                onChange={adjustmentPercent => form.updateLine(index, { adjustmentPercent })}
+                onChange={adjustmentPercent => {
+                  // A saved discount shows without a click; clearing it to retype must not hide it.
+                  setDiscountOpen(current => new Set(current).add(index));
+                  form.updateLine(index, { adjustmentPercent });
+                }}
               />
               {figureError(index, 'adjustmentPercent')}
             </WizardField>
